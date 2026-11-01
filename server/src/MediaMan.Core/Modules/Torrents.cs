@@ -16,13 +16,18 @@ public interface ITorrentEngine
 
     Task ResumeAsync(InfoHash h, CancellationToken ct);
 
+    /// <summary>The VPN gate's pause: a flag of its own, kept across restarts, separate from each torrent's pause.</summary>
     Task PauseAllAsync(CancellationToken ct);
 
+    /// <summary>Clears the pause-all flag; torrents the user paused stay paused.</summary>
     Task ResumeAllAsync(CancellationToken ct);
 
     Task RemoveAsync(InfoHash h, bool deleteData, CancellationToken ct);
 
     Task SetFilePriorityAsync(InfoHash h, int fileIndex, FilePriority p, CancellationToken ct);
+
+    /// <summary>Sets the speed limits of one torrent, or the global limits when <paramref name="h"/> is null.</summary>
+    Task SetSpeedLimitsAsync(InfoHash? h, SpeedLimits limits, CancellationToken ct);
 
     IReadOnlyList<TorrentStatus> GetAll();
 
@@ -74,6 +79,20 @@ public sealed record AddOptions
     public bool StartPaused { get; init; }
     public double? SeedRatioLimit { get; init; }
     public TimeSpan? SeedTimeLimit { get; init; }
+}
+
+/// <summary>Speed limits in bytes per second; null is unlimited, and a limit must be above zero.</summary>
+public sealed record SpeedLimits(long? DownloadBytesPerSecond, long? UploadBytesPerSecond)
+{
+    public static readonly SpeedLimits Unlimited = new(null, null);
+
+    public long? DownloadBytesPerSecond { get; init; } = Positive(DownloadBytesPerSecond, nameof(DownloadBytesPerSecond));
+
+    public long? UploadBytesPerSecond { get; init; } = Positive(UploadBytesPerSecond, nameof(UploadBytesPerSecond));
+
+    // 0 means unlimited to MonoTorrent, so "upload nothing" would silently become "upload everything".
+    private static long? Positive(long? value, string name) =>
+        value is <= 0 ? throw new ArgumentOutOfRangeException(name, value, "A speed limit must be above zero; use no limit instead of 0.") : value;
 }
 
 public sealed record TorrentHandle(InfoHash InfoHash, string Name);

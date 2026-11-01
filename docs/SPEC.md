@@ -541,11 +541,12 @@ interface IFileWatcher { IDisposable Watch(string root, Action<FileChange> onCha
 
 // Torrents
 interface ITorrentEngine {
-  Task StartAsync(TorrentNetworkConfig net, CancellationToken ct);         // binds to interface or SOCKS5
+  Task StartAsync(TorrentNetworkConfig net, CancellationToken ct);         // binds to interface or SOCKS5; again = restart on the new path
   Task<TorrentHandle> AddAsync(TorrentSource src, AddOptions opts, CancellationToken ct);
   Task PauseAsync(InfoHash h, CancellationToken ct); Task ResumeAsync(InfoHash h, CancellationToken ct);
-  Task PauseAllAsync(CancellationToken ct); Task ResumeAllAsync(CancellationToken ct);
+  Task PauseAllAsync(CancellationToken ct); Task ResumeAllAsync(CancellationToken ct); // the gate's own flag; user pauses survive ResumeAll
   Task RemoveAsync(InfoHash h, bool deleteData, CancellationToken ct);
+  Task SetSpeedLimitsAsync(InfoHash? h, SpeedLimits limits, CancellationToken ct); // null hash = global limits
   Task SetFilePriorityAsync(InfoHash h, int fileIndex, FilePriority p, CancellationToken ct);
   IReadOnlyList<TorrentStatus> GetAll();
   event EventHandler<TorrentEvent> Changed;            // progress, completed, error
@@ -618,7 +619,7 @@ All fakes live in `server/tests/MediaMan.Fakes` (and `desktop/src/fakes` for TS)
 - **Filesystem:** not faked. Paths are injected, and tests use per-test temp directories, including a read-only temp directory to prove external libraries are never written.
 - **File watcher (`IFileWatcher`):** `FakeFileWatcher` with a `Raise(FileChange)` method.
 - **BitTorrent (`ITorrentEngine`):** `FakeTorrentEngine` is an in-memory state machine. Tests step progress manually
-  (`Advance(infoHash, percent)`, `Complete(infoHash)`), it writes declared files into the temp dir on completion, and it records pause/resume calls and network config.
+  (`Advance(infoHash, percent)`, `Complete(infoHash)`), it writes declared files into the temp dir on completion, and it records pause/resume calls, speed limits and network config.
   The real MonoTorrent engine has its own integration tests against a local tracker and seeder (PLAN 3.3).
 - **Network adapters (`INetworkInterfaces`):** `FakeNetworkInterfaces` with settable adapters (add, remove, change address) for kill-switch tests.
 - **Leak check (`IPublicIpProbe`):** returns settable IPs per route, so tests can simulate a leak by setting them equal.

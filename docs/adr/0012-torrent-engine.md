@@ -95,3 +95,9 @@ or patched.
   qBittorrent's speed on a large public swarm; small swarms may feel it more.
 - MonoTorrent upgrades must recheck which factories exist. A new creator that opens its own socket would be an
   unbound leak.
+- Found in 3.3: MonoTorrent's UDP tracker *server* drops announces with BEP 15's `num_want = -1` and swaps the
+  started/stopped event codes. Our client sends `num_want = 200` and BEP 15's codes, and the tests use their own
+  BEP 15 tracker rather than MonoTorrent's.
+- Found in 3.3: the engine copies its rate limits into the limiter every second tick (1 s), and ticks only while a
+  torrent runs, so a newly started engine downloads unthrottled for up to its first second. Harmless on real
+  links; the pause test throttles the seeder's upload instead.

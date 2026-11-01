@@ -22,6 +22,9 @@ public sealed class FakeTorrentEngine : ITorrentEngine
     private readonly Dictionary<InfoHash, Entry> _torrents = [];
     private readonly List<TorrentNetworkConfig> _started = [];
     private readonly List<string> _calls = [];
+    private readonly Dictionary<InfoHash, SpeedLimits> _limits = [];
+    private SpeedLimits _globalLimits = SpeedLimits.Unlimited;
+    private bool _allPaused;
 
     public event EventHandler<TorrentEvent>? Changed;
 
@@ -46,6 +49,27 @@ public sealed class FakeTorrentEngine : ITorrentEngine
             {
                 return [.. _calls];
             }
+        }
+    }
+
+    /// <summary>The global speed limits last set.</summary>
+    public SpeedLimits GlobalLimits
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _globalLimits;
+            }
+        }
+    }
+
+    /// <summary>The speed limits last set on <paramref name="h"/>, unlimited if none were.</summary>
+    public SpeedLimits LimitsOf(InfoHash h)
+    {
+        lock (_gate)
+        {
+            return _limits.GetValueOrDefault(h, SpeedLimits.Unlimited);
         }
     }
 
@@ -119,6 +143,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
             EnsureStarted();
             entry = Find(h);
             _torrents.Remove(h);
+            _limits.Remove(h);
         }
 
         if (deleteData)
@@ -147,11 +172,31 @@ public sealed class FakeTorrentEngine : ITorrentEngine
         return Task.CompletedTask;
     }
 
+    public Task SetSpeedLimitsAsync(InfoHash? h, SpeedLimits limits, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        lock (_gate)
+        {
+            EnsureStarted();
+            if (h is { } one)
+            {
+                Find(one);
+                _limits[one] = limits;
+            }
+            else
+            {
+                _globalLimits = limits;
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
     public IReadOnlyList<TorrentStatus> GetAll()
     {
         lock (_gate)
         {
-            return [.. _torrents.Values.Select(e => e.Status())];
+            return [.. _torrents.Values.Select(e => e.Status(_allPaused))];
         }
     }
 
@@ -167,7 +212,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
             if (next < 1 - 1e-9) // so fractional steps like 3 x 33.333 still complete
             {
                 entry.Progress = next;
-                status = entry.Status();
+                status = entry.Status(_allPaused);
             }
         }
 
@@ -200,7 +245,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
             }
 
             entry.Progress = 1;
-            status = entry.Status();
+            status = entry.Status(_allPaused);
         }
 
         Changed?.Invoke(this, new TorrentEvent(TorrentEventKind.Completed, status));
@@ -215,22 +260,25 @@ public sealed class FakeTorrentEngine : ITorrentEngine
         {
             var entry = Find(h);
             entry.Error = error;
-            status = entry.Status();
+            status = entry.Status(_allPaused);
         }
 
         Changed?.Invoke(this, new TorrentEvent(TorrentEventKind.Error, status));
     }
 
-    /// <summary>Pauses or resumes one torrent, or every torrent when <paramref name="h"/> is null.</summary>
+    /// <summary>Pauses or resumes one torrent, or with a null <paramref name="h"/> sets the pause-all flag, which leaves each torrent's own pause alone.</summary>
     private Task SetPaused(InfoHash? h, bool paused, string call)
     {
         lock (_gate)
         {
             EnsureStarted();
-            IEnumerable<Entry> targets = h is { } one ? [Find(one)] : _torrents.Values;
-            foreach (var entry in targets)
+            if (h is { } one)
             {
-                entry.Paused = paused;
+                Find(one).Paused = paused;
+            }
+            else
+            {
+                _allPaused = paused;
             }
 
             _calls.Add(call);
@@ -253,9 +301,9 @@ public sealed class FakeTorrentEngine : ITorrentEngine
     private Entry Downloading(InfoHash h)
     {
         var entry = Find(h);
-        if (entry.Paused || entry.Progress >= 1 || entry.Error is not null)
+        if (entry.Paused || _allPaused || entry.Progress >= 1 || entry.Error is not null)
         {
-            throw new InvalidOperationException($"Torrent {h} is {entry.Status().State}, so it can't make progress.");
+            throw new InvalidOperationException($"Torrent {h} is {entry.Status(_allPaused).State}, so it can't make progress.");
         }
 
         return entry;
@@ -293,7 +341,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
 
         public string FullPath(FakeTorrentFile file) => Path.Combine([savePath, .. file.Path.Split('/')]);
 
-        public TorrentStatus Status()
+        public TorrentStatus Status(bool allPaused)
         {
             var total = Declared.Files.Where((_, i) => Priorities[i] != FilePriority.Skip).Sum(f => f.SizeBytes);
             return new TorrentStatus
@@ -301,7 +349,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
                 InfoHash = Declared.Hash,
                 Name = Declared.Name,
                 State = Error is not null ? DownloadState.Error
-                    : Paused ? DownloadState.Paused
+                    : Paused || allPaused ? DownloadState.Paused
                     : Progress >= 1 ? DownloadState.Seeding
                     : DownloadState.Downloading,
                 Progress = Progress,

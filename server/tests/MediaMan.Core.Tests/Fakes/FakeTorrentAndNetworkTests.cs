@@ -66,6 +66,42 @@ public sealed class FakeTorrentAndNetworkTests : IDisposable
     }
 
     [Fact]
+    public async Task Resume_all_keeps_a_torrent_the_user_paused_paused()
+    {
+        var engine = await StartedEngine();
+        var user = engine.Declare(_magnet, "Show.S01", [new("a.mkv", 1)]);
+        var other = new TorrentFile(new byte[] { 9 });
+        var running = engine.Declare(other, "Movie", [new("Movie.mkv", 1)]);
+        await engine.AddAsync(_magnet, new AddOptions { SavePath = _root }, Ct);
+        await engine.AddAsync(other, new AddOptions { SavePath = _root }, Ct);
+        await engine.PauseAsync(user, Ct);
+
+        await engine.PauseAllAsync(Ct);
+        engine.GetAll().Should().OnlyContain(s => s.State == DownloadState.Paused);
+        await engine.ResumeAllAsync(Ct);
+
+        engine.GetAll().Single(s => s.InfoHash == user).State.Should().Be(DownloadState.Paused);
+        engine.GetAll().Single(s => s.InfoHash == running).State.Should().Be(DownloadState.Downloading);
+    }
+
+    [Fact]
+    public async Task Speed_limits_are_recorded_globally_and_per_torrent()
+    {
+        var engine = await StartedEngine();
+        var hash = engine.Declare(_magnet, "Show.S01", [new("a.mkv", 1)]);
+        await engine.AddAsync(_magnet, new AddOptions { SavePath = _root }, Ct);
+
+        await engine.SetSpeedLimitsAsync(null, new SpeedLimits(1000, null), Ct);
+        await engine.SetSpeedLimitsAsync(hash, new SpeedLimits(null, 500), Ct);
+
+        engine.GlobalLimits.Should().Be(new SpeedLimits(1000, null));
+        engine.LimitsOf(hash).Should().Be(new SpeedLimits(null, 500));
+        await FluentActions.Awaiting(() => engine.SetSpeedLimitsAsync(InfoHash.Parse(new string('f', 40)), SpeedLimits.Unlimited, Ct))
+            .Should().ThrowAsync<KeyNotFoundException>();
+        FluentActions.Invoking(() => new SpeedLimits(0, null)).Should().Throw<ArgumentOutOfRangeException>("0 would mean unlimited to MonoTorrent");
+    }
+
+    [Fact]
     public async Task Remove_with_data_deletes_the_written_files()
     {
         var engine = await StartedEngine();
