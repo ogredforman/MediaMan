@@ -1,0 +1,316 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Web;
+using MediaMan.Core;
+using MediaMan.Core.Domain;
+using MediaMan.Core.Modules;
+
+namespace MediaMan.Fakes;
+
+/// <summary>A file a declared torrent contains. <see cref="Path"/> is relative to the save path, with '/' separators.</summary>
+public sealed record FakeTorrentFile(string Path, long SizeBytes);
+
+/// <summary>
+/// An in-memory <see cref="ITorrentEngine"/> (SPEC §10.4). Tests <see cref="Declare"/> what a source contains,
+/// then step it with <see cref="Advance"/> and <see cref="Complete"/>; completion writes the wanted files
+/// (zero-filled, at their declared size) under the save path. Pause and resume calls and every network config are recorded.
+/// </summary>
+public sealed class FakeTorrentEngine : ITorrentEngine
+{
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, Declared> _declared = [];
+    private readonly Dictionary<InfoHash, Entry> _torrents = [];
+    private readonly List<TorrentNetworkConfig> _started = [];
+    private readonly List<string> _calls = [];
+
+    public event EventHandler<TorrentEvent>? Changed;
+
+    /// <summary>Every config passed to <see cref="StartAsync"/>, in order.</summary>
+    public IReadOnlyList<TorrentNetworkConfig> Started
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _started];
+            }
+        }
+    }
+
+    /// <summary>The pause and resume calls, in order: <c>Pause {hex}</c>, <c>Resume {hex}</c>, <c>PauseAll</c>, <c>ResumeAll</c>.</summary>
+    public IReadOnlyList<string> Calls
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _calls];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Declares what <paramref name="source"/> contains. The info hash is the magnet's <c>xt=urn:btih:</c> if it has one,
+    /// otherwise derived from a hash of the source, so it is stable across runs.
+    /// </summary>
+    public InfoHash Declare(TorrentSource source, string name, IReadOnlyList<FakeTorrentFile> files)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(files);
+        var key = KeyOf(source);
+        var hash = source is MagnetLink magnet && HashFromMagnet(magnet.Uri) is { } fromMagnet
+            ? fromMagnet
+            : InfoHash.Parse(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 20)));
+        lock (_gate)
+        {
+            _declared[key] = new Declared(hash, name, [.. files]);
+        }
+
+        return hash;
+    }
+
+    public Task StartAsync(TorrentNetworkConfig net, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(net);
+        lock (_gate)
+        {
+            _started.Add(net);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<TorrentHandle> AddAsync(TorrentSource src, AddOptions opts, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(src);
+        ArgumentNullException.ThrowIfNull(opts);
+        lock (_gate)
+        {
+            EnsureStarted();
+            if (!_declared.TryGetValue(KeyOf(src), out var declared))
+            {
+                throw new InvalidDataException("The fake torrent engine has no declared torrent for this source; call Declare first.");
+            }
+
+            if (_torrents.ContainsKey(declared.Hash))
+            {
+                throw new InvalidOperationException($"Torrent {declared.Hash} has already been added.");
+            }
+
+            _torrents[declared.Hash] = new Entry(declared, opts.SavePath) { Paused = opts.StartPaused };
+            return Task.FromResult(new TorrentHandle(declared.Hash, declared.Name));
+        }
+    }
+
+    public Task PauseAsync(InfoHash h, CancellationToken ct) => SetPaused(h, paused: true, $"Pause {h}");
+
+    public Task ResumeAsync(InfoHash h, CancellationToken ct) => SetPaused(h, paused: false, $"Resume {h}");
+
+    public Task PauseAllAsync(CancellationToken ct) => SetPaused(null, paused: true, "PauseAll");
+
+    public Task ResumeAllAsync(CancellationToken ct) => SetPaused(null, paused: false, "ResumeAll");
+
+    public Task RemoveAsync(InfoHash h, bool deleteData, CancellationToken ct)
+    {
+        Entry entry;
+        lock (_gate)
+        {
+            EnsureStarted();
+            entry = Find(h);
+            _torrents.Remove(h);
+        }
+
+        if (deleteData)
+        {
+            // Only completed files exist; File.Delete throws on Windows when the folder is missing.
+            foreach (var path in entry.Declared.Files.Select(entry.FullPath).Where(File.Exists))
+            {
+                File.Delete(path);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task SetFilePriorityAsync(InfoHash h, int fileIndex, FilePriority p, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            EnsureStarted();
+            var entry = Find(h);
+            ArgumentOutOfRangeException.ThrowIfNegative(fileIndex);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(fileIndex, entry.Priorities.Length);
+            entry.Priorities[fileIndex] = p;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public IReadOnlyList<TorrentStatus> GetAll()
+    {
+        lock (_gate)
+        {
+            return [.. _torrents.Values.Select(e => e.Status())];
+        }
+    }
+
+    /// <summary>Adds <paramref name="percent"/> points of progress (0–100); reaching 100 completes the torrent.</summary>
+    public void Advance(InfoHash h, double percent)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(percent);
+        TorrentStatus? status = null;
+        lock (_gate)
+        {
+            var entry = Downloading(h);
+            var next = entry.Progress + (percent / 100);
+            if (next < 1 - 1e-9) // so fractional steps like 3 x 33.333 still complete
+            {
+                entry.Progress = next;
+                status = entry.Status();
+            }
+        }
+
+        if (status is null)
+        {
+            Complete(h);
+        }
+        else
+        {
+            Changed?.Invoke(this, new TorrentEvent(TorrentEventKind.Progress, status));
+        }
+    }
+
+    /// <summary>Finishes the torrent: writes its wanted files under the save path and moves it to seeding.</summary>
+    public void Complete(InfoHash h)
+    {
+        TorrentStatus status;
+        lock (_gate)
+        {
+            var entry = Downloading(h);
+            for (var i = 0; i < entry.Declared.Files.Length; i++)
+            {
+                if (entry.Priorities[i] != FilePriority.Skip)
+                {
+                    var path = entry.FullPath(entry.Declared.Files[i]);
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    using var stream = File.Create(path);
+                    stream.SetLength(entry.Declared.Files[i].SizeBytes);
+                }
+            }
+
+            entry.Progress = 1;
+            status = entry.Status();
+        }
+
+        Changed?.Invoke(this, new TorrentEvent(TorrentEventKind.Completed, status));
+    }
+
+    /// <summary>Puts the torrent in the error state with <paramref name="error"/> and raises an error event.</summary>
+    public void Fail(InfoHash h, string error)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(error);
+        TorrentStatus status;
+        lock (_gate)
+        {
+            var entry = Find(h);
+            entry.Error = error;
+            status = entry.Status();
+        }
+
+        Changed?.Invoke(this, new TorrentEvent(TorrentEventKind.Error, status));
+    }
+
+    /// <summary>Pauses or resumes one torrent, or every torrent when <paramref name="h"/> is null.</summary>
+    private Task SetPaused(InfoHash? h, bool paused, string call)
+    {
+        lock (_gate)
+        {
+            EnsureStarted();
+            IEnumerable<Entry> targets = h is { } one ? [Find(one)] : _torrents.Values;
+            foreach (var entry in targets)
+            {
+                entry.Paused = paused;
+            }
+
+            _calls.Add(call);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void EnsureStarted()
+    {
+        if (_started.Count == 0)
+        {
+            throw new InvalidOperationException("The torrent engine has not been started.");
+        }
+    }
+
+    private Entry Find(InfoHash h) =>
+        _torrents.TryGetValue(h, out var entry) ? entry : throw new KeyNotFoundException($"No torrent {h} has been added.");
+
+    private Entry Downloading(InfoHash h)
+    {
+        var entry = Find(h);
+        if (entry.Paused || entry.Progress >= 1 || entry.Error is not null)
+        {
+            throw new InvalidOperationException($"Torrent {h} is {entry.Status().State}, so it can't make progress.");
+        }
+
+        return entry;
+    }
+
+    private static string KeyOf(TorrentSource source) => source switch
+    {
+        MagnetLink m => "magnet:" + m.Uri,
+        TorrentFile f => "torrent:" + Convert.ToHexString(f.Content.Span),
+        _ => throw new ArgumentException($"Unknown torrent source {source.GetType().Name}.", nameof(source)),
+    };
+
+    private static InfoHash? HashFromMagnet(string uri)
+    {
+        const string prefix = "urn:btih:";
+        var q = uri.IndexOf('?', StringComparison.Ordinal);
+        var xt = HttpUtility.ParseQueryString(q >= 0 ? uri[(q + 1)..] : string.Empty).GetValues("xt")
+            ?.FirstOrDefault(v => v.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        return InfoHash.TryParse(xt?[prefix.Length..], out var hash) ? hash : null;
+    }
+
+    private sealed record Declared(InfoHash Hash, string Name, FakeTorrentFile[] Files);
+
+    private sealed class Entry(Declared declared, string savePath)
+    {
+        public Declared Declared { get; } = declared;
+
+        public FilePriority[] Priorities { get; } = [.. declared.Files.Select(_ => FilePriority.Normal)];
+
+        public bool Paused { get; set; }
+
+        public double Progress { get; set; }
+
+        public string? Error { get; set; }
+
+        public string FullPath(FakeTorrentFile file) => Path.Combine([savePath, .. file.Path.Split('/')]);
+
+        public TorrentStatus Status()
+        {
+            var total = Declared.Files.Where((_, i) => Priorities[i] != FilePriority.Skip).Sum(f => f.SizeBytes);
+            return new TorrentStatus
+            {
+                InfoHash = Declared.Hash,
+                Name = Declared.Name,
+                State = Error is not null ? DownloadState.Error
+                    : Paused ? DownloadState.Paused
+                    : Progress >= 1 ? DownloadState.Seeding
+                    : DownloadState.Downloading,
+                Progress = Progress,
+                TotalBytes = total,
+                DownloadedBytes = (long)(total * Progress),
+                Error = Error,
+                Files = [.. Declared.Files.Select((f, i) => new TorrentFileStatus(
+                    i, f.Path, f.SizeBytes, Priorities[i] == FilePriority.Skip ? 0 : Progress, Priorities[i]))],
+            };
+        }
+    }
+}
