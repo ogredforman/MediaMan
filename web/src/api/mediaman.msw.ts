@@ -599,6 +599,16 @@ export const getReportWatchProgressMockHandler = (overrideResponse?: WatchProgre
   }, options)
 }
 
+export const getSetTrackChoiceMockHandler = (overrideResponse?: void | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.put('*/playables/:playableId/track-choice', async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
 export const getSetPlayableWatchedMockHandler = (overrideResponse?: void | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
   return http.put('*/playables/:playableId/watched', async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
   if (typeof overrideResponse === 'function') {await overrideResponse(info); }
@@ -660,6 +670,7 @@ export const getMediaManAPIMock = () => [
   getStreamMediaFileMockHandler(),
   getGetSubtitleMockHandler(),
   getReportWatchProgressMockHandler(),
+  getSetTrackChoiceMockHandler(),
   getSetPlayableWatchedMockHandler(),
   getSetTitleWatchedMockHandler()
 ]

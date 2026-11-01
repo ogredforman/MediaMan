@@ -25,7 +25,8 @@ public sealed record PlaybackSessionDto(
     IReadOnlyList<string> SubtitleLanguages,
     bool SubtitlesOnByDefault,
     NextEpisodeDto? PreviousEpisode = null,
-    NextEpisodeDto? NextEpisode = null);
+    NextEpisodeDto? NextEpisode = null,
+    TrackChoiceDto? TrackChoice = null);
 
 public sealed record SubtitleTrackDto(string Url, string Format, string FileName, string? Language, bool Forced);
 
@@ -38,3 +39,11 @@ public sealed record TitleWatchedRequest(bool? Watched, int? SeasonNumber);
 public sealed record WatchProgressDto(Guid PlayableId, double PositionSeconds, double DurationSeconds, bool Watched, NextEpisodeDto? NextEpisode);
 
 public sealed record NextEpisodeDto(Guid PlayableId, int SeasonNumber, int EpisodeNumber, string Title);
+
+public sealed record TrackPickDto(string? Language, string? Title, bool Forced, bool External);
+
+public sealed record TrackChoiceRequest(TrackPickDto? Audio, TrackPickDto? Subtitle, bool? SubtitlesOff);
+
+public sealed record TrackMatchDto(IReadOnlyList<string> LanguageTags, string? Title, bool Forced, bool External);
+
+public sealed record TrackChoiceDto(TrackMatchDto? Audio, TrackMatchDto? Subtitle, bool SubtitlesOff);

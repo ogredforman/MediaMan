@@ -739,6 +739,55 @@ namespace MediaMan.Data.Migrations
                     b.ToTable("Titles");
                 });
 
+            modelBuilder.Entity("MediaMan.Core.Domain.TrackPreference", b =>
+                {
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TitleId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("AudioChosen")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AudioExternal")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AudioForced")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AudioLanguage")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AudioTitle")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SubtitleChoice")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("SubtitleExternal")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("SubtitleForced")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SubtitleLanguage")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SubtitleTitle")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ProfileId", "TitleId");
+
+                    b.HasIndex("TitleId");
+
+                    b.ToTable("TrackPreferences");
+                });
+
             modelBuilder.Entity("MediaMan.Core.Domain.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1102,6 +1151,21 @@ namespace MediaMan.Data.Migrations
                         });
 
                     b.Navigation("ExternalIds")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MediaMan.Core.Domain.TrackPreference", b =>
+                {
+                    b.HasOne("MediaMan.Core.Domain.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MediaMan.Core.Domain.Title", null)
+                        .WithMany()
+                        .HasForeignKey("TitleId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

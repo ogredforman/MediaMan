@@ -72,6 +72,13 @@ internal static class AccountsModel
             b.HasOne<MediaFile>().WithMany().HasForeignKey(v => v.MediaFileId).OnDelete(DeleteBehavior.SetNull);
         });
 
+        modelBuilder.Entity<TrackPreference>(b =>
+        {
+            b.HasKey(t => new { t.ProfileId, t.TitleId });
+            b.HasOne<Profile>().WithMany().HasForeignKey(t => t.ProfileId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<Title>().WithMany().HasForeignKey(t => t.TitleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<AuditEvent>(b =>
         {
             b.HasKey(e => e.Id);

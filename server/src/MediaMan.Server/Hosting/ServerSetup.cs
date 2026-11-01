@@ -60,6 +60,7 @@ public static class ServerSetup
         services.AddScoped<PlaybackService>();
         services.AddScoped<ProgressService>();
         services.AddScoped<WatchedService>();
+        services.AddScoped<TrackChoiceService>();
         services.AddScoped<MetadataSettingsService>();
         AddMetadata(services);
         AddScanning(services);

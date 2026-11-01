@@ -90,15 +90,7 @@ public sealed class VersionPreferenceService(MediaManDbContext db, IClock clock)
             return null;
         }
 
-        var titleId = await (
-                from p in db.Playables
-                where p.Id == playableId
-                select p.TitleId ?? (
-                    from e in db.Episodes
-                    join s in db.Seasons on e.SeasonId equals s.Id
-                    where e.Id == p.EpisodeId
-                    select (Guid?)s.TitleId).FirstOrDefault())
-            .FirstOrDefaultAsync(ct);
+        var titleId = await db.TitleIdOfAsync(playableId, ct);
         return titleId is { } title
             ? await db.VersionPreferences.AsNoTracking().FirstOrDefaultAsync(v => v.ProfileId == profile && v.TitleId == title, ct)
             : null;

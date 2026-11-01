@@ -68,6 +68,21 @@ public static class Languages
     public static IReadOnlyList<string> MatchTags(string code) =>
         _tags.TryGetValue(code, out var tags) ? [code, .. tags] : throw new ArgumentException($"'{code}' isn't a known language.", nameof(code));
 
+    /// <summary>
+    /// The ISO 639-1 code a media tag stands for (<c>eng</c>, <c>EN</c> and <c>en-GB</c> give <c>en</c>), or null when
+    /// the tag isn't a known language. A region or script after the first <c>-</c> or <c>_</c> is ignored.
+    /// </summary>
+    public static string? CodeOf(string? tag)
+    {
+        var primary = tag?.Split(['-', '_'], 2)[0].Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(primary))
+        {
+            return null;
+        }
+
+        return _tags.ContainsKey(primary) ? primary : _tags.FirstOrDefault(entry => entry.Value.Contains(primary)).Key;
+    }
+
     /// <summary>Why a preference list is invalid, or null when it's fine: known codes, no repeats, at most five.</summary>
     public static string? ProblemWith(IReadOnlyList<string?> preferences)
     {

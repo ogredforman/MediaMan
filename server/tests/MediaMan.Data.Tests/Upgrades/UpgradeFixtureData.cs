@@ -240,6 +240,18 @@ public static class UpgradeFixtureData
             Resolution = "720p",
             UpdatedAt = At,
         });
+        db.TrackPreferences.Add(new TrackPreference
+        {
+            ProfileId = OwnerProfileId,
+            TitleId = ShowId,
+            AudioChosen = true,
+            AudioLanguage = "ja",
+            SubtitleChoice = SubtitleChoice.Track,
+            SubtitleLanguage = "en",
+            SubtitleTitle = "SDH",
+            SubtitleExternal = true,
+            UpdatedAt = At,
+        });
         db.AuditEvents.Add(new AuditEvent { Id = AuditId, UserId = OwnerId, Action = "setup.completed", Target = "server", At = At });
         db.Settings.AddRange(
             new Setting { Key = "server.mode", Value = "server" },

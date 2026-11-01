@@ -1096,6 +1096,31 @@ export interface SubtitleTrack {
 }
 
 /**
+ * A remembered track. A track matches when its language is one of `languageTags` (case-insensitive; empty
+ * matches a track without a language). Among matches, the same title and the same flags pick the one.
+ */
+export interface TrackMatch {
+  /**
+     * The language as the tags media may carry, like `audioLanguages` (`en` gives `en`, `eng`). A language the
+     * server doesn't know is its tag as stored, lowercased.
+     */
+  languageTags: string[];
+  title?: string;
+  forced: boolean;
+  external: boolean;
+}
+
+/**
+ * The profile's stored track choice for the title, from `setTrackChoice`.
+ */
+export interface TrackChoice {
+  audio?: TrackMatch;
+  subtitle?: TrackMatch;
+  /** The viewer turned subtitles off; start with none on, forced ones included. */
+  subtitlesOff: boolean;
+}
+
+/**
  * An episode next to the one playing that has a file to play, absent for a movie. `nextEpisode` (on
  * `WatchProgress` and `PlaybackSession`) is the one after it, absent after the last episode;
  * `PlaybackSession.previousEpisode` is the one before it: the previous number in its season, else the last
@@ -1155,6 +1180,7 @@ export interface PlaybackSession {
      * the viewer turns one on from the track menu.
      */
   subtitlesOnByDefault: boolean;
+  trackChoice?: TrackChoice;
   previousEpisode?: NextEpisode;
   nextEpisode?: NextEpisode;
 }
@@ -1202,6 +1228,36 @@ export interface WatchProgress {
   /** Reached 90% at some point. It stays set when later reports go back. */
   watched: boolean;
   nextEpisode?: NextEpisode;
+}
+
+/**
+ * An audio or subtitle track as the player shows it. No track index: indexes differ between files, so the
+ * language, title and flags pick the matching track of the next file.
+ */
+export interface TrackPick {
+  /**
+     * The track's language tag as the file carries it (`en`, `eng`, `pt-BR`). Absent when it has none.
+     * @maxLength 35
+     */
+  language?: string;
+  /**
+     * The track's title, e.g. `SDH` or `Commentary`. Absent when it has none.
+     * @maxLength 200
+     */
+  title?: string;
+  forced: boolean;
+  /** A subtitle file next to the video rather than a track inside it. */
+  external: boolean;
+}
+
+/**
+ * What the viewer picked in the player. At least one part; `subtitle` and `subtitlesOff` exclude each other.
+ */
+export interface TrackChoiceRequest {
+  audio?: TrackPick;
+  subtitle?: TrackPick;
+  /** True when the viewer turned subtitles off. False is the same as leaving it out. */
+  subtitlesOff?: boolean;
 }
 
 /**

@@ -32,6 +32,7 @@ public class MediaManDbContext(DbContextOptions<MediaManDbContext> options, ISec
     public DbSet<Invite> Invites => Set<Invite>();
     public DbSet<WatchState> WatchStates => Set<WatchState>();
     public DbSet<VersionPreference> VersionPreferences => Set<VersionPreference>();
+    public DbSet<TrackPreference> TrackPreferences => Set<TrackPreference>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     public DbSet<Indexer> Indexers => Set<Indexer>();

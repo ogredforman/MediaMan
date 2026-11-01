@@ -1376,6 +1376,52 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
 
+  /playables/{playableId}/track-choice:
+    put:
+      operationId: setTrackChoice
+      summary: Remembers the audio and subtitle tracks the session's profile picked for this title (SPEC §7.4 step 3).
+      description: |
+        Players send it when the viewer picks an audio or subtitle track, or turns subtitles off. The choice is kept
+        per profile and Title, not per file: the next `POST /playback/sessions` for any episode of the show, or for
+        the same movie, returns it as `trackChoice`, and the player uses it ahead of the profile's languages. Only the
+        parts sent change: sending `audio` keeps the stored subtitle choice. `subtitle` turns a subtitle track on and
+        `subtitlesOff` turns them off, so they can't be sent together. Other profiles keep their own choice.
+      tags: [playback]
+      x-permission: library.view
+      parameters:
+        - $ref: '#/components/parameters/PlayableId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrackChoiceRequest'
+      responses:
+        '204':
+          description: The choice is saved.
+        '400':
+          description: |
+            Nothing to save, `subtitle` with `subtitlesOff`, or a language or title that's too long
+            (`track_choice.invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: The Playable doesn't exist (`playable.not_found`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: The session hasn't picked a profile yet (`profile.required`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
   /playables/{playableId}/watched:
     put:
       operationId: setPlayableWatched
@@ -2862,6 +2908,8 @@ components:
           description: |
             The profile's setting. When false the player starts with no subtitle track on, forced ones included, and
             the viewer turns one on from the track menu.
+        trackChoice:
+          $ref: '#/components/schemas/TrackChoice'
         previousEpisode:
           $ref: '#/components/schemas/NextEpisode'
         nextEpisode:
@@ -2946,6 +2994,77 @@ components:
           description: Reached 90% at some point. It stays set when later reports go back.
         nextEpisode:
           $ref: '#/components/schemas/NextEpisode'
+
+    TrackChoiceRequest:
+      type: object
+      description: What the viewer picked in the player. At least one part; `subtitle` and `subtitlesOff` exclude each other.
+      additionalProperties: false
+      properties:
+        audio:
+          $ref: '#/components/schemas/TrackPick'
+        subtitle:
+          $ref: '#/components/schemas/TrackPick'
+        subtitlesOff:
+          type: boolean
+          description: True when the viewer turned subtitles off. False is the same as leaving it out.
+
+    TrackPick:
+      type: object
+      description: |
+        An audio or subtitle track as the player shows it. No track index: indexes differ between files, so the
+        language, title and flags pick the matching track of the next file.
+      required: [forced, external]
+      additionalProperties: false
+      properties:
+        language:
+          type: string
+          maxLength: 35
+          description: The track's language tag as the file carries it (`en`, `eng`, `pt-BR`). Absent when it has none.
+        title:
+          type: string
+          maxLength: 200
+          description: The track's title, e.g. `SDH` or `Commentary`. Absent when it has none.
+        forced:
+          type: boolean
+        external:
+          type: boolean
+          description: A subtitle file next to the video rather than a track inside it.
+
+    TrackChoice:
+      type: object
+      description: The profile's stored track choice for the title, from `setTrackChoice`.
+      required: [subtitlesOff]
+      additionalProperties: false
+      properties:
+        audio:
+          $ref: '#/components/schemas/TrackMatch'
+        subtitle:
+          $ref: '#/components/schemas/TrackMatch'
+        subtitlesOff:
+          type: boolean
+          description: The viewer turned subtitles off; start with none on, forced ones included.
+
+    TrackMatch:
+      type: object
+      description: |
+        A remembered track. A track matches when its language is one of `languageTags` (case-insensitive; empty
+        matches a track without a language). Among matches, the same title and the same flags pick the one.
+      required: [languageTags, forced, external]
+      additionalProperties: false
+      properties:
+        languageTags:
+          type: array
+          description: |
+            The language as the tags media may carry, like `audioLanguages` (`en` gives `en`, `eng`). A language the
+            server doesn't know is its tag as stored, lowercased.
+          items:
+            type: string
+        title:
+          type: string
+        forced:
+          type: boolean
+        external:
+          type: boolean
 
     NextEpisode:
       type: object

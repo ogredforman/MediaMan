@@ -99,6 +99,37 @@ public class VersionPreference
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>What a <see cref="TrackPreference"/> says about subtitles.</summary>
+public enum SubtitleChoice
+{
+    /// <summary>Nothing picked yet: the profile's defaults apply.</summary>
+    None,
+    Off,
+    Track,
+}
+
+/// <summary>
+/// A profile's audio and subtitle track choice for a Title (SPEC §7.4 step 3), carried to every episode of a show.
+/// Tracks are described, not indexed, since indexes differ between files. A language is the ISO 639-1 code when
+/// <see cref="Languages.CodeOf"/> knows the tag, else the tag lowercased.
+/// </summary>
+public class TrackPreference
+{
+    public Guid ProfileId { get; set; }
+    public Guid TitleId { get; set; }
+    public bool AudioChosen { get; set; }
+    public string? AudioLanguage { get; set; }
+    public string? AudioTitle { get; set; }
+    public bool AudioForced { get; set; }
+    public bool AudioExternal { get; set; }
+    public SubtitleChoice SubtitleChoice { get; set; }
+    public string? SubtitleLanguage { get; set; }
+    public string? SubtitleTitle { get; set; }
+    public bool SubtitleForced { get; set; }
+    public bool SubtitleExternal { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 /// <summary>A security-relevant action. <see cref="UserId"/> is null for anonymous actions such as a failed login.</summary>
 public class AuditEvent
 {

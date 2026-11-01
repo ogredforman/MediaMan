@@ -30,6 +30,22 @@ public class LanguagesTests
         act.Should().Throw<ArgumentException>();
     }
 
+    [Theory]
+    [InlineData("en", "en")]
+    [InlineData("eng", "en")]
+    [InlineData("ENG", "en")]
+    [InlineData("ger", "de")]
+    [InlineData("deu", "de")]
+    [InlineData("pt-BR", "pt")]
+    [InlineData("zh_Hant", "zh")]
+    [InlineData("und", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void CodeOf_maps_a_media_tag_to_its_ISO_639_1_code(string? tag, string? expected)
+    {
+        Languages.CodeOf(tag).Should().Be(expected);
+    }
+
     [Fact]
     public void Codes_are_sorted_and_two_letters()
     {

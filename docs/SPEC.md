@@ -115,6 +115,7 @@ The design must not preclude:
 | Invite | A link to create an account | id, tokenHash, roleId, createdBy, expiresAt, maxUses, uses |
 | WatchState | A profile's progress on a Playable | profileId, playableId, positionSeconds, durationSeconds, watched, lastWatchedAt |
 | VersionPreference | A profile's preferred version of a Title: the file picked and its quality, which picks the matching version of every other episode and outlives the file (7.4) | profileId, titleId, mediaFileId?, resolution?, hdrFormat?, updatedAt |
+| TrackPreference | A profile's audio and subtitle track choice for a Title, carried to every episode of a show (7.4). Tracks are described, not indexed, since indexes differ between files; a language is the ISO 639-1 code when known | profileId, titleId, audioChosen, audioLanguage?, audioTitle?, audioForced, audioExternal, subtitleChoice (none, off, track), subtitleLanguage?, subtitleTitle?, subtitleForced, subtitleExternal, updatedAt |
 | Indexer | A configured torrent search source | id, name, type (Cardigann/Torznab), definitionId?, settings, enabled, useFlareSolverr, health |
 | IndexerDefinition | An imported Cardigann YAML definition | id, key, version, yaml, sourceUrl |
 | ReleaseResult | A search result (transient, cached briefly) | indexerId, title, magnet/torrentUrl, sizeBytes, seeders, leechers, publishDate, parsed (ParsedRelease), dangerousFiles?, quality (derived) |
@@ -194,7 +195,10 @@ User 1─* SavedQualityProfile
 3. The desktop app launches MPV via `IPlayer` with the stream URL, start position and subtitles, and the profile's audio and
    subtitle languages (`--alang`/`--slang`; the best-matching non-forced external subtitle is turned on). Subtitles come on only
    when the profile's "Turn on subtitles by default" is set; otherwise MPV starts with `--sid=no` (forced tracks included) and the
-   viewer turns one on from the track menu. MPV draws inside the app window (ADR 0011), and the player controls are a React OSD in a transparent overlay window above it.
+   viewer turns one on from the track menu. When the viewer picks an audio or subtitle track, or turns subtitles off, the player records it for the
+   profile and title (`PUT /playables/{id}/track-choice`: language, title, forced, external; never a track index). The session
+   returns it as `trackChoice`, and the next play of any episode of the show, or of the same movie, picks the matching track
+   ahead of the profile's languages and its subtitles setting, falling back to them when no track matches. MPV draws inside the app window (ADR 0011), and the player controls are a React OSD in a transparent overlay window above it.
 4. The desktop app reports progress to the server every 10 s and on pause, seek and quit.
 5. At 90% or more, the Playable is marked watched. If the next episode exists, an "Up next" countdown (10 s, cancellable) starts it.
    The countdown shows over the final credits: the run of named credits chapters that ends the file. When a post-credits

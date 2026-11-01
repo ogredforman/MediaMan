@@ -21,7 +21,7 @@ public enum PlaybackFailure
 /// Playback sessions (SPEC §7.4): picks the version, signs its stream and subtitle URLs for the requesting session,
 /// and finds the resume position. Files are only read, never changed (SPEC §5).
 /// </summary>
-public sealed class PlaybackService(MediaManDbContext db, VersionPreferenceService preferences, UrlSigner signer)
+public sealed class PlaybackService(MediaManDbContext db, VersionPreferenceService preferences, TrackChoiceService trackChoices, UrlSigner signer)
 {
     public static string StreamPathOf(Guid mediaFileId) => $"/media-files/{mediaFileId}/stream";
 
@@ -69,7 +69,8 @@ public sealed class PlaybackService(MediaManDbContext db, VersionPreferenceServi
             MatchTagsOf(profile?.SubtitleLangPrefs ?? []),
             profile?.SubtitlesOnByDefault ?? false,
             neighbours.Previous,
-            neighbours.Next), null);
+            neighbours.Next,
+            await trackChoices.ForPlayableAsync(profileId, playableId, ct)), null);
     }
 
     /// <summary>
