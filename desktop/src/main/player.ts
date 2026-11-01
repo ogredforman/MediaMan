@@ -19,6 +19,8 @@ export interface PlayOptions {
   audioLanguages?: string[];
   /** The profile's subtitle language tags in preference order (`--slang`); MPV applies them to embedded tracks. */
   subtitleLanguages?: string[];
+  /** Start with no subtitle track on (`--sid=no`), forced ones included: the profile keeps subtitles off by default. */
+  subtitlesOff?: boolean;
   /** An episode's neighbours with a file, by display title; the overlay offers them as Previous and Next episode. */
   episodes?: EpisodeNeighbours;
   /**

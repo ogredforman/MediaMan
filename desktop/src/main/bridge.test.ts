@@ -315,6 +315,8 @@ describe('parsePlayOptions', () => {
     // Five preferences with the most tags the server sends (`no` has six).
     const most = { ...playRequest, audioLanguages: Array.from({ length: 30 }, () => 'nno') };
     expect(parsePlayOptions(most, serverOrigin)).toEqual(most);
+    const off = { ...playRequest, subtitlesOff: true };
+    expect(parsePlayOptions(off, serverOrigin)).toEqual(off);
   });
 
   it("keeps an episode's neighbours", () => {
@@ -331,6 +333,7 @@ describe('parsePlayOptions', () => {
     ['a negative start', { ...playRequest, startSeconds: -1 }],
     ['no title', { ...playRequest, title: undefined }],
     ['a non-boolean default', { ...playRequest, subtitles: [{ url: `${serverOrigin}/a.srt`, isDefault: 'yes' }] }],
+    ["subtitles off that isn't a boolean", { ...playRequest, subtitlesOff: 'yes' }],
     ["audio languages that aren't a list", { ...playRequest, audioLanguages: 'de' }],
     ['a subtitle language carrying a comma', { ...playRequest, subtitleLanguages: ['de,--script=x'] }],
     ["a language tag that isn't a string", { ...playRequest, audioLanguages: [7] }],

@@ -29,7 +29,8 @@ public sealed record ProfileChanges(
     string? Name = null,
     string? Avatar = null,
     IReadOnlyList<string>? AudioLanguages = null,
-    IReadOnlyList<string>? SubtitleLanguages = null);
+    IReadOnlyList<string>? SubtitleLanguages = null,
+    bool? SubtitlesOnByDefault = null);
 
 public sealed record ProfileResult(Profile? Profile, ProfileFailure? Failure, IReadOnlyDictionary<string, string[]>? Errors = null)
 {
@@ -162,6 +163,8 @@ public sealed class ProfileService(MediaManDbContext db, IClock clock)
             profile.SubtitleLangPrefs = [.. subtitles];
         }
 
+        profile.SubtitlesOnByDefault = changes.SubtitlesOnByDefault ?? profile.SubtitlesOnByDefault;
+
         return await SaveAsync(profile, cancellationToken);
     }
 
@@ -224,7 +227,7 @@ public sealed class ProfileService(MediaManDbContext db, IClock clock)
 
     private static Dictionary<string, string[]> Validate(ProfileChanges changes, bool nameRequired)
     {
-        var (name, avatar, audio, subtitles) = changes;
+        var (name, avatar, audio, subtitles, _) = changes;
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (name is null ? nameRequired : name.Trim().Length is 0 or > MaximumNameLength)
         {

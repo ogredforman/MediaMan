@@ -106,6 +106,9 @@ describe('profile picker', () => {
     await user.selectOptions(screen.getByLabelText('Add a subtitle language'), 'English');
     await user.selectOptions(screen.getByLabelText('Add a subtitle language'), 'French');
     await user.click(screen.getByRole('button', { name: 'Remove French' }));
+    const subtitlesOn = screen.getByRole('checkbox', { name: /Turn on subtitles by default/ });
+    expect(subtitlesOn).not.toBeChecked();
+    await user.click(subtitlesOn);
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await user.click(await within(profileList()).findByRole('button', { name: 'Edit owner' }));
@@ -113,6 +116,7 @@ describe('profile picker', () => {
     expect(audio.map((item) => item.firstChild?.textContent)).toEqual(['1. Japanese', '2. English']);
     const subtitles = within(screen.getByRole('list', { name: 'Subtitle languages' })).getAllByRole('listitem');
     expect(subtitles.map((item) => item.firstChild?.textContent)).toEqual(['1. English']);
+    expect(screen.getByRole('checkbox', { name: /Turn on subtitles by default/ })).toBeChecked();
     expect(within(screen.getByLabelText('Add an audio language')).queryByRole('option', { name: 'Japanese' })).toBeNull();
   });
 

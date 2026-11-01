@@ -35,6 +35,9 @@ public class Profile
     public string? MaxRating { get; set; }
     public List<string> AudioLangPrefs { get; set; } = [];
     public List<string> SubtitleLangPrefs { get; set; } = [];
+
+    /// <summary>Whether playback turns on a subtitle track by itself (SPEC §7.4 step 3); off for a new profile.</summary>
+    public bool SubtitlesOnByDefault { get; set; }
 }
 
 /// <summary>A signed-in device.</summary>

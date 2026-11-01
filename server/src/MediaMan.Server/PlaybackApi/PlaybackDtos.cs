@@ -23,6 +23,7 @@ public sealed record PlaybackSessionDto(
     IReadOnlyList<SubtitleTrackDto> Subtitles,
     IReadOnlyList<string> AudioLanguages,
     IReadOnlyList<string> SubtitleLanguages,
+    bool SubtitlesOnByDefault,
     NextEpisodeDto? PreviousEpisode = null,
     NextEpisodeDto? NextEpisode = null);
 

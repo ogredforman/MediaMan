@@ -270,7 +270,16 @@ describe('MpvPlayer', () => {
     await settle();
     player.command({ type: 'seekBy', seconds: 10 });
 
-    expect(mpv.commands.filter(isPlayerCommand)).toEqual([['seek', 10, 'relative']]);
+    // The replace's own subtitle reset, then only the seek sent after the new file loaded.
+    expect(mpv.commands.filter(isPlayerCommand)).toEqual([['set_property', 'sid', 'auto'], ['seek', 10, 'relative']]);
+  });
+
+  it('turns subtitles off for the next file when its profile keeps them off', async () => {
+    const { mpv, player } = setUp();
+    await player.play(contractPlay);
+    await player.play({ ...contractPlay, title: 'Aliens (1986)', subtitlesOff: true });
+
+    expect(mpv.commands).toContainEqual(['set_property', 'sid', 'no']);
   });
 
   it('sends position changes at most every 250 ms, the latest when the wait ends', async () => {
@@ -377,12 +386,13 @@ describe('MpvPlayer', () => {
     });
 
     expect(mpv.spawned).toHaveLength(1);
-    expect(mpv.commands.slice(before, before + 6)).toEqual([
+    expect(mpv.commands.slice(before, before + 7)).toEqual([
       ['set_property', 'pause', false],
       ['set_property', 'start', 'none'],
       ['set_property', 'force-media-title', 'Show S01E02 · Two'],
       ['set_property', 'alang', 'de,ger'],
       ['set_property', 'slang', ''],
+      ['set_property', 'sid', 'auto'],
       ['loadfile', 'http://127.0.0.1:8420/media-files/0190-b/stream?sig=y', 'replace'],
     ]);
     expect(progress.at(-1)).toEqual({ positionSeconds: 1370, durationSeconds: 0, paused: true });
@@ -390,7 +400,7 @@ describe('MpvPlayer', () => {
 
     await settle();
     mpv.send({ event: 'file-loaded' });
-    expect(mpv.commands.slice(before + 6)).toEqual([
+    expect(mpv.commands.slice(before + 7)).toEqual([
       ['set_property', 'pause', false],
       ['sub-add', 'http://s/en.srt', 'auto', 'en', 'en'],
     ]);
@@ -684,6 +694,11 @@ describe('mpvArgs', () => {
   it('passes the language preferences as --alang and --slang, and leaves out empty ones', () => {
     const args = mpvArgs({ ...contractPlay, audioLanguages: ['de', 'ger', 'deu', 'en', 'eng'], subtitleLanguages: [] }, 'p');
     expect(args.slice(args.indexOf('--force-media-title=Alien (1979)') + 1)).toEqual(['--alang=de,ger,deu,en,eng', '--', contractPlay.url]);
+  });
+
+  it('starts with no subtitle track when subtitles are off, instead of --slang', () => {
+    const args = mpvArgs({ ...contractPlay, subtitleLanguages: ['en', 'eng'], subtitlesOff: true }, 'p');
+    expect(args.slice(args.indexOf('--force-media-title=Alien (1979)') + 1)).toEqual(['--sid=no', '--', contractPlay.url]);
   });
 
   it('draws into the window it is given instead of opening one, leaving the keyboard and controls to the app', () => {

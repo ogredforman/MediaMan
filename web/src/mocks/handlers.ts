@@ -391,6 +391,7 @@ export const handlers = [
       subtitles: [],
       audioLanguages: [],
       subtitleLanguages: [],
+      subtitlesOnByDefault: false,
     };
     return HttpResponse.json(session);
   }),

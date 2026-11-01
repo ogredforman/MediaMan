@@ -201,7 +201,7 @@ export function registerBridge(ipc: IpcMainLike, options: BridgeOptions): void {
 export function parsePlayOptions(value: unknown, serverOrigin: string): PlayOptions | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const v = value as Record<string, unknown>;
-  const { url, startSeconds, title, subtitles, audioLanguages, subtitleLanguages, episodes } = v;
+  const { url, startSeconds, title, subtitles, audioLanguages, subtitleLanguages, subtitlesOff, episodes } = v;
   if (!isServerUrl(url, serverOrigin) || typeof title !== 'string') return undefined;
   if (typeof startSeconds !== 'number' || !Number.isFinite(startSeconds) || startSeconds < 0) return undefined;
   if (!Array.isArray(subtitles)) return undefined;
@@ -214,6 +214,7 @@ export function parsePlayOptions(value: unknown, serverOrigin: string): PlayOpti
   const audio = parseLanguageTags(audioLanguages);
   const subtitle = parseLanguageTags(subtitleLanguages);
   if (audio === null || subtitle === null) return undefined;
+  if (subtitlesOff !== undefined && typeof subtitlesOff !== 'boolean') return undefined;
   const neighbours = parseEpisodes(episodes);
   if (neighbours === null) return undefined;
   return {
@@ -223,6 +224,7 @@ export function parsePlayOptions(value: unknown, serverOrigin: string): PlayOpti
     subtitles: tracks,
     ...(audio === undefined ? {} : { audioLanguages: audio }),
     ...(subtitle === undefined ? {} : { subtitleLanguages: subtitle }),
+    ...(subtitlesOff === undefined ? {} : { subtitlesOff }),
     ...(neighbours === undefined ? {} : { episodes: neighbours }),
   };
 }

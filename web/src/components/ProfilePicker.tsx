@@ -16,7 +16,7 @@ import {
   type ProfileList,
 } from '../api/mediaman.schemas';
 import type { ApiError } from '../lib/http';
-import { FieldError, type FieldErrors } from './FormField';
+import { CheckboxOption, FieldError, type FieldErrors } from './FormField';
 import { buttonClass, inputClass } from './formClasses';
 import { LanguagePreferences } from './LanguagePreferences';
 import { TitleBarStrip } from './TitleBarStrip';
@@ -214,6 +214,7 @@ function ProfileForm({
   const [avatar, setAvatar] = useState<ProfileAvatar>(profile?.avatar ?? defaultAvatar);
   const [audioLanguages, setAudioLanguages] = useState<LanguageCode[]>(profile?.audioLanguages ?? []);
   const [subtitleLanguages, setSubtitleLanguages] = useState<LanguageCode[]>(profile?.subtitleLanguages ?? []);
+  const [subtitlesOnByDefault, setSubtitlesOnByDefault] = useState(profile?.subtitlesOnByDefault ?? false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -272,7 +273,7 @@ function ProfileForm({
       return;
     }
     if (profile === undefined) create.mutate({ data: { name: trimmed, avatar } });
-    else update.mutate({ profileId: profile.id, data: { name: trimmed, avatar, audioLanguages, subtitleLanguages } });
+    else update.mutate({ profileId: profile.id, data: { name: trimmed, avatar, audioLanguages, subtitleLanguages, subtitlesOnByDefault } });
   };
 
   const heading = profile === undefined ? 'Add profile' : 'Edit profile';
@@ -356,6 +357,13 @@ function ProfileForm({
                 setErrors(({ subtitleLanguages: _, ...rest }) => rest);
               }}
               errors={errors.subtitleLanguages}
+            />
+            <CheckboxOption
+              name="subtitlesOnByDefault"
+              checked={subtitlesOnByDefault}
+              onChange={(e) => { setSubtitlesOnByDefault(e.target.checked); }}
+              label="Turn on subtitles by default"
+              description="Playback starts with subtitles in the first of your subtitle languages it finds. Off, you turn them on from the player."
             />
           </>
         )}

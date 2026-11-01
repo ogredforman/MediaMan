@@ -62,7 +62,7 @@ public sealed class ProfileApiTests : IAsyncLifetime
         using var updated = await SendAsync(HttpMethod.Patch, $"/profiles/{kids.Id}", token, new { name = "Children" });
         updated.StatusCode.Should().Be(HttpStatusCode.OK);
         await ContractDocument.Instance.AssertConformsAsync(updated, Ct);
-        (await ReadAsync<ProfileDto>(updated)).Should().BeEquivalentTo(new { kids.Id, Name = "Children", Avatar = "teal" });
+        (await ReadAsync<ProfileDto>(updated)).Should().BeEquivalentTo(new { kids.Id, Name = "Children", Avatar = "teal", SubtitlesOnByDefault = false });
 
         using var languages = await SendAsync(HttpMethod.Patch, $"/profiles/{kids.Id}", token,
             new { audioLanguages = _japaneseThenEnglish, subtitleLanguages = _english });
@@ -70,6 +70,12 @@ public sealed class ProfileApiTests : IAsyncLifetime
         await ContractDocument.Instance.AssertConformsAsync(languages, Ct);
         (await ReadAsync<ProfileDto>(languages)).Should().BeEquivalentTo(
             new { Name = "Children", AudioLanguages = _japaneseThenEnglish, SubtitleLanguages = _english }, o => o.WithStrictOrdering());
+
+        using var subtitlesOn = await SendAsync(HttpMethod.Patch, $"/profiles/{kids.Id}", token, new { subtitlesOnByDefault = true });
+        subtitlesOn.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ContractDocument.Instance.AssertConformsAsync(subtitlesOn, Ct);
+        (await ReadAsync<ProfileDto>(subtitlesOn)).Should().BeEquivalentTo(
+            new { Name = "Children", SubtitleLanguages = _english, SubtitlesOnByDefault = true }, o => o.WithStrictOrdering());
 
         using var deleted = await SendAsync(HttpMethod.Delete, $"/profiles/{kids.Id}", token);
         deleted.StatusCode.Should().Be(HttpStatusCode.NoContent);

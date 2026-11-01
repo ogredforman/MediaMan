@@ -206,7 +206,8 @@ export function createDesktopPlayback(player: DesktopPlayerBridge, api: Playback
 
 /** The session as MPV's launch: absolute URLs on the current server, starting at `positionSeconds` (Start over, a re-query). */
 export function playOptions(session: PlaybackSession, positionSeconds?: number): DesktopPlayOptions {
-  const preferred = preferredSubtitle(session.subtitles, session.subtitleLanguages);
+  // With subtitles off by default no external track is picked either; the viewer turns one on from the track menu.
+  const preferred = session.subtitlesOnByDefault ? preferredSubtitle(session.subtitles, session.subtitleLanguages) : undefined;
   return {
     url: absolute(session.url),
     startSeconds: positionSeconds ?? session.resumeSeconds ?? 0,
@@ -219,6 +220,7 @@ export function playOptions(session: PlaybackSession, positionSeconds?: number):
     })),
     audioLanguages: session.audioLanguages,
     subtitleLanguages: session.subtitleLanguages,
+    subtitlesOff: !session.subtitlesOnByDefault,
     ...(session.previousEpisode || session.nextEpisode
       ? {
           episodes: {

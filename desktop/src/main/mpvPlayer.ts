@@ -95,7 +95,8 @@ export function mpvArgs(opts: PlayOptions, ipcPath: string, assets?: MpvAssets):
   if (assets) args.push(`--include=${assets.config}`);
   if (opts.startSeconds > 0) args.push(`--start=${String(opts.startSeconds)}`);
   if (opts.audioLanguages?.length) args.push(`--alang=${opts.audioLanguages.join(',')}`);
-  if (opts.subtitleLanguages?.length) args.push(`--slang=${opts.subtitleLanguages.join(',')}`);
+  if (opts.subtitlesOff) args.push('--sid=no');
+  else if (opts.subtitleLanguages?.length) args.push(`--slang=${opts.subtitleLanguages.join(',')}`);
   args.push('--', opts.url);
   return args;
 }
@@ -369,6 +370,7 @@ export class MpvPlayer implements IPlayer {
     send(connection, ['set_property', 'force-media-title', opts.title]);
     send(connection, ['set_property', 'alang', (opts.audioLanguages ?? []).join(',')]);
     send(connection, ['set_property', 'slang', (opts.subtitleLanguages ?? []).join(',')]);
+    send(connection, ['set_property', 'sid', opts.subtitlesOff ? 'no' : 'auto']);
     send(connection, ['loadfile', opts.url, 'replace']);
   }
 

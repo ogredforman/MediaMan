@@ -269,6 +269,7 @@ public static class UpgradeFixtureData
         profile.Avatar.Should().Be("purple");
         profile.AudioLangPrefs.Should().Equal("ja", "en");
         profile.SubtitleLangPrefs.Should().Equal("en");
+        profile.SubtitlesOnByDefault.Should().BeFalse("profiles from before the setting start with subtitles off");
 
         var session = await db.Sessions.AsNoTracking().SingleAsync(s => s.Id == SessionId, cancellationToken);
         session.RefreshTokenHash.Should().Be(RefreshTokenHash);

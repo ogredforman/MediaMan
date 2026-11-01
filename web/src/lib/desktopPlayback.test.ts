@@ -14,6 +14,7 @@ const session: PlaybackSession = {
   subtitles: [{ url: '/media-files/f1/subtitles/ab?sid=s&exp=1&sig=b', format: 'srt', fileName: 'Alien.en.srt', language: 'en', forced: false }],
   audioLanguages: [],
   subtitleLanguages: [],
+  subtitlesOnByDefault: true,
 };
 
 /** A sidecar named `Alien.<tags>.srt`, its language the first tag. */
@@ -54,6 +55,7 @@ describe('playOptions', () => {
       subtitles: [{ url: `${window.location.origin}/media-files/f1/subtitles/ab?sid=s&exp=1&sig=b`, title: 'Alien.en.srt', language: 'en' }],
       audioLanguages: [],
       subtitleLanguages: [],
+      subtitlesOff: false,
     });
     expect(playOptions({ ...session, resumeSeconds: undefined }).startSeconds).toBe(0);
     expect(playOptions(session, 1234).startSeconds).toBe(1234);
@@ -86,6 +88,12 @@ describe('playOptions', () => {
     expect(defaults({ ...session, subtitles: [sidecar('en')], subtitleLanguages: ['de', 'ger', 'deu'] })).toEqual([]);
     expect(defaults({ ...session, subtitles: [sidecar('de', true)], subtitleLanguages: ['de', 'ger', 'deu'] })).toEqual([]);
     expect(defaults({ ...session, subtitles: [sidecar('en')] })).toEqual([]);
+  });
+
+  it('turns no subtitle on, and tells MPV to start without one, when the profile keeps subtitles off', () => {
+    const off = { ...session, subtitles: [sidecar('en')], subtitleLanguages: ['en', 'eng'], subtitlesOnByDefault: false };
+    expect(defaults(off)).toEqual([]);
+    expect(playOptions(off).subtitlesOff).toBe(true);
   });
 });
 

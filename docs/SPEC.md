@@ -110,7 +110,7 @@ The design must not preclude:
 | MatchOverride | A user's "Fix match" choice for a path, followed on every rescan instead of a search (7.3) | id, libraryId, path, titleRef, kind, season?, episodes[], absoluteEpisode?, createdAt |
 | User | An account | id, username, passwordHash? (none for an account made while passwords were off that hasn't set one, 7.11), roleId, isSuperadmin, totpSecret?, disabled, createdAt |
 | Role | A named bundle of permissions | id, name, permissions[], isPreset |
-| Profile | A Netflix-style viewer under an account | id, userId, name, avatar, pinHash?, maxRating?, audioLangPrefs[], subtitleLangPrefs[] |
+| Profile | A Netflix-style viewer under an account | id, userId, name, avatar, pinHash?, maxRating?, audioLangPrefs[], subtitleLangPrefs[], subtitlesOnByDefault (false for a new profile) |
 | Session | A signed-in device | id, userId, deviceName, refreshTokenHash, createdAt, lastSeenAt, expiresAt, revoked, activeProfileId?, passwordChangeRequired (set at sign-in when the password must be changed, 7.11) |
 | Invite | A link to create an account | id, tokenHash, roleId, createdBy, expiresAt, maxUses, uses |
 | WatchState | A profile's progress on a Playable | profileId, playableId, positionSeconds, durationSeconds, watched, lastWatchedAt |
@@ -192,7 +192,9 @@ User 1─* SavedQualityProfile
 2. The server picks a version (the profile's preferred version if set, otherwise the highest quality), and returns
    a direct-stream URL, the resume position, and the external subtitle URLs.
 3. The desktop app launches MPV via `IPlayer` with the stream URL, start position and subtitles, and the profile's audio and
-   subtitle languages (`--alang`/`--slang`; the best-matching non-forced external subtitle is turned on). MPV draws inside the app window (ADR 0011), and the player controls are a React OSD in a transparent overlay window above it.
+   subtitle languages (`--alang`/`--slang`; the best-matching non-forced external subtitle is turned on). Subtitles come on only
+   when the profile's "Turn on subtitles by default" is set; otherwise MPV starts with `--sid=no` (forced tracks included) and the
+   viewer turns one on from the track menu. MPV draws inside the app window (ADR 0011), and the player controls are a React OSD in a transparent overlay window above it.
 4. The desktop app reports progress to the server every 10 s and on pause, seek and quit.
 5. At 90% or more, the Playable is marked watched. If the next episode exists, an "Up next" countdown (10 s, cancellable) starts it.
    The countdown shows over the final credits: the run of named credits chapters that ends the file. When a post-credits
@@ -342,7 +344,7 @@ User 1─* SavedQualityProfile
 - [M] The Electron desktop app launches MPV via `IPlayer` with the stream URL, resume position and subtitles (7.4).
 - [M] Custom purple player controls over MPV: the React OSD in the overlay window (ADR 0011).
 - [M] Resume after 2 minutes; watched at 90%; "Up next" with a 10 s countdown.
-- [M] Per-profile audio and subtitle language preferences applied at playback.
+- [M] Per-profile audio and subtitle language preferences applied at playback; subtitles stay off unless the profile turns them on by default.
 - [M] Browser playback with direct play, remux and transcode decision (7.5), including hardware encoders (NVENC, QSV, VAAPI, AMF, VideoToolbox) with software fallback.
 - [M] HDR → SDR tone mapping and bitrate limits for remote clients.
 - [M] JASSUB rendering of styled subtitles in the browser.

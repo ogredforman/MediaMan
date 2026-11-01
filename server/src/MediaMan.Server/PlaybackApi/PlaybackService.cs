@@ -67,6 +67,7 @@ public sealed class PlaybackService(MediaManDbContext db, VersionPreferenceServi
             subtitles,
             MatchTagsOf(profile?.AudioLangPrefs ?? []),
             MatchTagsOf(profile?.SubtitleLangPrefs ?? []),
+            profile?.SubtitlesOnByDefault ?? false,
             neighbours.Previous,
             neighbours.Next), null);
     }

@@ -44,6 +44,7 @@ export const mockProfile: Profile = {
   avatar: 'violet',
   audioLanguages: [],
   subtitleLanguages: [],
+  subtitlesOnByDefault: false,
 };
 
 /**
@@ -131,6 +132,7 @@ export function createProfileStore() {
         avatar: body.avatar ?? avatars[profiles.length % avatars.length] ?? 'violet',
         audioLanguages: [],
         subtitleLanguages: [],
+        subtitlesOnByDefault: false,
       };
       profiles = [...profiles, profile];
       return HttpResponse.json(profile, { status: 201 });
@@ -147,6 +149,7 @@ export function createProfileStore() {
         avatar: body.avatar ?? existing.avatar,
         audioLanguages: body.audioLanguages ?? existing.audioLanguages,
         subtitleLanguages: body.subtitleLanguages ?? existing.subtitleLanguages,
+        subtitlesOnByDefault: body.subtitlesOnByDefault ?? existing.subtitlesOnByDefault,
       };
       profiles = profiles.map((p) => (p.id === existing.id ? updated : p));
       return HttpResponse.json(updated);

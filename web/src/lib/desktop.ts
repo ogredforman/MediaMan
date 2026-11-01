@@ -17,6 +17,8 @@ export interface DesktopPlayOptions {
   subtitles: { url: string; language?: string; title?: string; isDefault?: boolean }[];
   audioLanguages: string[];
   subtitleLanguages: string[];
+  /** Start with no subtitle track on: the profile keeps subtitles off by default. */
+  subtitlesOff: boolean;
   /** An episode's neighbours by display title, offered as Previous and Next episode in the player. */
   episodes?: { previous?: string; next?: string };
 }

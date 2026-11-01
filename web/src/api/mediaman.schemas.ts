@@ -379,6 +379,8 @@ export interface Profile {
   avatar: ProfileAvatar;
   audioLanguages: LanguagePreferences;
   subtitleLanguages: LanguagePreferences;
+  /** Whether playback turns on a subtitle track by itself, chosen by `subtitleLanguages`. False for a new profile. */
+  subtitlesOnByDefault: boolean;
 }
 
 export interface ProfileList {
@@ -400,6 +402,7 @@ export interface UpdateProfileRequest {
   avatar?: ProfileAvatar;
   audioLanguages?: LanguagePreferences;
   subtitleLanguages?: LanguagePreferences;
+  subtitlesOnByDefault?: boolean;
 }
 
 export interface SelectProfileRequest {
@@ -1147,6 +1150,11 @@ export interface PlaybackSession {
   audioLanguages: string[];
   /** The profile's subtitle languages, as tags in preference order like `audioLanguages`. */
   subtitleLanguages: string[];
+  /**
+     * The profile's setting. When false the player starts with no subtitle track on, forced ones included, and
+     * the viewer turns one on from the track menu.
+     */
+  subtitlesOnByDefault: boolean;
   previousEpisode?: NextEpisode;
   nextEpisode?: NextEpisode;
 }

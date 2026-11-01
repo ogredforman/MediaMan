@@ -104,11 +104,12 @@ public sealed class ProfileServiceTests : IAsyncLifetime
                 .Profile.Should().BeEquivalentTo(new { AudioLangPrefs = _japaneseThenEnglish, SubtitleLangPrefs = _english },
                     o => o.WithStrictOrdering());
             (await service.UpdateAsync(_owner.Id, kids.Id, new ProfileChanges(Name: "Children", SubtitleLanguages: []), Ct)).Failure.Should().BeNull();
+            (await service.UpdateAsync(_owner.Id, kids.Id, new ProfileChanges(SubtitlesOnByDefault: true), Ct)).Profile!.SubtitlesOnByDefault.Should().BeTrue();
         }
 
         await using var check = _db.CreateContext();
         (await check.Profiles.SingleAsync(p => p.Id == kids.Id, Ct)).Should().BeEquivalentTo(
-            new { Name = "Children", AudioLangPrefs = _japaneseThenEnglish, SubtitleLangPrefs = Array.Empty<string>() },
+            new { Name = "Children", AudioLangPrefs = _japaneseThenEnglish, SubtitleLangPrefs = Array.Empty<string>(), SubtitlesOnByDefault = true },
             o => o.WithStrictOrdering());
     }
 
