@@ -255,6 +255,28 @@ describe('PlayerHost', () => {
     expect(players[1]?.commands).toEqual([{ type: 'togglePause' }]);
   });
 
+  it('sends the track the overlay picks, or subtitles off, to the launch that plays as a track choice', async () => {
+    const { host, players, events, send } = setUp();
+    host.command({ type: 'selectSubtitle', trackId: null });
+    await host.play('a', opts, send);
+    players[0]?.emitState({
+      audioTracks: [{ id: 2, language: 'jpn', title: 'Stereo', forced: false, external: false, selected: false }],
+      subtitleTracks: [{ id: 3, language: 'en', title: 'Alien.en.srt', forced: false, external: true, selected: false }],
+    });
+
+    host.command({ type: 'selectAudio', trackId: 2 });
+    host.command({ type: 'selectSubtitle', trackId: 3 });
+    host.command({ type: 'selectSubtitle', trackId: null });
+    host.command({ type: 'selectAudio', trackId: 9 });
+    host.command({ type: 'togglePause' });
+
+    expect(events.filter((e) => e.type === 'trackChoice')).toEqual([
+      { launchId: 'a', type: 'trackChoice', choice: { audio: { language: 'jpn', title: 'Stereo', forced: false, external: false } } },
+      { launchId: 'a', type: 'trackChoice', choice: { subtitle: { language: 'en', forced: false, external: true } } },
+      { launchId: 'a', type: 'trackChoice', choice: { subtitlesOff: true } },
+    ]);
+  });
+
   it('stop ends the current launch, and a second stop does nothing', async () => {
     const { host, events, send } = setUp();
 

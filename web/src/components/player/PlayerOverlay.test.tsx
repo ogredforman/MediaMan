@@ -320,13 +320,13 @@ describe('PlayerOverlay', () => {
 describe('PlayerOverlay track menus', () => {
   const tracks = {
     audioTracks: [
-      { id: 1, language: 'eng', title: 'Surround 5.1', selected: true },
-      { id: 2, language: 'jpn', selected: false },
-      { id: 3, title: 'Commentary', selected: false },
+      { id: 1, language: 'eng', title: 'Surround 5.1', forced: false, external: false, selected: true },
+      { id: 2, language: 'jpn', forced: false, external: false, selected: false },
+      { id: 3, title: 'Commentary', forced: false, external: false, selected: false },
     ],
     subtitleTracks: [
-      { id: 1, language: 'eng', selected: false },
-      { id: 2, language: 'fre', title: 'French', selected: true },
+      { id: 1, language: 'eng', forced: false, external: false, selected: false },
+      { id: 2, language: 'fre', title: 'French', forced: false, external: true, selected: true },
     ],
   };
 

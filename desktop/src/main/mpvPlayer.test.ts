@@ -316,7 +316,7 @@ describe('MpvPlayer', () => {
         { id: 1, type: 'video', selected: true },
         { id: 1, type: 'audio', lang: 'eng', title: 'Surround 5.1', selected: true },
         { id: 2, type: 'audio', lang: 'ger', selected: false },
-        { id: 1, type: 'sub', lang: 'eng', selected: false },
+        { id: 1, type: 'sub', lang: 'eng', forced: true, selected: false },
         { id: 2, type: 'sub', title: 'en', external: true, selected: true },
         { type: 'sub', lang: 'fre' },
         null,
@@ -325,13 +325,72 @@ describe('MpvPlayer', () => {
 
     expect(states.at(-1)).toMatchObject({
       audioTracks: [
-        { id: 1, language: 'eng', title: 'Surround 5.1', selected: true },
-        { id: 2, language: 'ger', selected: false },
+        { id: 1, language: 'eng', title: 'Surround 5.1', forced: false, external: false, selected: true },
+        { id: 2, language: 'ger', forced: false, external: false, selected: false },
       ],
       subtitleTracks: [
-        { id: 1, language: 'eng', selected: false },
-        { id: 2, title: 'en', selected: true },
+        { id: 1, language: 'eng', forced: true, external: false, selected: false },
+        { id: 2, title: 'en', forced: false, external: true, selected: true },
       ],
+    });
+  });
+
+  describe('the stored track choice', () => {
+    const trackList = (data: unknown[]) => ({ event: 'property-change', id: 8, name: 'track-list', data });
+    const embedded = [
+      { id: 1, type: 'audio', lang: 'eng', selected: true },
+      { id: 2, type: 'audio', lang: 'jpn', selected: false },
+      { id: 1, type: 'sub', lang: 'eng', title: 'SDH', selected: false },
+    ];
+    const choice = {
+      audio: { languageTags: ['ja', 'jpn'], forced: false, external: false },
+      subtitle: { languageTags: ['en', 'eng'], forced: false, external: true },
+    };
+    const selections = (commands: unknown[][]) => commands.filter(([name, property]) => name === 'set_property' && (property === 'aid' || property === 'sid'));
+
+    it('selects the matching tracks once the file has loaded and its external subtitles are in, and only once', async () => {
+      const { mpv, player } = setUp();
+      await player.play({ ...contractPlay, subtitles: [{ url: 'http://s/en.srt', language: 'en' }], trackChoice: choice });
+
+      mpv.send(trackList(embedded));
+      mpv.send({ event: 'file-loaded' });
+      expect(selections(mpv.commands)).toEqual([]);
+
+      mpv.send(trackList([...embedded, { id: 2, type: 'sub', lang: 'en', title: 'Show.en.srt', external: true, selected: false }]));
+      expect(selections(mpv.commands)).toEqual([
+        ['set_property', 'aid', 2],
+        ['set_property', 'sid', 2],
+      ]);
+
+      // The viewer's later picks change the track list; the choice isn't applied over them.
+      mpv.send(trackList(embedded));
+      expect(selections(mpv.commands)).toHaveLength(2);
+    });
+
+    it('selects at file-loaded when the track list came first and no subtitle is added, keeping the defaults where nothing matches', async () => {
+      const { mpv, player } = setUp();
+      await player.play({ ...contractPlay, trackChoice: { ...choice, subtitle: { languageTags: ['de'], forced: false, external: false } } });
+
+      mpv.send(trackList(embedded));
+      mpv.send({ event: 'file-loaded' });
+
+      expect(selections(mpv.commands)).toEqual([['set_property', 'aid', 2]]);
+    });
+
+    it('applies again to the next file loaded into the same MPV', async () => {
+      const { mpv, player } = setUp();
+      await player.play({ ...contractPlay, trackChoice: choice });
+      mpv.send({ event: 'file-loaded' });
+      mpv.send(trackList(embedded));
+      await player.play({ ...contractPlay, title: 'Next', trackChoice: choice });
+      await settle();
+      mpv.send({ event: 'file-loaded' });
+      mpv.send(trackList(embedded));
+
+      expect(selections(mpv.commands).filter(([, property]) => property === 'aid')).toEqual([
+        ['set_property', 'aid', 2],
+        ['set_property', 'aid', 2],
+      ]);
     });
   });
 

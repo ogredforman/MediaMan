@@ -23,11 +23,41 @@ export interface PlayOptions {
   subtitlesOff?: boolean;
   /** An episode's neighbours with a file, by display title; the overlay offers them as Previous and Next episode. */
   episodes?: EpisodeNeighbours;
+  /** The profile's stored tracks for this title (`PlaybackSession.trackChoice`), selected once the file's tracks are known. */
+  trackChoice?: StoredTrackChoice;
   /**
    * The app window's native handle (`getNativeWindowHandle()`) to draw into with `--wid` (ADR 0011); left out, MPV
    * opens a window of its own. Set only by the main process, never taken from the UI.
    */
   embedIn?: Buffer;
+}
+
+/** A remembered track, as the server's `TrackMatch`: `languageTags` empty matches a track without a language. */
+export interface TrackMatch {
+  languageTags: string[];
+  title?: string;
+  forced: boolean;
+  external: boolean;
+}
+
+export interface StoredTrackChoice {
+  audio?: TrackMatch;
+  subtitle?: TrackMatch;
+}
+
+/** A track the viewer picked, as the server's `TrackPick`: no track id, since ids differ between files. */
+export interface TrackPick {
+  language?: string;
+  title?: string;
+  forced: boolean;
+  external: boolean;
+}
+
+/** What the viewer picked in the overlay, sent to `PUT /playables/{id}/track-choice` (the server's `TrackChoiceRequest`). */
+export interface TrackChoiceRequest {
+  audio?: TrackPick;
+  subtitle?: TrackPick;
+  subtitlesOff?: boolean;
 }
 
 export interface EpisodeNeighbours {
@@ -50,6 +80,10 @@ export interface PlayerTrack {
   id: number;
   language?: string;
   title?: string;
+  /** A forced subtitle (or audio) track, shown only for foreign dialogue. */
+  forced: boolean;
+  /** Added from a file next to the video (`sub-add`), not inside it. */
+  external: boolean;
   selected: boolean;
 }
 

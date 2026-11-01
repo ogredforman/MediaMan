@@ -1,4 +1,5 @@
 // The desktop app's preload bridge (desktop/src/preload/index.cts), present only when the UI runs inside it.
+import type { TrackChoiceRequest, TrackMatch } from '../api/mediaman.schemas';
 import { setApiBaseUrl } from './http';
 import { keepTokensOnDesktop } from './session';
 
@@ -21,6 +22,8 @@ export interface DesktopPlayOptions {
   subtitlesOff: boolean;
   /** An episode's neighbours by display title, offered as Previous and Next episode in the player. */
   episodes?: { previous?: string; next?: string };
+  /** The profile's stored tracks for this title, selected once the file's tracks are known. */
+  trackChoice?: { audio?: TrackMatch; subtitle?: TrackMatch };
 }
 
 /** The "Up next" countdown the player overlay shows: the next episode's title and the seconds before it starts. */
@@ -39,7 +42,9 @@ export type DesktopPlayerEvent =
   | { launchId: string; type: 'credits' }
   | { launchId: string; type: 'endReached' }
   | { launchId: string; type: 'upNext'; choice: 'play' | 'cancel' }
-  | { launchId: string; type: 'episode'; choice: 'previous' | 'next' };
+  | { launchId: string; type: 'episode'; choice: 'previous' | 'next' }
+  /** The viewer picked a track (or subtitles off) in the player, to store for the title. */
+  | { launchId: string; type: 'trackChoice'; choice: TrackChoiceRequest };
 
 /** The MPV the next Play uses: picked in Settings, `MEDIAMAN_MPV_PATH`, bundled, or `mpv` from PATH. Mirrors the desktop's `MpvSetting`. */
 export interface DesktopMpvSetting {
@@ -55,6 +60,9 @@ export interface DesktopPlayerTrack {
   id: number;
   language?: string;
   title?: string;
+  forced: boolean;
+  /** A subtitle file next to the video, not a track inside it. */
+  external: boolean;
   selected: boolean;
 }
 

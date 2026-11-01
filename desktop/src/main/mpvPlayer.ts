@@ -15,6 +15,7 @@ import type {
   PlayerTrack,
   PlayOptions,
 } from './player.js';
+import { matchTrack } from './trackChoice.js';
 import { upNextAt, type Chapter } from './upNext.js';
 
 /** A spawned MPV, narrowed so tests can stand in for a real child process. */
@@ -159,6 +160,10 @@ interface Item {
   audioTracks: PlayerTrack[];
   subtitleTracks: PlayerTrack[];
   creditsReached: boolean;
+  /** MPV sent `file-loaded`: the file's own tracks are in the track list, the external subtitles being added. */
+  loaded: boolean;
+  /** The stored track choice was looked up for this file; it is applied once, so the viewer's picks stand. */
+  choiceApplied: boolean;
   eofReached: boolean;
   seeking: boolean;
   ended: boolean;
@@ -173,6 +178,8 @@ function newItem(opts: PlayOptions, started: boolean): Item {
     audioTracks: [],
     subtitleTracks: [],
     creditsReached: false,
+    loaded: false,
+    choiceApplied: false,
     eofReached: false,
     seeking: false,
     ended: false,
@@ -476,6 +483,7 @@ export class MpvPlayer implements IPlayer {
           const tracks = tracksOf(message.data);
           item.audioTracks = tracks.audio;
           item.subtitleTracks = tracks.subtitle;
+          this.applyTrackChoice(session);
           this.emitState(session);
         } else if (message.name === 'volume' && typeof message.data === 'number') {
           session.volume = Math.min(100, Math.max(0, message.data));
@@ -500,6 +508,8 @@ export class MpvPlayer implements IPlayer {
         for (const sub of item.opts.subtitles) {
           send(session.connection, ['sub-add', sub.url, sub.isDefault ? 'select' : 'auto', sub.title ?? sub.language ?? 'External', sub.language ?? '']);
         }
+        item.loaded = true;
+        this.applyTrackChoice(session);
         break;
       case 'seek':
         item.seeking = true;
@@ -519,6 +529,26 @@ export class MpvPlayer implements IPlayer {
         else if (message.reason === 'quit' || message.reason === 'stop') this.close(session, 'quit');
         break;
     }
+  }
+
+  /**
+   * Selects the stored track choice (PLAN 2.5.28b) once per file, when the track list has the file's tracks and the
+   * external subtitles; MPV's track-list change can come before or after `file-loaded`. A track without a match keeps
+   * what MPV chose from the launch options.
+   * shortcut: a failed `sub-add` keeps the count short, so that file keeps MPV's defaults; count the `sub-add`
+   * replies instead if that shows up in use.
+   */
+  private applyTrackChoice(session: Session): void {
+    const item = session.item;
+    const choice = item.opts.trackChoice;
+    if (!choice || item.choiceApplied || !item.loaded) return;
+    if (item.audioTracks.length + item.subtitleTracks.length === 0) return;
+    if (item.subtitleTracks.filter((t) => t.external).length < item.opts.subtitles.length) return;
+    item.choiceApplied = true;
+    const audio = choice.audio && matchTrack(item.audioTracks, choice.audio, 'audio');
+    const subtitle = choice.subtitle && matchTrack(item.subtitleTracks, choice.subtitle, 'subtitle');
+    if (audio && !audio.selected) send(session.connection, ['set_property', 'aid', audio.id]);
+    if (subtitle && !subtitle.selected) send(session.connection, ['set_property', 'sid', subtitle.id]);
   }
 
   private onExited(session: Session): void {
@@ -635,10 +665,12 @@ function tracksOf(data: unknown): { audio: PlayerTrack[]; subtitle: PlayerTrack[
   if (!Array.isArray(data)) return { audio, subtitle };
   for (const raw of data as unknown[]) {
     if (typeof raw !== 'object' || raw === null) continue;
-    const { id, type, lang, title, selected } = raw as Record<string, unknown>;
+    const { id, type, lang, title, forced, external, selected } = raw as Record<string, unknown>;
     if (typeof id !== 'number') continue;
     const track: PlayerTrack = {
       id,
+      forced: forced === true,
+      external: external === true,
       selected: selected === true,
       ...(typeof lang === 'string' ? { language: lang } : {}),
       ...(typeof title === 'string' ? { title } : {}),

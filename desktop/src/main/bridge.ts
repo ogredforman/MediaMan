@@ -1,7 +1,7 @@
 // The main-process side of the preload bridge (src/preload/index.cts): the current server, its tokens and the player.
 // Only the web UI's origin may call it, and it only ever acts on the current server.
 import type { MpvSetting } from './desktopSettings.js';
-import type { EpisodeNeighbours, PlayerCommand, PlayOptions, SubtitleTrack, UpNextChoice, UpNextOffer } from './player.js';
+import type { EpisodeNeighbours, PlayerCommand, PlayOptions, StoredTrackChoice, SubtitleTrack, TrackMatch, UpNextChoice, UpNextOffer } from './player.js';
 import type { PlayerEvent, PlayerHost, PlayResult } from './playerHost.js';
 import { parseStoredTokens, type StoredTokens, type TokenStore } from './tokenStore.js';
 
@@ -201,7 +201,7 @@ export function registerBridge(ipc: IpcMainLike, options: BridgeOptions): void {
 export function parsePlayOptions(value: unknown, serverOrigin: string): PlayOptions | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const v = value as Record<string, unknown>;
-  const { url, startSeconds, title, subtitles, audioLanguages, subtitleLanguages, subtitlesOff, episodes } = v;
+  const { url, startSeconds, title, subtitles, audioLanguages, subtitleLanguages, subtitlesOff, episodes, trackChoice } = v;
   if (!isServerUrl(url, serverOrigin) || typeof title !== 'string') return undefined;
   if (typeof startSeconds !== 'number' || !Number.isFinite(startSeconds) || startSeconds < 0) return undefined;
   if (!Array.isArray(subtitles)) return undefined;
@@ -217,6 +217,8 @@ export function parsePlayOptions(value: unknown, serverOrigin: string): PlayOpti
   if (subtitlesOff !== undefined && typeof subtitlesOff !== 'boolean') return undefined;
   const neighbours = parseEpisodes(episodes);
   if (neighbours === null) return undefined;
+  const choice = parseTrackChoice(trackChoice);
+  if (choice === null) return undefined;
   return {
     url,
     startSeconds,
@@ -226,7 +228,34 @@ export function parsePlayOptions(value: unknown, serverOrigin: string): PlayOpti
     ...(subtitle === undefined ? {} : { subtitleLanguages: subtitle }),
     ...(subtitlesOff === undefined ? {} : { subtitlesOff }),
     ...(neighbours === undefined ? {} : { episodes: neighbours }),
+    ...(choice === undefined ? {} : { trackChoice: choice }),
   };
+}
+
+/** The stored track choice: absent is fine (undefined), otherwise copied field by field; else null. */
+function parseTrackChoice(value: unknown): StoredTrackChoice | null | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'object' || value === null) return null;
+  const choice: StoredTrackChoice = {};
+  for (const key of ['audio', 'subtitle'] as const) {
+    const raw = (value as Record<string, unknown>)[key];
+    if (raw === undefined) continue;
+    const match = parseTrackMatch(raw);
+    if (!match) return null;
+    choice[key] = match;
+  }
+  return choice;
+}
+
+// Only compared with MPV's track list, never passed to MPV, so any short tag will do (the server keeps unknown ones as stored).
+function parseTrackMatch(value: unknown): TrackMatch | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { languageTags, title, forced, external } = value as Record<string, unknown>;
+  if (!Array.isArray(languageTags) || languageTags.length > maxLanguageTags) return undefined;
+  if (!languageTags.every((t): t is string => typeof t === 'string' && t.length <= 35)) return undefined;
+  if (title !== undefined && (typeof title !== 'string' || title.length > 200)) return undefined;
+  if (typeof forced !== 'boolean' || typeof external !== 'boolean') return undefined;
+  return { languageTags, ...(title === undefined ? {} : { title }), forced, external };
 }
 
 /** An episode's neighbours: absent is fine (undefined), otherwise optional display titles like Up next's; else null. */

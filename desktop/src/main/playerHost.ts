@@ -1,7 +1,8 @@
 // Runs MPV for the web UI's Play button (SPEC §7.4 steps 3–6) and forwards its events, tagged with the launch id the
 // UI chose, so the UI can ignore events from a launch it has replaced. One MPV window plays launch after launch. The
 // player overlay (ADR 0011) draws what plays, with the Up next countdown and notices this host keeps for it.
-import type { EpisodeChoice, IPlayer, PlayerCommand, PlayerEndReason, PlayerState, PlayOptions, UpNextChoice, UpNextOffer } from './player.js';
+import type { EpisodeChoice, IPlayer, PlayerCommand, PlayerEndReason, PlayerState, PlayOptions, TrackChoiceRequest, UpNextChoice, UpNextOffer } from './player.js';
+import { pickOf } from './trackChoice.js';
 
 export type PlayerEvent =
   | { launchId: string; type: 'progress'; positionSeconds: number; durationSeconds: number; paused: boolean }
@@ -9,7 +10,9 @@ export type PlayerEvent =
   | { launchId: string; type: 'credits' }
   | { launchId: string; type: 'endReached' }
   | { launchId: string; type: 'upNext'; choice: UpNextChoice }
-  | { launchId: string; type: 'episode'; choice: EpisodeChoice };
+  | { launchId: string; type: 'episode'; choice: EpisodeChoice }
+  /** The viewer picked an audio or subtitle track (or subtitles off) in the overlay; the UI stores it for the title. */
+  | { launchId: string; type: 'trackChoice'; choice: TrackChoiceRequest };
 
 /** What `play` answers over IPC; a rejected IPC call would lose the error's kind. */
 export type PlayResult = { ok: true } | { ok: false; error: 'mpvStart'; message: string };
@@ -98,6 +101,23 @@ export class PlayerHost {
   /** Acts on the file that plays now, whichever launch it is; does nothing when nothing plays. For the overlay. */
   command(cmd: PlayerCommand): void {
     this.current?.player.command(cmd);
+    const choice = this.trackChoiceOf(cmd);
+    const launch = this.current?.launches[0];
+    if (choice && launch) launch.send({ launchId: launch.launchId, type: 'trackChoice', choice });
+  }
+
+  /** A track the overlay selected, as the server stores it; undefined for other commands or a track not in the state. */
+  private trackChoiceOf(cmd: PlayerCommand): TrackChoiceRequest | undefined {
+    if (cmd.type === 'selectAudio') {
+      const track = this.state?.audioTracks.find((t) => t.id === cmd.trackId);
+      return track && { audio: pickOf(track) };
+    }
+    if (cmd.type === 'selectSubtitle') {
+      if (cmd.trackId === null) return this.state ? { subtitlesOff: true } : undefined;
+      const track = this.state?.subtitleTracks.find((t) => t.id === cmd.trackId);
+      return track && { subtitle: pickOf(track) };
+    }
+    return undefined;
   }
 
   /** The current file's state, Up next and notice on every change, for the overlay; whichever player plays it. */

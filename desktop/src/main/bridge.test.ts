@@ -319,6 +319,14 @@ describe('parsePlayOptions', () => {
     expect(parsePlayOptions(off, serverOrigin)).toEqual(off);
   });
 
+  it('keeps the stored track choice', () => {
+    const stored = {
+      ...playRequest,
+      trackChoice: { audio: { languageTags: ['ja', 'jpn'], forced: false, external: false }, subtitle: { languageTags: [], title: 'SDH', forced: true, external: true } },
+    };
+    expect(parsePlayOptions(stored, serverOrigin)).toEqual(stored);
+  });
+
   it("keeps an episode's neighbours", () => {
     const episode = { ...playRequest, episodes: { previous: 'Show S01E01 · One', next: 'Show S01E03 · Three' } };
     expect(parsePlayOptions(episode, serverOrigin)).toEqual(episode);
@@ -341,6 +349,10 @@ describe('parsePlayOptions', () => {
     ["episodes that aren't an object", { ...playRequest, episodes: 'next' }],
     ['an empty episode title', { ...playRequest, episodes: { next: ' ' } }],
     ["an episode title that isn't a string", { ...playRequest, episodes: { previous: 3 } }],
+    ["a track choice that isn't an object", { ...playRequest, trackChoice: 'ja' }],
+    ['a track choice without its flags', { ...playRequest, trackChoice: { audio: { languageTags: ['ja'] } } }],
+    ['a track choice with a long title', { ...playRequest, trackChoice: { subtitle: { languageTags: [], title: 'x'.repeat(201), forced: false, external: false } } }],
+    ["track choice tags that aren't strings", { ...playRequest, trackChoice: { audio: { languageTags: [1], forced: false, external: false } } }],
     ['no object', 'play'],
   ])('refuses %s', (_, value) => {
     expect(parsePlayOptions(value, serverOrigin)).toBeUndefined();

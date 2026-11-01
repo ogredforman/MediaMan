@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { NextEpisode, PlaybackSession, SubtitleTrack, WatchProgressReport } from '../api/mediaman.schemas';
+import type { NextEpisode, PlaybackSession, SubtitleTrack, TrackChoiceRequest, WatchProgressReport } from '../api/mediaman.schemas';
 import { createFakeDesktopPlayer } from '../test/fakeDesktopPlayer';
 import { createDesktopPlayback, playOptions, serverLostNotice, type PlaybackApi } from './desktopPlayback';
 import { ApiError } from './http';
@@ -27,6 +27,7 @@ const defaults = (s: PlaybackSession) => playOptions(s).subtitles.filter((t) => 
 /** A server answering sessions in order (the last one repeats) and recording progress reports; `server.next` is the next episode it names. */
 function fakeApi(...sessions: (PlaybackSession | Error)[]) {
   const reports: [string, WatchProgressReport][] = [];
+  const choices: [string, TrackChoiceRequest][] = [];
   const server: { next: NextEpisode | undefined; watched: boolean; failure?: Error } = { next: undefined, watched: false };
   const created: string[] = [];
   const api: PlaybackApi = {
@@ -40,8 +41,12 @@ function fakeApi(...sessions: (PlaybackSession | Error)[]) {
       if (server.failure) return Promise.reject(server.failure);
       return Promise.resolve({ playableId, ...report, watched: server.watched, ...(server.next ? { nextEpisode: server.next } : {}) });
     },
+    setTrackChoice: (playableId, choice) => {
+      choices.push([playableId, choice]);
+      return server.failure ? Promise.reject(server.failure) : Promise.resolve();
+    },
   };
-  return { api, reports, created, server };
+  return { api, reports, created, server, choices };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -95,6 +100,17 @@ describe('playOptions', () => {
     expect(defaults(off)).toEqual([]);
     expect(playOptions(off).subtitlesOff).toBe(true);
   });
+
+  it("passes the title's stored tracks to MPV, and starts with subtitles off when they were turned off for it", () => {
+    const audio = { languageTags: ['ja', 'jpn'], forced: false, external: false };
+    const subtitle = { languageTags: ['en', 'eng'], title: 'SDH', forced: false, external: false };
+    expect(playOptions({ ...session, trackChoice: { audio, subtitle, subtitlesOff: false } }).trackChoice).toEqual({ audio, subtitle });
+    expect(playOptions({ ...session, trackChoice: { subtitlesOff: false } }).trackChoice).toBeUndefined();
+
+    const off = { ...session, subtitles: [sidecar('en')], subtitleLanguages: ['en', 'eng'], trackChoice: { audio, subtitlesOff: true } };
+    expect(playOptions(off).subtitlesOff).toBe(true);
+    expect(defaults(off)).toEqual([]);
+  });
 });
 
 describe('createDesktopPlayback', () => {
@@ -117,6 +133,26 @@ describe('createDesktopPlayback', () => {
 
     player.emit({ launchId, type: 'ended', reason: 'quit' });
     expect(playback.getState()).toEqual({ status: 'idle' });
+  });
+
+  it("stores the track the viewer picks for the launch's playable, ignoring a failure", async () => {
+    const player = createFakeDesktopPlayer();
+    const { api, choices, server } = fakeApi(session);
+    const playback = createDesktopPlayback(player, api);
+    await playback.play('p1');
+    const launchId = player.lastLaunchId();
+
+    player.emit({ launchId, type: 'trackChoice', choice: { subtitlesOff: true } });
+    server.failure = new Error('down');
+    player.emit({ launchId, type: 'trackChoice', choice: { audio: { language: 'jpn', forced: false, external: false } } });
+    player.emit({ launchId: 'other', type: 'trackChoice', choice: { subtitlesOff: true } });
+    await flush();
+
+    expect(choices).toEqual([
+      ['p1', { subtitlesOff: true }],
+      ['p1', { audio: { language: 'jpn', forced: false, external: false } }],
+    ]);
+    expect(playback.getState()).toEqual({ status: 'playing', playableId: 'p1', title: 'Alien (1979)' });
   });
 
   it("shows the lost server in MPV while reports can't reach it, and nothing for other report errors", async () => {
@@ -154,6 +190,7 @@ describe('createDesktopPlayback', () => {
             resolve(answering.reportProgress(playableId, progress));
           };
         }),
+      setTrackChoice: (playableId, choice) => answering.setTrackChoice(playableId, choice),
     };
     const playback = createDesktopPlayback(player, api);
 

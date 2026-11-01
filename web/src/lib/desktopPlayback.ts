@@ -4,8 +4,8 @@
 // doesn't stop the reports.
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { createPlaybackSession, reportWatchProgress } from '../api/mediaman';
-import type { NextEpisode, PlaybackSession, SubtitleTrack, WatchProgress, WatchProgressReport } from '../api/mediaman.schemas';
+import { createPlaybackSession, reportWatchProgress, setTrackChoice } from '../api/mediaman';
+import type { NextEpisode, PlaybackSession, SubtitleTrack, TrackChoiceRequest, WatchProgress, WatchProgressReport } from '../api/mediaman.schemas';
 import { desktopBridge, type DesktopMpvChoice, type DesktopPlayerBridge, type DesktopPlayerEvent, type DesktopPlayOptions } from './desktop';
 import { ApiError, apiUrl } from './http';
 
@@ -26,11 +26,13 @@ export type DesktopPlaybackState =
 export interface PlaybackApi {
   createSession(playableId: string): Promise<PlaybackSession>;
   reportProgress(playableId: string, report: WatchProgressReport): Promise<WatchProgress>;
+  setTrackChoice(playableId: string, choice: TrackChoiceRequest): Promise<unknown>;
 }
 
 const serverApi: PlaybackApi = {
   createSession: (playableId) => createPlaybackSession({ playableId, capabilities: { player: 'mpv' } }),
   reportProgress: (playableId, report) => reportWatchProgress(playableId, report),
+  setTrackChoice: (playableId, choice) => setTrackChoice(playableId, choice),
 };
 
 interface Launch {
@@ -167,6 +169,10 @@ export function createDesktopPlayback(player: DesktopPlayerBridge, api: Playback
         if (current === self && target) void launch(target.playableId, false);
         return;
       }
+      case 'trackChoice':
+        // Not worth interrupting playback for: a choice that isn't stored only means the defaults next time.
+        api.setTrackChoice(self.playableId, event.choice).catch(() => undefined);
+        return;
       case 'ended':
         break;
     }
@@ -206,8 +212,11 @@ export function createDesktopPlayback(player: DesktopPlayerBridge, api: Playback
 
 /** The session as MPV's launch: absolute URLs on the current server, starting at `positionSeconds` (Start over, a re-query). */
 export function playOptions(session: PlaybackSession, positionSeconds?: number): DesktopPlayOptions {
-  // With subtitles off by default no external track is picked either; the viewer turns one on from the track menu.
-  const preferred = session.subtitlesOnByDefault ? preferredSubtitle(session.subtitles, session.subtitleLanguages) : undefined;
+  // With subtitles off (by default, or turned off for this title) no external track is picked either; the viewer turns
+  // one on from the track menu, and a stored subtitle choice turns its track on once MPV has the file's tracks.
+  const choice = session.trackChoice;
+  const subtitlesOff = choice?.subtitlesOff === true || !session.subtitlesOnByDefault;
+  const preferred = subtitlesOff ? undefined : preferredSubtitle(session.subtitles, session.subtitleLanguages);
   return {
     url: absolute(session.url),
     startSeconds: positionSeconds ?? session.resumeSeconds ?? 0,
@@ -220,12 +229,20 @@ export function playOptions(session: PlaybackSession, positionSeconds?: number):
     })),
     audioLanguages: session.audioLanguages,
     subtitleLanguages: session.subtitleLanguages,
-    subtitlesOff: !session.subtitlesOnByDefault,
+    subtitlesOff,
     ...(session.previousEpisode || session.nextEpisode
       ? {
           episodes: {
             ...(session.previousEpisode ? { previous: session.previousEpisode.title } : {}),
             ...(session.nextEpisode ? { next: session.nextEpisode.title } : {}),
+          },
+        }
+      : {}),
+    ...(choice?.audio || choice?.subtitle
+      ? {
+          trackChoice: {
+            ...(choice.audio ? { audio: choice.audio } : {}),
+            ...(choice.subtitle ? { subtitle: choice.subtitle } : {}),
           },
         }
       : {}),
