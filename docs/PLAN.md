@@ -4,7 +4,7 @@
 > *scope per stage*, and *exit criteria*. Each stage ends in a runnable, usable state. Don't pull
 > later-stage work forward.
 
-**Current stage: Stage 2.5 — Early packaging (Windows)**
+**Current stage: Stage 3 — MVP: torrents and the VPN gate**
 
 Task IDs are `<stage>.<task>` (e.g. `1.5`). A stage inserted between two others gets a dotted ID
 (Stage `1.5`, tasks `1.5.1`, ...), and a task inserted after another gets a letter (`1.5.13b`).
@@ -202,8 +202,8 @@ After the 0.2.1 release, for the next build:
 - [x] **2.5.28b** Apply and record the per-show track choice on the desktop (2.5.28's other half). `PlayerTrack` (and the web's `DesktopPlayerTrack`) gain `forced` and `external` from MPV's `track-list`. A pure matcher in `desktop/src/main/trackChoice.ts`: the language tags must match and, for subtitles, `forced` too; among those a matching title wins, then matching embedded or external, then MPV's order. `PlayOptions.trackChoice` is applied once per file, at the first `track-list` that holds the external subtitles, by setting `aid`/`sid`; a stored Off starts with `--sid=no`; no match keeps the defaults. When the overlay selects a track, the bridge sends a `trackChoice` event to the main window and `desktopPlayback` records it with `setTrackChoice`. Tests for the matching (same language with a different title, forced, a missing language falling back), the bridge event and `desktopPlayback`'s call (SPEC §7.4, §8 playback [M]).
 
 **Exit criteria:**
-- A clean Windows machine goes from downloading the installer to first playback of a library title in the app window by following the guide, with no manual dependency installs or environment variables.
-- Installing a newer build over an older one keeps the libraries, matches, watch progress and sign-in, and the migration fixture test passes in CI.
+- [x] A clean Windows machine goes from downloading the installer to first playback of a library title in the app window by following the guide, with no manual dependency installs or environment variables.
+- [x] Installing a newer build over an older one keeps the libraries, matches, watch progress and sign-in, and the migration fixture test passes in CI.
 
 ---
 
