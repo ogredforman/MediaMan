@@ -460,7 +460,7 @@ Permissions: `library.view`, `library.manage`, `metadata.edit`, `downloads.reque
 |---|---|---|
 | Server | .NET 10, ASP.NET Core minimal APIs | Single-file publish; cross-platform |
 | Storage | SQLite via EF Core | WAL mode; migrations in repo |
-| Torrent engine | MonoTorrent behind `ITorrentEngine` | Phase 0 test build; fallback is a qBittorrent-nox sidecar via its Web API |
+| Torrent engine | MonoTorrent behind `ITorrentEngine` | In-process, with every network factory replaced so all sockets use the VPN path (ADR 0012); fallback is a qBittorrent-nox sidecar via its Web API |
 | Media tools | ffmpeg / ffprobe (jellyfin-ffmpeg builds), run as a separate process | Bundled per platform |
 | Real-time updates | Server-Sent Events | Scan progress, downloads, VPN status |
 | API contract | OpenAPI 3.1 in `contracts/openapi.yaml` | TS client generated; server conformance tested |
@@ -619,7 +619,7 @@ All fakes live in `server/tests/MediaMan.Fakes` (and `desktop/src/fakes` for TS)
 - **File watcher (`IFileWatcher`):** `FakeFileWatcher` with a `Raise(FileChange)` method.
 - **BitTorrent (`ITorrentEngine`):** `FakeTorrentEngine` is an in-memory state machine. Tests step progress manually
   (`Advance(infoHash, percent)`, `Complete(infoHash)`), it writes declared files into the temp dir on completion, and it records pause/resume calls and network config.
-  The real MonoTorrent engine has its own integration tests against a local tracker and seeder in the Phase 0 test build.
+  The real MonoTorrent engine has its own integration tests against a local tracker and seeder (PLAN 3.3).
 - **Network adapters (`INetworkInterfaces`):** `FakeNetworkInterfaces` with settable adapters (add, remove, change address) for kill-switch tests.
 - **Leak check (`IPublicIpProbe`):** returns settable IPs per route, so tests can simulate a leak by setting them equal.
 - **Indexer sites (`IIndexerHttp`):** `FakeIndexerHttp` serves recorded HTML and JSON fixtures per URL, can inject Cloudflare-style 403/503 and timeouts, and never touches the network.
@@ -679,8 +679,6 @@ UX rules:
 
 ## 13. Open questions
 
-- **MonoTorrent may fail the Phase 0 test build.** Required: VPN binding of all traffic including DHT and trackers, hundreds of seeding torrents,
-  magnet links, throughput. Blocks the torrent workstream; settled by PLAN 3.1. Assumption: MonoTorrent passes; otherwise a qBittorrent-nox sidecar is used behind `ITorrentEngine`.
 - **Assumed: match confidence threshold of 0.85.** Blocks matcher tuning. To be tuned against the corpus.
 - **Assumed: seeding defaults of ratio 2.0 or 7 days, whichever comes first.** Blocks managed-import timing.
 - **Assumed: transcode cache in a temp folder capped at 10 GB, oldest evicted first.** Blocks the browser playback design (PLAN Stage 5).
