@@ -240,7 +240,9 @@ User 1─* SavedQualityProfile
 
 1. The torrent engine binds all sockets to the configured interface's address, or routes through SOCKS5.
 2. Every 5 s the interface is checked for presence and an address. Every `leakCheckIntervalSeconds` (default 300), the public IP
-   seen through the torrent path is compared with the public IP seen through the default route.
+   seen through the torrent path is compared with the public IP seen through the default route. The leak-check endpoint
+   replies with the caller's address as plain text; it is the `vpn.leakCheckUrl` setting, `https://api.ipify.org` by default
+   (IPv4-only, so both routes are compared in the same address family).
 3. If the interface is missing, or the two IPs match (a leak), every torrent pauses at once. A persistent red banner
    shows and an AuditEvent is logged.
 4. When the path is healthy again, torrents resume automatically.
@@ -683,7 +685,6 @@ UX rules:
 - **Assumed: match confidence threshold of 0.85.** Blocks matcher tuning. To be tuned against the corpus.
 - **Assumed: seeding defaults of ratio 2.0 or 7 days, whichever comes first.** Blocks managed-import timing.
 - **Assumed: transcode cache in a temp folder capped at 10 GB, oldest evicted first.** Blocks the browser playback design (PLAN Stage 5).
-- **Assumed: the leak check uses a public "what is my IP" endpoint, configurable in settings.** Which service to use by default is undecided. Blocks VPN gate implementation.
 - **Assumed: IP ban thresholds** (a ban after 3 lockouts or 50 failed requests from one address within an hour; 1 h, 24 h, 7 days; strikes expire after 30 days). Blocks nothing; tuned with real use.
 - **Exact community definitions URL to offer at first setup.** Blocks the indexer import UX.
 
