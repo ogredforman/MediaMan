@@ -7,6 +7,7 @@ using MediaMan.Torrents.Network;
 using MonoTorrent;
 using MonoTorrent.Client;
 using MonoTorrent.Connections;
+using MonoTorrent.Dht;
 using InfoHash = MediaMan.Core.InfoHash;
 using MonoMagnetLink = MonoTorrent.MagnetLink;
 using TorrentEvent = MediaMan.Core.Modules.TorrentEvent;
@@ -64,7 +65,13 @@ public sealed class MonoTorrentEngine(MonoTorrentEngineOptions options, IClock c
             await StopEngineAsync(ct);
             _state = await _store.LoadAsync(ct);
             Audit = new ConnectionAudit();
-            _engine = new ClientEngine(Settings(net, bind), PathFactories.Create(net, options.ListenPort, Audit));
+            var settings = Settings(net, bind);
+            if (settings.DhtEndPoint is not null)
+            {
+                await DhtBootstrap.PrepareAsync(bind, settings.CacheDirectory, Audit, ct);
+            }
+
+            _engine = new ClientEngine(settings, PathFactories.Create(net, options.ListenPort, Audit));
             foreach (var saved in _state.Torrents)
             {
                 try
@@ -301,6 +308,22 @@ public sealed class MonoTorrentEngine(MonoTorrentEngineOptions options, IClock c
             await ApplyAsync(tracked);
         }
 
+        switch (tracked.Watch.Next(
+            clock.UtcNow,
+            running: manager.State is TorrentState.Metadata or TorrentState.Downloading or TorrentState.Seeding,
+            dhtReady: _engine!.Dht.State == DhtState.Ready,
+            manager.HasMetadata,
+            manager.OpenConnections))
+        {
+            case MetadataAction.DhtLookup:
+                await manager.DhtAnnounceAsync();
+                break;
+            case MetadataAction.Restart:
+                await manager.StopAsync();
+                await manager.StartAsync();
+                break;
+        }
+
         var sent = manager.Monitor.DataBytesSent;
         tracked.Saved.UploadedBytes += sent >= tracked.LastSent ? sent - tracked.LastSent : sent; // the counter restarts with the manager
         tracked.LastSent = sent;
@@ -385,7 +408,7 @@ public sealed class MonoTorrentEngine(MonoTorrentEngineOptions options, IClock c
             AllowedEncryption = [EncryptionType.PlainText, EncryptionType.RC4Header, EncryptionType.RC4Full],
             AutoSaveLoadFastResume = true,
             AutoSaveLoadMagnetLinkMetadata = true,
-            AutoSaveLoadDhtCache = dht,
+            AutoSaveLoadDhtCache = dht, // saved whenever every torrent stops, so each engine stop or restart keeps it warm
             CacheDirectory = Path.Combine(options.StateDirectory, "cache"),
             ListenEndPoints = socks ? [] : new() { [family] = new IPEndPoint(bind, options.ListenPort) },
             // Over SOCKS5 nothing listens, but trackers reject an announce without a port.
@@ -598,5 +621,7 @@ public sealed class MonoTorrentEngine(MonoTorrentEngineOptions options, IClock c
         public long LastSent { get; set; }
 
         public DownloadState? LastState { get; set; }
+
+        public MetadataWatch Watch { get; } = new();
     }
 }

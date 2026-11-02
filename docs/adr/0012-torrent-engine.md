@@ -47,8 +47,9 @@ Plain MonoTorrent fails the requirements. These fixes made it pass, and each is 
 4. **Bootstrap DHT from several routers and keep a node cache.** MonoTorrent 3.0.2 falls back only to
    `router.bittorrent.com`, which didn't answer from the Mullvad exit, and needs 32 healthy nodes before it calls
    DHT ready. `dht.transmissionbt.com` and `dht.libtorrent.org:25401` answered. The trial seeds the engine's
-   node cache from them and replaces the fallback list by reflection. 3.3 needs a persisted cache, plus an
-   upstream fix or a pinned patch for the router list.
+   node cache from them and replaces the fallback list by reflection. The engine (3.3b) does the same: it
+   reseeds MonoTorrent's persisted cache from the routers when it holds fewer than 32 nodes, and replaces the
+   fallback list with a pinned patch that a test checks against the installed MonoTorrent, until an upstream fix.
 5. **Tune it.**
    - 32 half-open connections instead of 8, and a 5 s connect timeout instead of 10 s.
    - Offer plaintext first, which is fine inside the tunnel, instead of RC4 first.

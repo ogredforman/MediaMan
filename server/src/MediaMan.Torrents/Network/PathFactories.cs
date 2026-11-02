@@ -19,6 +19,7 @@ internal sealed class ConnectionAudit
     public const string Http = "http";
     public const string UdpTracker = "udp-tracker";
     public const string DhtListener = "dht-listener";
+    public const string DhtBootstrap = "dht-bootstrap";
 
     private readonly ConcurrentDictionary<string, int> _counts = new();
 
