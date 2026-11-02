@@ -20,6 +20,7 @@ public enum DownloadFailure
     VpnNotReady,
     InvalidSource,
     Duplicate,
+    DangerousFile,
 }
 
 /// <summary>The contract's <c>Download</c>; also the data of a <c>download.updated</c> event.</summary>
@@ -68,10 +69,10 @@ public sealed record DownloadDto(
         row.SeedTimeLimit is { } time ? (int)time.TotalHours : null,
         live?.Limits.DownloadBytesPerSecond,
         live?.Limits.UploadBytesPerSecond,
-        live is null ? [] : [.. live.Files.Select(f => new DownloadFileDto(f.Index, f.Path, f.SizeBytes, Math.Clamp(f.Progress, 0, 1), Wire.Name(f.Priority)))]);
+        live is null ? [] : [.. live.Files.Select(f => new DownloadFileDto(f.Index, f.Path, f.SizeBytes, Math.Clamp(f.Progress, 0, 1), Wire.Name(f.Priority), DangerousFiles.Is(f.Path)))]);
 }
 
-public sealed record DownloadFileDto(int Index, string Path, long SizeBytes, double Progress, string Priority);
+public sealed record DownloadFileDto(int Index, string Path, long SizeBytes, double Progress, string Priority, bool Dangerous);
 
 public sealed record DownloadRemovedEvent(Guid Id);
 
@@ -116,7 +117,15 @@ public sealed class DownloadService(
         try
         {
             handle = await engine.AddAsync(
-                source, new AddOptions { SavePath = savePath, SeedRatioLimit = settings.SeedRatioLimit, SeedTimeLimit = seedTime }, ct);
+                source,
+                new AddOptions
+                {
+                    SavePath = savePath,
+                    SeedRatioLimit = settings.SeedRatioLimit,
+                    SeedTimeLimit = seedTime,
+                    StartPaused = source is TorrentFile, // its files are known now, so it starts only after the dangerous ones are skipped
+                },
+                ct);
         }
         catch (InvalidDataException)
         {
@@ -166,6 +175,19 @@ public sealed class DownloadService(
             throw;
         }
 
+        await SkipDangerousAsync(db, engine, row, Live(row), ct);
+        if (source is TorrentFile)
+        {
+            try
+            {
+                await engine.ResumeAsync(row.InfoHash, ct);
+            }
+            catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException)
+            {
+                // The gate closed or the torrent went meanwhile; it shows as paused, and the user can resume it.
+            }
+        }
+
         var dto = Dto(row);
         events.Publish(UpdatedEventType, dto, Permissions.DownloadsCreate);
         return (dto, DownloadFailure.None);
@@ -177,12 +199,92 @@ public sealed class DownloadService(
     public Task<(DownloadDto? Download, DownloadFailure Failure)> ResumeAsync(Guid id, CancellationToken ct) =>
         ChangeAsync(id, engine.ResumeAsync, ct);
 
-    /// <summary>Sets one file's priority; the index must be one of the files the engine reports, so none before a magnet's metadata.</summary>
-    public Task<(DownloadDto? Download, DownloadFailure Failure)> SetFilePriorityAsync(Guid id, int index, FilePriority priority, CancellationToken ct) =>
-        ChangeAsync(id, (hash, token) =>
-            engine.GetAll().FirstOrDefault(s => s.InfoHash == hash) is { } live && !live.Files.Any(f => f.Index == index)
-                ? throw new ArgumentOutOfRangeException(nameof(index), index, "No such file in the download.")
-                : engine.SetFilePriorityAsync(hash, index, priority, token), ct);
+    /// <summary>
+    /// Sets one file's priority; the index must be one of the files the engine reports, so none before a magnet's metadata.
+    /// A dangerous file stays skipped (SPEC §5).
+    /// </summary>
+    public async Task<(DownloadDto? Download, DownloadFailure Failure)> SetFilePriorityAsync(Guid id, int index, FilePriority priority, CancellationToken ct)
+    {
+        var hashes = await db.Downloads.Where(d => d.Id == id).Select(d => d.InfoHash).ToListAsync(ct);
+        if (priority != FilePriority.Skip && hashes.Count == 1 &&
+            engine.GetAll().FirstOrDefault(s => s.InfoHash == hashes[0])?.Files.FirstOrDefault(f => f.Index == index) is { } file &&
+            DangerousFiles.Is(file.Path))
+        {
+            return (null, DownloadFailure.DangerousFile);
+        }
+
+        return await ChangeAsync(id, async (hash, token) =>
+        {
+            if (engine.GetAll().FirstOrDefault(s => s.InfoHash == hash) is { } live && !live.Files.Any(f => f.Index == index))
+            {
+                throw new ArgumentOutOfRangeException(nameof(index), index, "No such file in the download.");
+            }
+
+            await engine.SetFilePriorityAsync(hash, index, priority, token);
+            await db.DownloadFiles.Where(f => f.DownloadId == id && f.Index == index).ExecuteUpdateAsync(
+                u => u.SetProperty(f => f.Priority, priority).SetProperty(f => f.Skipped, priority == FilePriority.Skip), CancellationToken.None); // the engine already has it
+        }, ct);
+    }
+
+    /// <summary>
+    /// Skips the dangerous files of <paramref name="row"/> the engine reports (SPEC §5), and records its files once they're
+    /// known. Runs on add and on every engine update, so a magnet's files are caught when its metadata arrives. Returns
+    /// whether a priority changed; a stopped engine or a removed torrent changes nothing, and the next update tries again.
+    /// </summary>
+    public static async Task<bool> SkipDangerousAsync(MediaManDbContext db, ITorrentEngine engine, Download row, TorrentStatus? live, CancellationToken ct)
+    {
+        if (live is null || live.Files.Count == 0)
+        {
+            return false;
+        }
+
+        var changed = false;
+        try
+        {
+            foreach (var file in live.Files.Where(f => f.Priority != FilePriority.Skip && DangerousFiles.Is(f.Path)))
+            {
+                await engine.SetFilePriorityAsync(row.InfoHash, file.Index, FilePriority.Skip, ct);
+                changed = true;
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException)
+        {
+            return changed;
+        }
+
+        if (!await db.DownloadFiles.AnyAsync(f => f.DownloadId == row.Id, ct))
+        {
+            db.DownloadFiles.AddRange(live.Files.Select(f =>
+            {
+                var dangerous = DangerousFiles.Is(f.Path);
+                var priority = dangerous ? FilePriority.Skip : f.Priority;
+                return new DownloadFile
+                {
+                    DownloadId = row.Id,
+                    Index = f.Index,
+                    Path = f.Path,
+                    SizeBytes = f.SizeBytes,
+                    Priority = priority,
+                    Skipped = priority == FilePriority.Skip,
+                    Dangerous = dangerous,
+                };
+            }));
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // The add and the event relay raced to record them; the other one did, so forget ours.
+                foreach (var entry in db.ChangeTracker.Entries<DownloadFile>().Where(e => e.State == EntityState.Added).ToList())
+                {
+                    entry.State = EntityState.Detached;
+                }
+            }
+        }
+
+        return changed;
+    }
 
     /// <summary>Replaces the download's own speed and seeding limits; the row keeps the seeding limits as its record.</summary>
     public async Task<(DownloadDto? Download, DownloadFailure Failure)> SetLimitsAsync(Guid id, TorrentSettings limits, CancellationToken ct)
@@ -256,6 +358,7 @@ public sealed class DownloadService(
         return (dto, DownloadFailure.None);
     }
 
-    private DownloadDto Dto(Download row) =>
-        DownloadDto.From(row, engine.GetAll().FirstOrDefault(s => s.InfoHash == row.InfoHash));
+    private DownloadDto Dto(Download row) => DownloadDto.From(row, Live(row));
+
+    private TorrentStatus? Live(Download row) => engine.GetAll().FirstOrDefault(s => s.InfoHash == row.InfoHash);
 }

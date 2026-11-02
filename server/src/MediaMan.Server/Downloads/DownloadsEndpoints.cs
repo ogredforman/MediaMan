@@ -138,6 +138,8 @@ public static class DownloadsEndpoints
             "This isn't a valid magnet link or .torrent file.", "Copy the magnet link again, or choose another .torrent file."),
         DownloadFailure.Duplicate => Problems.Result(StatusCodes.Status409Conflict, "downloads.duplicate", "Already downloading.",
             "This torrent is already in your downloads.", "Find it on the Downloads page."),
+        DownloadFailure.DangerousFile => Problems.Result(StatusCodes.Status409Conflict, "downloads.file_dangerous", "This file stays skipped.",
+            "The file could run a program if opened, so MediaMan never downloads it.", "Leave it skipped; choose another file or release if you need it."),
         _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, "Not a failure."),
     };
 }

@@ -598,7 +598,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          $ref: '#/components/responses/DownloadEngineStopped'
+          description: |
+            The torrent engine isn't running (`downloads.vpn_not_ready`), or the file is dangerous and stays skipped
+            (`downloads.file_dangerous`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         default:
           $ref: '#/components/responses/Problem'
 
@@ -2809,7 +2815,7 @@ components:
 
     DownloadFile:
       type: object
-      required: [index, path, sizeBytes, progress, priority]
+      required: [index, path, sizeBytes, progress, priority, dangerous]
       additionalProperties: false
       properties:
         index:
@@ -2829,6 +2835,11 @@ components:
           maximum: 1
         priority:
           $ref: '#/components/schemas/FilePriority'
+        dangerous:
+          type: boolean
+          description: |
+            The file has an extension that could run code (SPEC §5), so it is always skipped and its priority can't be
+            changed.
 
     Download:
       type: object

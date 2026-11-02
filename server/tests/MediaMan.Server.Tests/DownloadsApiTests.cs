@@ -175,6 +175,83 @@ public sealed class DownloadsApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Dangerous_files_are_skipped_on_add_flagged_recorded_and_never_written()
+    {
+        var file = "d4:infod4:name5:Aliened"u8.ToArray();
+        Engine.Declare(new TorrentFile(file), "Alien", [
+            new FakeTorrentFile("Alien/Alien.mkv", 1000), new FakeTorrentFile("Alien/Codec Setup.EXE", 50), new FakeTorrentFile("Alien/run.bat.", 5)]);
+        await OpenGateAsync();
+        using var added = await PostAsync(new { torrentFile = Convert.ToBase64String(file) });
+        added.StatusCode.Should().Be(HttpStatusCode.Created);
+        await ContractDocument.Instance.AssertConformsAsync(added, Ct);
+        var download = await ReadAsync(added);
+        var id = download.GetProperty("id").GetString()!;
+        var files = download.GetProperty("files");
+        files.EnumerateArray().Select(f => (f.GetProperty("priority").GetString(), f.GetProperty("dangerous").GetBoolean()))
+            .Should().Equal(("normal", false), ("skip", true), ("skip", true));
+        download.GetProperty("totalBytes").GetInt64().Should().Be(1000);
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var rows = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().DownloadFiles.OrderBy(f => f.Index).ToListAsync(Ct);
+            rows.Select(f => (f.Path, f.Dangerous, f.Skipped, f.Priority)).Should().Equal(
+                ("Alien/Alien.mkv", false, false, FilePriority.Normal),
+                ("Alien/Codec Setup.EXE", true, true, FilePriority.Skip),
+                ("Alien/run.bat.", true, true, FilePriority.Skip));
+        }
+
+        await AssertProblemAsync(
+            await _client.PutAsJsonAsync($"/downloads/{id}/files/1", new { priority = "high" }, Ct), HttpStatusCode.Conflict, "downloads.file_dangerous");
+        using (var skip = await _client.PutAsJsonAsync($"/downloads/{id}/files/1", new { priority = "skip" }, Ct))
+        {
+            skip.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        using (var low = await _client.PutAsJsonAsync($"/downloads/{id}/files/0", new { priority = "low" }, Ct))
+        {
+            low.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var row = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().DownloadFiles.SingleAsync(f => f.Index == 0, Ct);
+            row.Priority.Should().Be(FilePriority.Low);
+        }
+
+        var hash = InfoHash.Parse(download.GetProperty("infoHash").GetString()!);
+        Engine.Calls.Should().Contain($"Resume {hash}", "a .torrent starts paused and resumes once its dangerous files are skipped");
+        download.GetProperty("state").GetString().Should().NotBe("paused");
+        Engine.Complete(hash);
+        var folder = Path.Combine(_factory.DataDirectory, "downloads", "Alien");
+        File.Exists(Path.Combine(folder, "Alien.mkv")).Should().BeTrue();
+        Directory.GetFiles(folder).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_dangerous_file_the_engine_reports_later_is_skipped_on_its_next_update()
+    {
+        await OpenGateAsync();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        using var stream = await _client.GetAsync(new Uri("/events", UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        using var reader = new StreamReader(await stream.Content.ReadAsStreamAsync(timeout.Token));
+        const string magnet = "magnet:?xt=urn:btih:fedcba9876543210fedcba9876543210fedcba98&dn=Pack";
+        var hash = Engine.Declare(new MagnetLink(magnet), "Pack", [new FakeTorrentFile("Pack/movie.mkv", 1000), new FakeTorrentFile("Pack/install.ps1", 5)]);
+        using (var added = await PostAsync(new { magnet }))
+        {
+            added.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        // Stands in for a magnet whose file list arrives after the add: the engine reports the file wanted again.
+        await Engine.SetFilePriorityAsync(hash, 1, FilePriority.Normal, Ct);
+        Engine.Advance(hash, 10);
+        var update = await NextEventAsync(
+            reader, "download.updated", d => d.GetProperty("progress").GetDouble() == 0.1, timeout.Token);
+        update.GetProperty("files")[1].GetProperty("priority").GetString().Should().Be("skip");
+        Engine.GetAll().Single(s => s.InfoHash == hash).Files[1].Priority.Should().Be(FilePriority.Skip);
+    }
+
+    [Fact]
     public async Task Unknown_files_bad_priorities_and_a_stopped_engine_are_refused_with_the_next_step()
     {
         await OpenGateAsync();

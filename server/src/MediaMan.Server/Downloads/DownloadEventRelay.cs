@@ -61,6 +61,11 @@ public sealed partial class DownloadEventRelay : BackgroundService
             return; // added a moment ago and its row isn't saved yet, or removed: the add or remove sends its own event
         }
 
+        if (await DownloadService.SkipDangerousAsync(db, _engine, row, status, ct))
+        {
+            status = _engine.GetAll().FirstOrDefault(s => s.InfoHash == status.InfoHash) ?? status;
+        }
+
         if (row.State != status.State)
         {
             row.State = status.State;

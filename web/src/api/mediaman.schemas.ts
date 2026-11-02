@@ -829,6 +829,11 @@ export interface DownloadFile {
      */
   progress: number;
   priority: FilePriority;
+  /**
+     * The file has an extension that could run code (SPEC §5), so it is always skipped and its priority can't be
+     * changed.
+     */
+  dangerous: boolean;
 }
 
 /**

@@ -2226,7 +2226,7 @@ return apiFetch<Download>(getSetDownloadFilePriorityUrl(downloadId,index),
 
 export const getSetDownloadFilePriorityMutationKey = () => ['setDownloadFilePriority'] as const;
 
-export const getSetDownloadFilePriorityMutationOptions = <TError = ErrorType<ProblemResponse | Problem | DownloadEngineStoppedResponse>,
+export const getSetDownloadFilePriorityMutationOptions = <TError = ErrorType<ProblemResponse | Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setDownloadFilePriority>>, TError,SetDownloadFilePriorityMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof setDownloadFilePriority>>, TError,SetDownloadFilePriorityMutationVariables, TContext> => {
 
@@ -2255,13 +2255,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type SetDownloadFilePriorityMutationResult = NonNullable<Awaited<ReturnType<typeof setDownloadFilePriority>>>
     export type SetDownloadFilePriorityMutationBody = SetFilePriorityRequest
-    export type SetDownloadFilePriorityMutationError = ErrorType<ProblemResponse | Problem | DownloadEngineStoppedResponse>
+    export type SetDownloadFilePriorityMutationError = ErrorType<ProblemResponse | Problem>
     export type SetDownloadFilePriorityMutationVariables = {downloadId: string;index: number;data: SetFilePriorityRequest}
 
     /**
  * @summary Sets one file's priority; `skip` stops it being downloaded. Sends `download.updated`.
  */
-export const useSetDownloadFilePriority = <TError = ErrorType<ProblemResponse | Problem | DownloadEngineStoppedResponse>,
+export const useSetDownloadFilePriority = <TError = ErrorType<ProblemResponse | Problem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setDownloadFilePriority>>, TError,SetDownloadFilePriorityMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof setDownloadFilePriority>>,
