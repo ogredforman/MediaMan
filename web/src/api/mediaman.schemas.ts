@@ -619,6 +619,113 @@ export const VpnMode = {
   noneAccepted: 'noneAccepted',
 } as const;
 
+/**
+ * The torrent network path (SPEC §6.1 VpnConfig, §7.8). `mode` is absent until a path is saved or the opt-out
+ * recorded. The fields of both path modes are kept, so switching back doesn't lose them.
+ */
+export interface VpnSettings {
+  mode?: VpnMode;
+  /** The adapter torrent traffic is bound to in `interface` mode (`NetworkInterface.id`). */
+  interfaceId?: string;
+  socksHost?: string;
+  /**
+     * @minimum 1
+     * @maximum 65535
+     */
+  socksPort?: number;
+  socksUsername?: string;
+  /** Whether a SOCKS5 password is saved. The password itself is never returned. */
+  socksPasswordSet: boolean;
+  /**
+     * @minimum 60
+     * @maximum 86400
+     */
+  leakCheckIntervalSeconds: number;
+  /** The leak-check endpoint; it answers with the caller's IPv4 address as plain text. */
+  leakCheckUrl: string;
+}
+
+/**
+ * `noneAccepted` is refused here; see `PUT /settings/vpn/opt-out`.
+ */
+export type VpnSettingsRequestMode = typeof VpnSettingsRequestMode[keyof typeof VpnSettingsRequestMode];
+
+
+export const VpnSettingsRequestMode = {
+  interface: 'interface',
+  socks5: 'socks5',
+} as const;
+
+export interface VpnSettingsRequest {
+  /** `noneAccepted` is refused here; see `PUT /settings/vpn/opt-out`. */
+  mode: VpnSettingsRequestMode;
+  /**
+     * Required for `interface`; one of `GET /settings/vpn/interfaces`.
+     * @maxLength 256
+     */
+  interfaceId?: string;
+  /**
+     * Required for `socks5`.
+     * @maxLength 253
+     */
+  socksHost?: string;
+  /**
+     * Required for `socks5`.
+     * @minimum 1
+     * @maximum 65535
+     */
+  socksPort?: number;
+  /**
+     * For `socks5`; empty or absent means no authentication.
+     * @maxLength 255
+     */
+  socksUsername?: string;
+  /**
+     * For `socks5`. Absent keeps the saved password; an empty string clears it.
+     * @maxLength 255
+     */
+  socksPassword?: string;
+  /**
+     * Absent keeps the saved interval (300 s by default).
+     * @minimum 60
+     * @maximum 86400
+     */
+  leakCheckIntervalSeconds?: number;
+  /**
+     * An absolute http or https URL. Absent keeps the saved one; an empty string restores `https://api.ipify.org`.
+     * @maxLength 2000
+     */
+  leakCheckUrl?: string;
+}
+
+export interface NetworkInterface {
+  id: string;
+  name: string;
+  isUp: boolean;
+  addresses: string[];
+}
+
+/**
+ * Global speed limits, in bytes per second, and the seeding limits new downloads get: they stop seeding at
+ * whichever comes first (SPEC §13: ratio 2.0 or 7 days by default). An absent field means no limit.
+ */
+export interface TorrentSettings {
+  /** @minimum 1 */
+  downloadLimitBytesPerSecond?: number;
+  /** @minimum 1 */
+  uploadLimitBytesPerSecond?: number;
+  /**
+     * @maximum 1000
+     * @exclusiveMinimum 0
+     */
+  seedRatioLimit?: number;
+  /**
+     * @minimum 1
+     * @maximum 87600
+     */
+  seedTimeLimitHours?: number;
+}
+
 export type VpnStatusState = typeof VpnStatusState[keyof typeof VpnStatusState];
 
 

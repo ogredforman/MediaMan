@@ -65,6 +65,7 @@ public static class ServerSetup
         services.AddScoped<WatchedService>();
         services.AddScoped<TrackChoiceService>();
         services.AddScoped<MetadataSettingsService>();
+        services.AddScoped<VpnSettingsService>();
         AddMetadata(services);
         AddScanning(services);
         AddTorrents(services);
@@ -72,6 +73,7 @@ public static class ServerSetup
         // Hosted services start in registration order: the schema exists before anything seeds it.
         services.AddHostedService<DatabaseMigrator>();
         services.AddHostedService<MetadataSettingsLoader>();
+        services.AddHostedService<VpnSettingsLoader>();
         AddDevConfiguration(services, section.Get<MediaManOptions>()?.Dev ?? new DevOptions(), environment);
         services.AddHostedService<ScanWorker>();
         services.AddHostedService<ScanScheduler>();
@@ -185,8 +187,8 @@ public static class ServerSetup
             sp.GetRequiredService<IClock>()));
         services.AddSingleton<INetworkInterfaces, SystemNetworkInterfaces>();
 
-        // shortcut: always the default leak-check endpoint, until 3.5 adds the vpn.leakCheckUrl setting.
-        services.AddSingleton<IPublicIpProbe>(new HttpPublicIpProbe(() => HttpPublicIpProbe.DefaultEndpoint));
+        services.AddSingleton<LeakCheckEndpoint>();
+        services.AddSingleton<IPublicIpProbe>(sp => new HttpPublicIpProbe(() => sp.GetRequiredService<LeakCheckEndpoint>().Url));
         services.AddSingleton<VpnGate>();
     }
 
@@ -275,6 +277,7 @@ public static class ServerSetup
         app.MapHealthEndpoints();
         app.MapSetupEndpoints();
         app.MapSettingsEndpoints();
+        app.MapTorrentSettingsEndpoints();
         app.MapAuthEndpoints();
         app.MapAccountEndpoints();
         app.MapProfileEndpoints();

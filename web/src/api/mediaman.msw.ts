@@ -68,21 +68,29 @@ import {
   getGetSignInOptionsResponseMock,
   getGetSubtitleResponseMock,
   getGetTitleResponseMock,
+  getGetTorrentSettingsResponseMock,
+  getGetVpnSettingsResponseMock,
+  getGetVpnStatusResponseMock,
   getListAttentionFilesResponseMock,
   getListGenresResponseMock,
   getListLibrariesResponseMock,
+  getListNetworkInterfacesResponseMock,
   getListProfilesResponseMock,
   getListTitlesResponseMock,
   getLoginResponseMock,
+  getOptOutOfVpnResponseMock,
   getRefreshTokensResponseMock,
   getRelinkMediaFileResponseMock,
   getReportWatchProgressResponseMock,
+  getRunVpnLeakCheckResponseMock,
   getSearchCatalogResponseMock,
   getSearchLibraryResponseMock,
   getSelectSessionProfileResponseMock,
   getSetMetadataSettingsResponseMock,
   getSetPasswordPolicyResponseMock,
   getSetServerModeResponseMock,
+  getSetTorrentSettingsResponseMock,
+  getSetVpnSettingsResponseMock,
   getStartLibraryScanResponseMock,
   getStreamMediaFileResponseMock,
   getUpdateLibraryResponseMock,
@@ -103,6 +111,7 @@ import type {
   LibrarySearchResults,
   MediaFileMatch,
   MetadataSettings,
+  NetworkInterface,
   PasswordPolicy,
   PlaybackSession,
   Profile,
@@ -111,10 +120,13 @@ import type {
   SignInOptions,
   TitleDetail,
   TitlePage,
+  TorrentSettings,
+  VpnSettings,
+  VpnStatus,
   WatchProgress
 } from './mediaman.schemas';
 
-export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
+export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetVpnSettingsResponseMock, getSetVpnSettingsResponseMock, getOptOutOfVpnResponseMock, getListNetworkInterfacesResponseMock, getGetTorrentSettingsResponseMock, getSetTorrentSettingsResponseMock, getGetVpnStatusResponseMock, getRunVpnLeakCheckResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -209,6 +221,102 @@ export const getSetMetadataSettingsMockHandler = (overrideResponse?: MetadataSet
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getSetMetadataSettingsResponseMock(),
       { status: 200
+      })
+  }, options)
+}
+
+export const getGetVpnSettingsMockHandler = (overrideResponse?: VpnSettings | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<VpnSettings> | VpnSettings), options?: RequestHandlerOptions) => {
+  return http.get('*/settings/vpn', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetVpnSettingsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSetVpnSettingsMockHandler = (overrideResponse?: VpnSettings | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<VpnSettings> | VpnSettings), options?: RequestHandlerOptions) => {
+  return http.put('*/settings/vpn', async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSetVpnSettingsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getOptOutOfVpnMockHandler = (overrideResponse?: VpnSettings | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<VpnSettings> | VpnSettings), options?: RequestHandlerOptions) => {
+  return http.put('*/settings/vpn/opt-out', async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getOptOutOfVpnResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getListNetworkInterfacesMockHandler = (overrideResponse?: NetworkInterface[] | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<NetworkInterface[]> | NetworkInterface[]), options?: RequestHandlerOptions) => {
+  return http.get('*/settings/vpn/interfaces', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListNetworkInterfacesResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetTorrentSettingsMockHandler = (overrideResponse?: TorrentSettings | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TorrentSettings> | TorrentSettings), options?: RequestHandlerOptions) => {
+  return http.get('*/settings/torrents', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetTorrentSettingsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSetTorrentSettingsMockHandler = (overrideResponse?: TorrentSettings | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<TorrentSettings> | TorrentSettings), options?: RequestHandlerOptions) => {
+  return http.put('*/settings/torrents', async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSetTorrentSettingsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetVpnStatusMockHandler = (overrideResponse?: VpnStatus | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<VpnStatus> | VpnStatus), options?: RequestHandlerOptions) => {
+  return http.get('*/vpn/status', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetVpnStatusResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getRunVpnLeakCheckMockHandler = (overrideResponse?: VpnStatus | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<VpnStatus> | VpnStatus), options?: RequestHandlerOptions) => {
+  return http.post('*/vpn/leak-check', async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getRunVpnLeakCheckResponseMock(),
+      { status: 202
       })
   }, options)
 }
@@ -638,6 +746,14 @@ export const getMediaManAPIMock = () => [
   getSetPasswordPolicyMockHandler(),
   getGetMetadataSettingsMockHandler(),
   getSetMetadataSettingsMockHandler(),
+  getGetVpnSettingsMockHandler(),
+  getSetVpnSettingsMockHandler(),
+  getOptOutOfVpnMockHandler(),
+  getListNetworkInterfacesMockHandler(),
+  getGetTorrentSettingsMockHandler(),
+  getSetTorrentSettingsMockHandler(),
+  getGetVpnStatusMockHandler(),
+  getRunVpnLeakCheckMockHandler(),
   getGetSignInOptionsMockHandler(),
   getLoginMockHandler(),
   getRefreshTokensMockHandler(),

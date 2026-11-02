@@ -240,6 +240,173 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
 
+  /settings/vpn:
+    get:
+      operationId: getVpnSettings
+      summary: The torrent network path (SPEC §7.8, §11 Settings → Torrents and VPN). The SOCKS5 password is never returned.
+      tags: [torrents]
+      x-permission: settings.manage
+      responses:
+        '200':
+          description: The VPN settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VpnSettings'
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      operationId: setVpnSettings
+      summary: Sets the VPN path (a network interface or a SOCKS5 proxy) and the leak check; the gate picks it up within 5 s.
+      description: |
+        The fields of the chosen `mode` replace the saved ones; the other mode's fields are kept, so switching back
+        doesn't lose them. The SOCKS5 password is stored encrypted with the per-install key and is never logged or
+        returned (SPEC §9): leave `socksPassword` out to keep the saved one, or send an empty string to clear it.
+        `noneAccepted` can't be set here: only the Superadmin records it, through `PUT /settings/vpn/opt-out`.
+        Saving a different path forgets the addresses learned as exposed, since they were learned against the old one.
+      tags: [torrents]
+      x-permission: settings.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VpnSettingsRequest'
+      responses:
+        '200':
+          description: The VPN settings are saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VpnSettings'
+        '400':
+          description: >-
+            Some fields are invalid (`bad_request`). `errors` is keyed by field (`mode`, `interfaceId`, `socksHost`,
+            `socksPort`, `socksUsername`, `socksPassword`, `leakCheckIntervalSeconds`, `leakCheckUrl`). The interface
+            must be one this server lists now, so connect the VPN before choosing it.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /settings/vpn/opt-out:
+    put:
+      operationId: optOutOfVpn
+      summary: Records that torrents run without a VPN (SPEC §5, §7.8). Only the Superadmin can.
+      description: |
+        The torrent engine then starts unbound, with no interface or leak checks, and the VPN status is
+        `unprotected`. The opt-out is audited with the Superadmin's account. Saving a path with `PUT /settings/vpn`
+        ends it.
+      tags: [torrents]
+      x-permission: superadmin
+      responses:
+        '200':
+          description: The opt-out is recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VpnSettings'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /settings/vpn/interfaces:
+    get:
+      operationId: listNetworkInterfaces
+      summary: This server's network adapters, to choose the VPN interface from (SPEC §7.8).
+      tags: [torrents]
+      x-permission: settings.manage
+      responses:
+        '200':
+          description: Every adapter the operating system reports, up or down.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NetworkInterface'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /settings/torrents:
+    get:
+      operationId: getTorrentSettings
+      summary: Global speed limits and the seeding limits new downloads get (SPEC §8 torrents, §13).
+      tags: [torrents]
+      x-permission: settings.manage
+      responses:
+        '200':
+          description: The torrent settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TorrentSettings'
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      operationId: setTorrentSettings
+      summary: Replaces the torrent settings; speed limits apply at once, seeding limits to downloads added afterwards.
+      description: A field left out means no limit.
+      tags: [torrents]
+      x-permission: settings.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TorrentSettings'
+      responses:
+        '200':
+          description: The torrent settings are saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TorrentSettings'
+        '400':
+          description: A limit is out of range (`bad_request`); `errors` is keyed by field.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /vpn/status:
+    get:
+      operationId: getVpnStatus
+      summary: The VPN gate's state (SPEC §7.8); every change is also sent as a `vpn.status` event.
+      tags: [torrents]
+      x-permission: authenticated
+      responses:
+        '200':
+          description: The VPN status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VpnStatus'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /vpn/leak-check:
+    post:
+      operationId: runVpnLeakCheck
+      summary: Checks the VPN path and runs the leak check now, instead of waiting for the next one (SPEC §7.8).
+      description: >-
+        The check starts within a second and can take up to the leak-check timeout (10 s); its result comes as a
+        `vpn.status` event. With the opt-out recorded, or no path set, there's nothing to check.
+      tags: [torrents]
+      x-permission: settings.manage
+      responses:
+        '202':
+          description: The check is queued; the body is the VPN status before it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VpnStatus'
+        default:
+          $ref: '#/components/responses/Problem'
+
   /auth/sign-in-options:
     get:
       operationId: getSignInOptions
@@ -2217,6 +2384,119 @@ components:
           format: uuid
         scan:
           $ref: '#/components/schemas/ScanState'
+
+    VpnSettings:
+      type: object
+      description: |
+        The torrent network path (SPEC §6.1 VpnConfig, §7.8). `mode` is absent until a path is saved or the opt-out
+        recorded. The fields of both path modes are kept, so switching back doesn't lose them.
+      required: [socksPasswordSet, leakCheckIntervalSeconds, leakCheckUrl]
+      additionalProperties: false
+      properties:
+        mode:
+          $ref: '#/components/schemas/VpnMode'
+        interfaceId:
+          type: string
+          description: The adapter torrent traffic is bound to in `interface` mode (`NetworkInterface.id`).
+        socksHost:
+          type: string
+        socksPort:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        socksUsername:
+          type: string
+        socksPasswordSet:
+          type: boolean
+          description: Whether a SOCKS5 password is saved. The password itself is never returned.
+        leakCheckIntervalSeconds:
+          type: integer
+          minimum: 60
+          maximum: 86400
+        leakCheckUrl:
+          type: string
+          format: uri
+          description: The leak-check endpoint; it answers with the caller's IPv4 address as plain text.
+
+    VpnSettingsRequest:
+      type: object
+      required: [mode]
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [interface, socks5]
+          description: '`noneAccepted` is refused here; see `PUT /settings/vpn/opt-out`.'
+        interfaceId:
+          type: string
+          maxLength: 256
+          description: Required for `interface`; one of `GET /settings/vpn/interfaces`.
+        socksHost:
+          type: string
+          maxLength: 253
+          description: Required for `socks5`.
+        socksPort:
+          type: integer
+          minimum: 1
+          maximum: 65535
+          description: Required for `socks5`.
+        socksUsername:
+          type: string
+          maxLength: 255
+          description: For `socks5`; empty or absent means no authentication.
+        socksPassword:
+          type: string
+          maxLength: 255
+          description: For `socks5`. Absent keeps the saved password; an empty string clears it.
+        leakCheckIntervalSeconds:
+          type: integer
+          minimum: 60
+          maximum: 86400
+          description: Absent keeps the saved interval (300 s by default).
+        leakCheckUrl:
+          type: string
+          maxLength: 2000
+          description: An absolute http or https URL. Absent keeps the saved one; an empty string restores `https://api.ipify.org`.
+
+    NetworkInterface:
+      type: object
+      required: [id, name, isUp, addresses]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        isUp:
+          type: boolean
+        addresses:
+          type: array
+          items:
+            type: string
+
+    TorrentSettings:
+      type: object
+      description: |
+        Global speed limits, in bytes per second, and the seeding limits new downloads get: they stop seeding at
+        whichever comes first (SPEC §13: ratio 2.0 or 7 days by default). An absent field means no limit.
+      additionalProperties: false
+      properties:
+        downloadLimitBytesPerSecond:
+          type: integer
+          format: int64
+          minimum: 1
+        uploadLimitBytesPerSecond:
+          type: integer
+          format: int64
+          minimum: 1
+        seedRatioLimit:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000
+        seedTimeLimitHours:
+          type: integer
+          minimum: 1
+          maximum: 87600
 
     VpnMode:
       type: string

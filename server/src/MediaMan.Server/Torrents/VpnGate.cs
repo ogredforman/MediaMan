@@ -49,10 +49,45 @@ public sealed partial class VpnGate(
     private TimeSpan _leakInterval = TimeSpan.FromSeconds(DefaultLeakCheckIntervalSeconds);
     private DateTimeOffset? _nextPathCheck;
     private DateTimeOffset? _nextLeakCheck;
+    private bool _checkRequested;
+    private readonly SemaphoreSlim _limits = new(1, 1);
 
     public VpnStatus Current => Volatile.Read(ref _status);
 
-    public void Dispose() => _tick.Dispose();
+    /// <summary>Runs the path and leak checks on the next tick instead of when they're due ("Run the leak check now").</summary>
+    public void RequestCheck() => Volatile.Write(ref _checkRequested, true);
+
+    /// <summary>
+    /// Applies the saved global speed limits (<see cref="TorrentSettings"/>) to the running engine; not running, the
+    /// next start applies them. Load and apply are serialized, so the last save always wins over a racing start.
+    /// </summary>
+    public async Task ApplySpeedLimitsAsync(CancellationToken ct)
+    {
+        await _limits.WaitAsync(ct);
+        try
+        {
+            if (Volatile.Read(ref _running) is null)
+            {
+                return;
+            }
+
+            await engine.SetSpeedLimitsAsync(null, (await LoadTorrentSettingsAsync(ct)).SpeedLimits, ct);
+        }
+        catch (InvalidOperationException)
+        {
+            // Stopped in between: the next start applies them.
+        }
+        finally
+        {
+            _limits.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        _tick.Dispose();
+        _limits.Dispose();
+    }
 
     public async Task TickAsync(CancellationToken ct)
     {
@@ -60,13 +95,14 @@ public sealed partial class VpnGate(
         try
         {
             var now = clock.UtcNow;
-            if (_nextPathCheck is not { } pathDue || now >= pathDue)
+            var forced = Interlocked.Exchange(ref _checkRequested, false);
+            if (forced || _nextPathCheck is not { } pathDue || now >= pathDue)
             {
                 _nextPathCheck = now + PathInterval;
                 await CheckPathAsync(ct);
             }
 
-            if (_nextLeakCheck is { } leakDue && now >= leakDue)
+            if (_nextLeakCheck is { } leakDue && (forced || now >= leakDue))
             {
                 await LeakCheckAsync(ct);
             }
@@ -202,7 +238,7 @@ public sealed partial class VpnGate(
             try
             {
                 await engine.StartAsync(path, ct);
-                _running = path;
+                Volatile.Write(ref _running, path);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -210,6 +246,16 @@ public sealed partial class VpnGate(
                 _running = null;
                 await BlockAsync("engine", Wire.Name(path.Mode), ct);
                 return false;
+            }
+
+            try
+            {
+                await ApplySpeedLimitsAsync(ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Not a VPN problem: run unlimited rather than block torrents over a settings read.
+                LogSpeedLimitsFailed(logger, e);
             }
         }
 
@@ -322,6 +368,12 @@ public sealed partial class VpnGate(
         return await db.VpnConfig.AsNoTracking().SingleOrDefaultAsync(ct);
     }
 
+    private async Task<TorrentSettings> LoadTorrentSettingsAsync(CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await TorrentSettings.LoadAsync(scope.ServiceProvider.GetRequiredService<MediaManDbContext>(), ct);
+    }
+
     private async Task<IReadOnlyList<IPAddress>> LoadExposedAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -379,6 +431,9 @@ public sealed partial class VpnGate(
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "A VPN leak-check probe failed")]
     private static partial void LogProbeFailed(ILogger logger, Exception e);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The global speed limits couldn't be applied to the torrent engine; it runs without them until they're saved again")]
+    private static partial void LogSpeedLimitsFailed(ILogger logger, Exception e);
 }
 
 /// <summary>Drives <see cref="VpnGate"/> once a second for the life of the server.</summary>

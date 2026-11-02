@@ -56,7 +56,8 @@ import {
   Permission,
   ProfileAvatar,
   ServerMode,
-  TitleKind
+  TitleKind,
+  VpnMode
 } from './mediaman.schemas';
 import type {
   Account,
@@ -72,6 +73,7 @@ import type {
   LibrarySearchResults,
   MediaFileMatch,
   MetadataSettings,
+  NetworkInterface,
   PasswordPolicy,
   PlaybackSession,
   Profile,
@@ -80,6 +82,9 @@ import type {
   SignInOptions,
   TitleDetail,
   TitlePage,
+  TorrentSettings,
+  VpnSettings,
+  VpnStatus,
   WatchProgress
 } from './mediaman.schemas';
 
@@ -99,6 +104,22 @@ export const getSetPasswordPolicyResponseMock = (overrideResponse: Partial<Extra
 export const getGetMetadataSettingsResponseMock = (overrideResponse: Partial<Extract<MetadataSettings, object>> = {}): MetadataSettings => ({tmdbAccessTokenSource: faker.helpers.arrayElement(['shipped','configuration','settings'] as const), ...overrideResponse})
 
 export const getSetMetadataSettingsResponseMock = (overrideResponse: Partial<Extract<MetadataSettings, object>> = {}): MetadataSettings => ({tmdbAccessTokenSource: faker.helpers.arrayElement(['shipped','configuration','settings'] as const), ...overrideResponse})
+
+export const getGetVpnSettingsResponseMock = (overrideResponse: Partial<Extract<VpnSettings, object>> = {}): VpnSettings => ({mode: faker.helpers.arrayElement([faker.helpers.arrayElement(Object.values(VpnMode)), undefined]), interfaceId: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), socksHost: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), socksPort: faker.helpers.arrayElement([faker.number.int({min: 1, max: 65535}), undefined]), socksUsername: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), socksPasswordSet: faker.datatype.boolean(), leakCheckIntervalSeconds: faker.number.int({min: 60, max: 86400}), leakCheckUrl: faker.internet.url(), ...overrideResponse})
+
+export const getSetVpnSettingsResponseMock = (overrideResponse: Partial<Extract<VpnSettings, object>> = {}): VpnSettings => ({mode: faker.helpers.arrayElement([faker.helpers.arrayElement(Object.values(VpnMode)), undefined]), interfaceId: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), socksHost: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), socksPort: faker.helpers.arrayElement([faker.number.int({min: 1, max: 65535}), undefined]), socksUsername: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), socksPasswordSet: faker.datatype.boolean(), leakCheckIntervalSeconds: faker.number.int({min: 60, max: 86400}), leakCheckUrl: faker.internet.url(), ...overrideResponse})
+
+export const getOptOutOfVpnResponseMock = (overrideResponse: Partial<Extract<VpnSettings, object>> = {}): VpnSettings => ({mode: faker.helpers.arrayElement([faker.helpers.arrayElement(Object.values(VpnMode)), undefined]), interfaceId: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), socksHost: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), socksPort: faker.helpers.arrayElement([faker.number.int({min: 1, max: 65535}), undefined]), socksUsername: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), socksPasswordSet: faker.datatype.boolean(), leakCheckIntervalSeconds: faker.number.int({min: 60, max: 86400}), leakCheckUrl: faker.internet.url(), ...overrideResponse})
+
+export const getListNetworkInterfacesResponseMock = (): NetworkInterface[] => (Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({id: faker.string.alpha({length: {min: 10, max: 20}}), name: faker.string.alpha({length: {min: 10, max: 20}}), isUp: faker.datatype.boolean(), addresses: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}})))})))
+
+export const getGetTorrentSettingsResponseMock = (overrideResponse: Partial<Extract<TorrentSettings, object>> = {}): TorrentSettings => ({downloadLimitBytesPerSecond: faker.helpers.arrayElement([faker.number.int({min: 1}), undefined]), uploadLimitBytesPerSecond: faker.helpers.arrayElement([faker.number.int({min: 1}), undefined]), seedRatioLimit: faker.helpers.arrayElement([faker.number.float({min: 0, max: 1000, fractionDigits: 2}), undefined]), seedTimeLimitHours: faker.helpers.arrayElement([faker.number.int({min: 1, max: 87600}), undefined]), ...overrideResponse})
+
+export const getSetTorrentSettingsResponseMock = (overrideResponse: Partial<Extract<TorrentSettings, object>> = {}): TorrentSettings => ({downloadLimitBytesPerSecond: faker.helpers.arrayElement([faker.number.int({min: 1}), undefined]), uploadLimitBytesPerSecond: faker.helpers.arrayElement([faker.number.int({min: 1}), undefined]), seedRatioLimit: faker.helpers.arrayElement([faker.number.float({min: 0, max: 1000, fractionDigits: 2}), undefined]), seedTimeLimitHours: faker.helpers.arrayElement([faker.number.int({min: 1, max: 87600}), undefined]), ...overrideResponse})
+
+export const getGetVpnStatusResponseMock = (overrideResponse: Partial<Extract<VpnStatus, object>> = {}): VpnStatus => ({state: faker.helpers.arrayElement(['unconfigured','checking','healthy','blocked','unprotected'] as const), reason: faker.helpers.arrayElement([faker.helpers.arrayElement(['interface','leak','probe','engine'] as const), undefined]), mode: faker.helpers.arrayElement([faker.helpers.arrayElement(Object.values(VpnMode)), undefined]), checkedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', undefined]), ...overrideResponse})
+
+export const getRunVpnLeakCheckResponseMock = (overrideResponse: Partial<Extract<VpnStatus, object>> = {}): VpnStatus => ({state: faker.helpers.arrayElement(['unconfigured','checking','healthy','blocked','unprotected'] as const), reason: faker.helpers.arrayElement([faker.helpers.arrayElement(['interface','leak','probe','engine'] as const), undefined]), mode: faker.helpers.arrayElement([faker.helpers.arrayElement(Object.values(VpnMode)), undefined]), checkedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', undefined]), ...overrideResponse})
 
 export const getGetSignInOptionsResponseMock = (overrideResponse: Partial<Extract<SignInOptions, object>> = {}): SignInOptions => ({passwordsRequired: faker.datatype.boolean(), strongPasswords: faker.datatype.boolean(), accounts: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({username: faker.string.alpha({length: {min: 10, max: 20}})})), undefined]), ...overrideResponse})
 

@@ -89,6 +89,7 @@ import type {
   MediaFileMatchRequest,
   MetadataSettings,
   MetadataSettingsRequest,
+  NetworkInterface,
   PasswordPolicy,
   PlaybackSession,
   PreferredVersionRequest,
@@ -109,8 +110,12 @@ import type {
   TitleDetail,
   TitlePage,
   TitleWatchedRequest,
+  TorrentSettings,
   TrackChoiceRequest,
   UpdateProfileRequest,
+  VpnSettings,
+  VpnSettingsRequest,
+  VpnStatus,
   WatchProgress,
   WatchProgressReport,
   WatchedRequest
@@ -902,6 +907,744 @@ export const useSetMetadataSettings = <TError = ErrorType<Problem | ProblemRespo
         TContext
       > => {
       return useMutation(getSetMetadataSettingsMutationOptions(options), queryClient);
+    }
+
+export const getGetVpnSettingsUrl = () => {
+
+
+
+
+  return `/settings/vpn`
+}
+
+/**
+ * @summary The torrent network path (SPEC §7.8, §11 Settings → Torrents and VPN). The SOCKS5 password is never returned.
+ */
+export const getVpnSettings = async ( options?: Parameters<typeof apiFetch>[1]): Promise<VpnSettings> => {
+
+  return apiFetch<VpnSettings>(getGetVpnSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVpnSettingsQueryKey = () => {
+    return [
+    `/settings/vpn`
+    ] as const;
+    }
+
+
+export const getGetVpnSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getVpnSettings>>, TError = ErrorType<ProblemResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVpnSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVpnSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVpnSettings>>> = ({ signal }) => getVpnSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVpnSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVpnSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getVpnSettings>>>
+export type GetVpnSettingsQueryError = ErrorType<ProblemResponse>
+
+
+export function useGetVpnSettings<TData = Awaited<ReturnType<typeof getVpnSettings>>, TError = ErrorType<ProblemResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVpnSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVpnSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getVpnSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVpnSettings<TData = Awaited<ReturnType<typeof getVpnSettings>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVpnSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVpnSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getVpnSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVpnSettings<TData = Awaited<ReturnType<typeof getVpnSettings>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVpnSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The torrent network path (SPEC §7.8, §11 Settings → Torrents and VPN). The SOCKS5 password is never returned.
+ */
+
+export function useGetVpnSettings<TData = Awaited<ReturnType<typeof getVpnSettings>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVpnSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVpnSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetVpnSettingsUrl = () => {
+
+
+
+
+  return `/settings/vpn`
+}
+
+/**
+ * The fields of the chosen `mode` replace the saved ones; the other mode's fields are kept, so switching back
+ * doesn't lose them. The SOCKS5 password is stored encrypted with the per-install key and is never logged or
+ * returned (SPEC §9): leave `socksPassword` out to keep the saved one, or send an empty string to clear it.
+ * `noneAccepted` can't be set here: only the Superadmin records it, through `PUT /settings/vpn/opt-out`.
+ * Saving a different path forgets the addresses learned as exposed, since they were learned against the old one.
+ * @summary Sets the VPN path (a network interface or a SOCKS5 proxy) and the leak check; the gate picks it up within 5 s.
+ */
+export const setVpnSettings = async (vpnSettingsRequest: VpnSettingsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<VpnSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<VpnSettings>(getSetVpnSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(vpnSettingsRequest)
+  }
+);}
+
+
+
+
+
+export const getSetVpnSettingsMutationKey = () => ['setVpnSettings'] as const;
+
+export const getSetVpnSettingsMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVpnSettings>>, TError,SetVpnSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setVpnSettings>>, TError,SetVpnSettingsMutationVariables, TContext> => {
+
+const mutationKey = getSetVpnSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setVpnSettings>>, SetVpnSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setVpnSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetVpnSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof setVpnSettings>>>
+    export type SetVpnSettingsMutationBody = VpnSettingsRequest
+    export type SetVpnSettingsMutationError = ErrorType<Problem | ProblemResponse>
+    export type SetVpnSettingsMutationVariables = {data: VpnSettingsRequest}
+
+    /**
+ * @summary Sets the VPN path (a network interface or a SOCKS5 proxy) and the leak check; the gate picks it up within 5 s.
+ */
+export const useSetVpnSettings = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setVpnSettings>>, TError,SetVpnSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setVpnSettings>>,
+        TError,
+        SetVpnSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetVpnSettingsMutationOptions(options), queryClient);
+    }
+
+export const getOptOutOfVpnUrl = () => {
+
+
+
+
+  return `/settings/vpn/opt-out`
+}
+
+/**
+ * The torrent engine then starts unbound, with no interface or leak checks, and the VPN status is
+ * `unprotected`. The opt-out is audited with the Superadmin's account. Saving a path with `PUT /settings/vpn`
+ * ends it.
+ * @summary Records that torrents run without a VPN (SPEC §5, §7.8). Only the Superadmin can.
+ */
+export const optOutOfVpn = async ( options?: Parameters<typeof apiFetch>[1]): Promise<VpnSettings> => {
+
+  return apiFetch<VpnSettings>(getOptOutOfVpnUrl(),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getOptOutOfVpnMutationKey = () => ['optOutOfVpn'] as const;
+
+export const getOptOutOfVpnMutationOptions = <TError = ErrorType<ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof optOutOfVpn>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof optOutOfVpn>>, TError,void, TContext> => {
+
+const mutationKey = getOptOutOfVpnMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof optOutOfVpn>>, void> = () => {
+
+
+          return  optOutOfVpn(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OptOutOfVpnMutationResult = NonNullable<Awaited<ReturnType<typeof optOutOfVpn>>>
+
+    export type OptOutOfVpnMutationError = ErrorType<ProblemResponse>
+
+
+    /**
+ * @summary Records that torrents run without a VPN (SPEC §5, §7.8). Only the Superadmin can.
+ */
+export const useOptOutOfVpn = <TError = ErrorType<ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof optOutOfVpn>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof optOutOfVpn>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getOptOutOfVpnMutationOptions(options), queryClient);
+    }
+
+export const getListNetworkInterfacesUrl = () => {
+
+
+
+
+  return `/settings/vpn/interfaces`
+}
+
+/**
+ * @summary This server's network adapters, to choose the VPN interface from (SPEC §7.8).
+ */
+export const listNetworkInterfaces = async ( options?: Parameters<typeof apiFetch>[1]): Promise<NetworkInterface[]> => {
+
+  return apiFetch<NetworkInterface[]>(getListNetworkInterfacesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListNetworkInterfacesQueryKey = () => {
+    return [
+    `/settings/vpn/interfaces`
+    ] as const;
+    }
+
+
+export const getListNetworkInterfacesQueryOptions = <TData = Awaited<ReturnType<typeof listNetworkInterfaces>>, TError = ErrorType<ProblemResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNetworkInterfaces>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListNetworkInterfacesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listNetworkInterfaces>>> = ({ signal }) => listNetworkInterfaces({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listNetworkInterfaces>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListNetworkInterfacesQueryResult = NonNullable<Awaited<ReturnType<typeof listNetworkInterfaces>>>
+export type ListNetworkInterfacesQueryError = ErrorType<ProblemResponse>
+
+
+export function useListNetworkInterfaces<TData = Awaited<ReturnType<typeof listNetworkInterfaces>>, TError = ErrorType<ProblemResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNetworkInterfaces>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listNetworkInterfaces>>,
+          TError,
+          Awaited<ReturnType<typeof listNetworkInterfaces>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListNetworkInterfaces<TData = Awaited<ReturnType<typeof listNetworkInterfaces>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNetworkInterfaces>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listNetworkInterfaces>>,
+          TError,
+          Awaited<ReturnType<typeof listNetworkInterfaces>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListNetworkInterfaces<TData = Awaited<ReturnType<typeof listNetworkInterfaces>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNetworkInterfaces>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary This server's network adapters, to choose the VPN interface from (SPEC §7.8).
+ */
+
+export function useListNetworkInterfaces<TData = Awaited<ReturnType<typeof listNetworkInterfaces>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNetworkInterfaces>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListNetworkInterfacesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetTorrentSettingsUrl = () => {
+
+
+
+
+  return `/settings/torrents`
+}
+
+/**
+ * @summary Global speed limits and the seeding limits new downloads get (SPEC §8 torrents, §13).
+ */
+export const getTorrentSettings = async ( options?: Parameters<typeof apiFetch>[1]): Promise<TorrentSettings> => {
+
+  return apiFetch<TorrentSettings>(getGetTorrentSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTorrentSettingsQueryKey = () => {
+    return [
+    `/settings/torrents`
+    ] as const;
+    }
+
+
+export const getGetTorrentSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getTorrentSettings>>, TError = ErrorType<ProblemResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTorrentSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTorrentSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTorrentSettings>>> = ({ signal }) => getTorrentSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTorrentSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTorrentSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getTorrentSettings>>>
+export type GetTorrentSettingsQueryError = ErrorType<ProblemResponse>
+
+
+export function useGetTorrentSettings<TData = Awaited<ReturnType<typeof getTorrentSettings>>, TError = ErrorType<ProblemResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTorrentSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTorrentSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getTorrentSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTorrentSettings<TData = Awaited<ReturnType<typeof getTorrentSettings>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTorrentSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTorrentSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getTorrentSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTorrentSettings<TData = Awaited<ReturnType<typeof getTorrentSettings>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTorrentSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Global speed limits and the seeding limits new downloads get (SPEC §8 torrents, §13).
+ */
+
+export function useGetTorrentSettings<TData = Awaited<ReturnType<typeof getTorrentSettings>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTorrentSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetTorrentSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetTorrentSettingsUrl = () => {
+
+
+
+
+  return `/settings/torrents`
+}
+
+/**
+ * A field left out means no limit.
+ * @summary Replaces the torrent settings; speed limits apply at once, seeding limits to downloads added afterwards.
+ */
+export const setTorrentSettings = async (torrentSettings: TorrentSettings, options?: Parameters<typeof apiFetch>[1]): Promise<TorrentSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<TorrentSettings>(getSetTorrentSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(torrentSettings)
+  }
+);}
+
+
+
+
+
+export const getSetTorrentSettingsMutationKey = () => ['setTorrentSettings'] as const;
+
+export const getSetTorrentSettingsMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setTorrentSettings>>, TError,SetTorrentSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setTorrentSettings>>, TError,SetTorrentSettingsMutationVariables, TContext> => {
+
+const mutationKey = getSetTorrentSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setTorrentSettings>>, SetTorrentSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setTorrentSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetTorrentSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof setTorrentSettings>>>
+    export type SetTorrentSettingsMutationBody = TorrentSettings
+    export type SetTorrentSettingsMutationError = ErrorType<Problem | ProblemResponse>
+    export type SetTorrentSettingsMutationVariables = {data: TorrentSettings}
+
+    /**
+ * @summary Replaces the torrent settings; speed limits apply at once, seeding limits to downloads added afterwards.
+ */
+export const useSetTorrentSettings = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setTorrentSettings>>, TError,SetTorrentSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setTorrentSettings>>,
+        TError,
+        SetTorrentSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetTorrentSettingsMutationOptions(options), queryClient);
+    }
+
+export const getGetVpnStatusUrl = () => {
+
+
+
+
+  return `/vpn/status`
+}
+
+/**
+ * @summary The VPN gate's state (SPEC §7.8); every change is also sent as a `vpn.status` event.
+ */
+export const getVpnStatus = async ( options?: Parameters<typeof apiFetch>[1]): Promise<VpnStatus> => {
+
+  return apiFetch<VpnStatus>(getGetVpnStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVpnStatusQueryKey = () => {
+    return [
+    `/vpn/status`
+    ] as const;
+    }
+
+
+export const getGetVpnStatusQueryOptions = <TData = Awaited<ReturnType<typeof getVpnStatus>>, TError = ErrorType<ProblemResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVpnStatus>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVpnStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVpnStatus>>> = ({ signal }) => getVpnStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVpnStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetVpnStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getVpnStatus>>>
+export type GetVpnStatusQueryError = ErrorType<ProblemResponse>
+
+
+export function useGetVpnStatus<TData = Awaited<ReturnType<typeof getVpnStatus>>, TError = ErrorType<ProblemResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVpnStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVpnStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getVpnStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVpnStatus<TData = Awaited<ReturnType<typeof getVpnStatus>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVpnStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getVpnStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getVpnStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetVpnStatus<TData = Awaited<ReturnType<typeof getVpnStatus>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVpnStatus>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The VPN gate's state (SPEC §7.8); every change is also sent as a `vpn.status` event.
+ */
+
+export function useGetVpnStatus<TData = Awaited<ReturnType<typeof getVpnStatus>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getVpnStatus>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetVpnStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRunVpnLeakCheckUrl = () => {
+
+
+
+
+  return `/vpn/leak-check`
+}
+
+/**
+ * The check starts within a second and can take up to the leak-check timeout (10 s); its result comes as a `vpn.status` event. With the opt-out recorded, or no path set, there's nothing to check.
+ * @summary Checks the VPN path and runs the leak check now, instead of waiting for the next one (SPEC §7.8).
+ */
+export const runVpnLeakCheck = async ( options?: Parameters<typeof apiFetch>[1]): Promise<VpnStatus> => {
+
+  return apiFetch<VpnStatus>(getRunVpnLeakCheckUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRunVpnLeakCheckMutationKey = () => ['runVpnLeakCheck'] as const;
+
+export const getRunVpnLeakCheckMutationOptions = <TError = ErrorType<ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runVpnLeakCheck>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runVpnLeakCheck>>, TError,void, TContext> => {
+
+const mutationKey = getRunVpnLeakCheckMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runVpnLeakCheck>>, void> = () => {
+
+
+          return  runVpnLeakCheck(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunVpnLeakCheckMutationResult = NonNullable<Awaited<ReturnType<typeof runVpnLeakCheck>>>
+
+    export type RunVpnLeakCheckMutationError = ErrorType<ProblemResponse>
+
+
+    /**
+ * @summary Checks the VPN path and runs the leak check now, instead of waiting for the next one (SPEC §7.8).
+ */
+export const useRunVpnLeakCheck = <TError = ErrorType<ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runVpnLeakCheck>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof runVpnLeakCheck>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRunVpnLeakCheckMutationOptions(options), queryClient);
     }
 
 export const getGetSignInOptionsUrl = () => {
