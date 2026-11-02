@@ -33,6 +33,12 @@ public interface ITorrentEngine
     /// <summary>Sets the speed limits of one torrent, or the global limits when <paramref name="h"/> is null.</summary>
     Task SetSpeedLimitsAsync(InfoHash? h, SpeedLimits limits, CancellationToken ct);
 
+    /// <summary>
+    /// Replaces one torrent's seeding limits (null is no limit); it stops seeding at whichever comes first. A torrent that
+    /// stopped at its old limits seeds again when the new ones aren't met.
+    /// </summary>
+    Task SetSeedingLimitsAsync(InfoHash h, double? ratioLimit, TimeSpan? timeLimit, CancellationToken ct);
+
     IReadOnlyList<TorrentStatus> GetAll();
 
     /// <summary>Progress, completion and errors.</summary>
@@ -116,6 +122,9 @@ public sealed record TorrentStatus
     public double Ratio { get; init; }
     public TimeSpan? Eta { get; init; }
     public string? Error { get; init; }
+
+    /// <summary>The torrent's own speed limits, on top of the global ones.</summary>
+    public SpeedLimits Limits { get; init; } = SpeedLimits.Unlimited;
     public IReadOnlyList<TorrentFileStatus> Files { get; init; } = [];
 }
 

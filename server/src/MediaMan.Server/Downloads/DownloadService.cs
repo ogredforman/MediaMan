@@ -15,6 +15,7 @@ public enum DownloadFailure
 {
     None,
     NotFound,
+    FileNotFound,
     TitleNotFound,
     VpnNotReady,
     InvalidSource,
@@ -41,6 +42,8 @@ public sealed record DownloadDto(
     Guid RequestedBy,
     double? SeedRatioLimit,
     int? SeedTimeLimitHours,
+    long? DownloadLimitBytesPerSecond,
+    long? UploadLimitBytesPerSecond,
     IReadOnlyList<DownloadFileDto> Files)
 {
     /// <summary>The row with the engine's live status; without one (the engine isn't running) the live fields are zero.</summary>
@@ -63,6 +66,8 @@ public sealed record DownloadDto(
         row.RequestedBy,
         row.SeedRatioLimit,
         row.SeedTimeLimit is { } time ? (int)time.TotalHours : null,
+        live?.Limits.DownloadBytesPerSecond,
+        live?.Limits.UploadBytesPerSecond,
         live is null ? [] : [.. live.Files.Select(f => new DownloadFileDto(f.Index, f.Path, f.SizeBytes, Math.Clamp(f.Progress, 0, 1), Wire.Name(f.Priority)))]);
 }
 
@@ -172,6 +177,26 @@ public sealed class DownloadService(
     public Task<(DownloadDto? Download, DownloadFailure Failure)> ResumeAsync(Guid id, CancellationToken ct) =>
         ChangeAsync(id, engine.ResumeAsync, ct);
 
+    /// <summary>Sets one file's priority; the index must be one of the files the engine reports, so none before a magnet's metadata.</summary>
+    public Task<(DownloadDto? Download, DownloadFailure Failure)> SetFilePriorityAsync(Guid id, int index, FilePriority priority, CancellationToken ct) =>
+        ChangeAsync(id, (hash, token) =>
+            engine.GetAll().FirstOrDefault(s => s.InfoHash == hash) is { } live && !live.Files.Any(f => f.Index == index)
+                ? throw new ArgumentOutOfRangeException(nameof(index), index, "No such file in the download.")
+                : engine.SetFilePriorityAsync(hash, index, priority, token), ct);
+
+    /// <summary>Replaces the download's own speed and seeding limits; the row keeps the seeding limits as its record.</summary>
+    public async Task<(DownloadDto? Download, DownloadFailure Failure)> SetLimitsAsync(Guid id, TorrentSettings limits, CancellationToken ct)
+    {
+        var seedTime = limits.SeedTimeLimitHours is { } hours ? TimeSpan.FromHours(hours) : (TimeSpan?)null;
+        return await ChangeAsync(id, async (hash, token) =>
+        {
+            await engine.SetSpeedLimitsAsync(hash, limits.SpeedLimits, token);
+            await engine.SetSeedingLimitsAsync(hash, limits.SeedRatioLimit, seedTime, token);
+            await db.Downloads.Where(d => d.Id == id).ExecuteUpdateAsync(
+                u => u.SetProperty(d => d.SeedRatioLimit, limits.SeedRatioLimit).SetProperty(d => d.SeedTimeLimit, seedTime), CancellationToken.None); // the engine already has them
+        }, ct);
+    }
+
     public async Task<DownloadFailure> RemoveAsync(Guid id, bool deleteData, CancellationToken ct)
     {
         var row = await db.Downloads.SingleOrDefaultAsync(d => d.Id == id, ct);
@@ -220,7 +245,12 @@ public sealed class DownloadService(
         {
             return (null, DownloadFailure.NotFound);
         }
+        catch (ArgumentOutOfRangeException)
+        {
+            return (null, DownloadFailure.FileNotFound);
+        }
 
+        row = await db.Downloads.AsNoTracking().SingleAsync(d => d.Id == id, ct); // a change may have updated the row
         var dto = Dto(row);
         events.Publish(UpdatedEventType, dto, Permissions.DownloadsCreate);
         return (dto, DownloadFailure.None);

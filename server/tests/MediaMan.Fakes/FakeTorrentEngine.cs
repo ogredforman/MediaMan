@@ -22,7 +22,6 @@ public sealed class FakeTorrentEngine : ITorrentEngine
     private readonly Dictionary<InfoHash, Entry> _torrents = [];
     private readonly List<TorrentNetworkConfig> _started = [];
     private readonly List<string> _calls = [];
-    private readonly Dictionary<InfoHash, SpeedLimits> _limits = [];
     private SpeedLimits _globalLimits = SpeedLimits.Unlimited;
     private bool _allPaused;
 
@@ -69,7 +68,17 @@ public sealed class FakeTorrentEngine : ITorrentEngine
     {
         lock (_gate)
         {
-            return _limits.GetValueOrDefault(h, SpeedLimits.Unlimited);
+            return _torrents.TryGetValue(h, out var entry) ? entry.Limits : SpeedLimits.Unlimited;
+        }
+    }
+
+    /// <summary>The seeding limits <paramref name=h/> has, from the add or <see cref="SetSeedingLimitsAsync"/>.</summary>
+    public (double? RatioLimit, TimeSpan? TimeLimit) SeedingLimitsOf(InfoHash h)
+    {
+        lock (_gate)
+        {
+            var entry = Find(h);
+            return (entry.SeedRatioLimit, entry.SeedTimeLimit);
         }
     }
 
@@ -130,7 +139,12 @@ public sealed class FakeTorrentEngine : ITorrentEngine
                 throw new InvalidOperationException($"Torrent {declared.Hash} has already been added.");
             }
 
-            _torrents[declared.Hash] = new Entry(declared, opts.SavePath) { Paused = opts.StartPaused };
+            _torrents[declared.Hash] = new Entry(declared, opts.SavePath)
+            {
+                Paused = opts.StartPaused,
+                SeedRatioLimit = opts.SeedRatioLimit,
+                SeedTimeLimit = opts.SeedTimeLimit,
+            };
             return Task.FromResult(new TorrentHandle(declared.Hash, declared.Name));
         }
     }
@@ -151,7 +165,6 @@ public sealed class FakeTorrentEngine : ITorrentEngine
             EnsureStarted();
             entry = Find(h);
             _torrents.Remove(h);
-            _limits.Remove(h);
         }
 
         if (deleteData)
@@ -188,13 +201,25 @@ public sealed class FakeTorrentEngine : ITorrentEngine
             EnsureStarted();
             if (h is { } one)
             {
-                Find(one);
-                _limits[one] = limits;
+                Find(one).Limits = limits;
             }
             else
             {
                 _globalLimits = limits;
             }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task SetSeedingLimitsAsync(InfoHash h, double? ratioLimit, TimeSpan? timeLimit, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            EnsureStarted();
+            var entry = Find(h);
+            entry.SeedRatioLimit = ratioLimit;
+            entry.SeedTimeLimit = timeLimit;
         }
 
         return Task.CompletedTask;
@@ -347,6 +372,12 @@ public sealed class FakeTorrentEngine : ITorrentEngine
 
         public string? Error { get; set; }
 
+        public SpeedLimits Limits { get; set; } = SpeedLimits.Unlimited;
+
+        public double? SeedRatioLimit { get; set; }
+
+        public TimeSpan? SeedTimeLimit { get; set; }
+
         public string FullPath(FakeTorrentFile file) => Path.Combine([savePath, .. file.Path.Split('/')]);
 
         public TorrentStatus Status(bool allPaused)
@@ -364,6 +395,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
                 TotalBytes = total,
                 DownloadedBytes = (long)(total * Progress),
                 Error = Error,
+                Limits = Limits,
                 Files = [.. Declared.Files.Select((f, i) => new TorrentFileStatus(
                     i, f.Path, f.SizeBytes, Priorities[i] == FilePriority.Skip ? 0 : Progress, Priorities[i]))],
             };

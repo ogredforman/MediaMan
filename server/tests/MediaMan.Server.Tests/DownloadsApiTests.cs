@@ -152,6 +152,89 @@ public sealed class DownloadsApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_skipped_file_leaves_the_download_and_is_never_written()
+    {
+        await OpenGateAsync();
+        var id = await AddAsync();
+
+        using (var set = await _client.PutAsJsonAsync($"/downloads/{id}/files/1", new { priority = "skip" }, Ct))
+        {
+            set.StatusCode.Should().Be(HttpStatusCode.OK);
+            await ContractDocument.Instance.AssertConformsAsync(set, Ct);
+            var download = await ReadAsync(set);
+            download.GetProperty("files")[1].GetProperty("priority").GetString().Should().Be("skip");
+            download.GetProperty("totalBytes").GetInt64().Should().Be(1000);
+        }
+
+        (await _client.PutAsJsonAsync($"/downloads/{id}/files/0", new { priority = "high" }, Ct)).Dispose();
+        (await GetAsync($"/downloads/{id}")).GetProperty("files")[0].GetProperty("priority").GetString().Should().Be("high");
+        Engine.Complete(InfoHash.Parse(Hash));
+        var folder = Path.Combine(_factory.DataDirectory, "downloads", "Alien (1979)");
+        File.Exists(Path.Combine(folder, "Alien.mkv")).Should().BeTrue();
+        File.Exists(Path.Combine(folder, "notes.txt")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Unknown_files_bad_priorities_and_a_stopped_engine_are_refused_with_the_next_step()
+    {
+        await OpenGateAsync();
+        var id = await AddAsync();
+
+        await AssertProblemAsync(await _client.PutAsJsonAsync($"/downloads/{id}/files/2", new { priority = "low" }, Ct), HttpStatusCode.NotFound, "downloads.file_not_found");
+        await AssertProblemAsync(
+            await _client.PutAsJsonAsync($"/downloads/{Guid.CreateVersion7()}/files/0", new { priority = "low" }, Ct), HttpStatusCode.NotFound, "downloads.not_found");
+        await AssertProblemAsync(await _client.PutAsJsonAsync($"/downloads/{id}/files/0", new { priority = "urgent" }, Ct), HttpStatusCode.BadRequest, "bad_request");
+        await AssertProblemAsync(await _client.PutAsJsonAsync($"/downloads/{id}/limits", new { seedRatioLimit = 0 }, Ct), HttpStatusCode.BadRequest, "bad_request");
+        await AssertProblemAsync(await _client.PutAsJsonAsync($"/downloads/{id}/limits", new { uploadLimitBytesPerSecond = 0 }, Ct), HttpStatusCode.BadRequest, "bad_request");
+        await AssertProblemAsync(await _client.PutAsJsonAsync($"/downloads/{Guid.CreateVersion7()}/limits", new { }, Ct), HttpStatusCode.NotFound, "downloads.not_found");
+    }
+
+    [Fact]
+    public async Task Changes_wait_for_the_vpn_while_the_engine_is_stopped()
+    {
+        var id = Guid.CreateVersion7();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            db.Downloads.Add(new Download { Id = id, InfoHash = InfoHash.Parse(Hash), Name = "Alien", SavePath = _root, RequestedBy = (await db.Users.FirstAsync(Ct)).Id });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await AssertProblemAsync(await _client.PutAsJsonAsync($"/downloads/{id}/files/0", new { priority = "low" }, Ct), HttpStatusCode.Conflict, "downloads.vpn_not_ready");
+        await AssertProblemAsync(await _client.PutAsJsonAsync($"/downloads/{id}/limits", new { }, Ct), HttpStatusCode.Conflict, "downloads.vpn_not_ready");
+    }
+
+    [Fact]
+    public async Task A_downloads_limits_are_replaced_and_reach_the_engine_and_its_record()
+    {
+        await OpenGateAsync();
+        var id = await AddAsync();
+        var hash = InfoHash.Parse(Hash);
+
+        using (var set = await _client.PutAsJsonAsync(
+            $"/downloads/{id}/limits", new { downloadLimitBytesPerSecond = 50_000, seedRatioLimit = 1.5, seedTimeLimitHours = 12 }, Ct))
+        {
+            set.StatusCode.Should().Be(HttpStatusCode.OK);
+            await ContractDocument.Instance.AssertConformsAsync(set, Ct);
+            var download = await ReadAsync(set);
+            download.GetProperty("downloadLimitBytesPerSecond").GetInt64().Should().Be(50_000);
+            download.TryGetProperty("uploadLimitBytesPerSecond", out _).Should().BeFalse();
+            download.GetProperty("seedRatioLimit").GetDouble().Should().Be(1.5);
+            download.GetProperty("seedTimeLimitHours").GetInt32().Should().Be(12);
+        }
+
+        Engine.LimitsOf(hash).Should().Be(new SpeedLimits(50_000, null));
+        Engine.SeedingLimitsOf(hash).Should().Be((1.5, TimeSpan.FromHours(12)));
+
+        (await _client.PutAsJsonAsync($"/downloads/{id}/limits", new { }, Ct)).Dispose();
+        Engine.LimitsOf(hash).Should().Be(SpeedLimits.Unlimited);
+        Engine.SeedingLimitsOf(hash).Should().Be(((double?)null, (TimeSpan?)null));
+        var one = await GetAsync($"/downloads/{id}");
+        one.TryGetProperty("seedRatioLimit", out _).Should().BeFalse();
+        one.TryGetProperty("downloadLimitBytesPerSecond", out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Removing_keeps_the_files_unless_asked_to_delete_them()
     {
         await OpenGateAsync();

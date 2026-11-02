@@ -281,6 +281,31 @@ public sealed class MonoTorrentEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task Raising_the_seeding_limits_after_they_were_met_seeds_again_until_the_new_ones_are_met()
+    {
+        await using var swarm = await Swarm.StartAsync(_root, Ct);
+        var clock = new FakeClock();
+        await using var engine = swarm.NewEngine("seeder3", clock);
+        await engine.StartAsync(new TorrentNetworkConfig(VpnMode.Interface, Swarm.Leecher, null), Ct);
+        var seedRoot = Path.Combine(_root, "seeder", "downloads");
+        var handle = await engine.AddAsync(
+            new TorrentFile(swarm.Torrent), new AddOptions { SavePath = seedRoot, SeedTimeLimit = TimeSpan.FromHours(1) }, Ct);
+        await Swarm.WaitForAsync(engine, handle.InfoHash, s => s.State == DownloadState.Seeding, Ct);
+        await engine.TickAsync(Ct);
+        clock.Advance(TimeSpan.FromHours(1));
+        await engine.TickAsync(Ct);
+        engine.GetAll().Single().State.Should().Be(DownloadState.Completed);
+
+        await engine.SetSeedingLimitsAsync(handle.InfoHash, null, TimeSpan.FromHours(3), Ct);
+        await Swarm.WaitForAsync(engine, handle.InfoHash, s => s.State == DownloadState.Seeding, Ct);
+
+        clock.Advance(TimeSpan.FromHours(2));
+        await engine.TickAsync(Ct);
+        engine.GetAll().Single().State.Should().Be(DownloadState.Completed);
+        engine.Engine!.Torrents.Single().State.Should().Be(MonoTorrent.Client.TorrentState.Stopped);
+    }
+
+    [Fact]
     public async Task Calls_before_start_and_bad_configs_are_refused()
     {
         await using var engine = new MonoTorrentEngine(new MonoTorrentEngineOptions { StateDirectory = _root }, new FakeClock());

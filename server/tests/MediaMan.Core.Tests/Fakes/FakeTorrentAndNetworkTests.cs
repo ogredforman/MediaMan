@@ -96,9 +96,25 @@ public sealed class FakeTorrentAndNetworkTests : IDisposable
 
         engine.GlobalLimits.Should().Be(new SpeedLimits(1000, null));
         engine.LimitsOf(hash).Should().Be(new SpeedLimits(null, 500));
+        engine.GetAll().Single().Limits.Should().Be(new SpeedLimits(null, 500));
         await FluentActions.Awaiting(() => engine.SetSpeedLimitsAsync(InfoHash.Parse(new string('f', 40)), SpeedLimits.Unlimited, Ct))
             .Should().ThrowAsync<KeyNotFoundException>();
         FluentActions.Invoking(() => new SpeedLimits(0, null)).Should().Throw<ArgumentOutOfRangeException>("0 would mean unlimited to MonoTorrent");
+    }
+
+    [Fact]
+    public async Task Seeding_limits_come_from_the_add_and_can_be_replaced()
+    {
+        var engine = await StartedEngine();
+        var hash = engine.Declare(_magnet, "Show.S01", [new("a.mkv", 1)]);
+        await engine.AddAsync(_magnet, new AddOptions { SavePath = _root, SeedRatioLimit = 2.0, SeedTimeLimit = TimeSpan.FromHours(1) }, Ct);
+        engine.SeedingLimitsOf(hash).Should().Be((2.0, TimeSpan.FromHours(1)));
+
+        await engine.SetSeedingLimitsAsync(hash, null, TimeSpan.FromHours(3), Ct);
+
+        engine.SeedingLimitsOf(hash).Should().Be(((double?)null, TimeSpan.FromHours(3)));
+        await FluentActions.Awaiting(() => engine.SetSeedingLimitsAsync(InfoHash.Parse(new string('f', 40)), null, null, Ct))
+            .Should().ThrowAsync<KeyNotFoundException>();
     }
 
     [Fact]

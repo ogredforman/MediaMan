@@ -188,6 +188,29 @@ public sealed class MonoTorrentEngine(MonoTorrentEngineOptions options, IClock c
         }
     }
 
+    public async Task SetSeedingLimitsAsync(InfoHash h, double? ratioLimit, TimeSpan? timeLimit, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            EnsureStarted();
+            var tracked = Find(h);
+            tracked.Saved.SeedRatioLimit = ratioLimit;
+            tracked.Saved.SeedTimeLimit = timeLimit;
+            if (tracked.Saved.Finished && !SeedingLimitMet(tracked))
+            {
+                tracked.Saved.Finished = false;
+                await ApplyAsync(tracked);
+            }
+
+            await _store.SaveAsync(_state, ct);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task SetSpeedLimitsAsync(InfoHash? h, SpeedLimits limits, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(limits);
@@ -590,6 +613,7 @@ public sealed class MonoTorrentEngine(MonoTorrentEngineOptions options, IClock c
             Ratio = Ratio(tracked),
             Eta = state == DownloadState.Downloading && rate > 0 ? TimeSpan.FromSeconds((total - downloaded) / (double)rate) : null,
             Error = state == DownloadState.Error ? manager.Error?.Exception?.Message ?? manager.Error?.Reason.ToString() : null,
+            Limits = saved.Limits,
             Files = [.. files.Select((f, i) => new TorrentFileStatus(
                 i, f.Path.Replace('\\', '/'), f.Length, f.BitField.PercentComplete / 100, FromMono(f.Priority)))],
         };

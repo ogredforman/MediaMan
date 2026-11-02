@@ -558,6 +558,7 @@ interface ITorrentEngine {
   Task RemoveAsync(InfoHash h, bool deleteData, CancellationToken ct);
   Task SetSpeedLimitsAsync(InfoHash? h, SpeedLimits limits, CancellationToken ct); // null hash = global limits
   Task SetFilePriorityAsync(InfoHash h, int fileIndex, FilePriority p, CancellationToken ct);
+  Task SetSeedingLimitsAsync(InfoHash h, double? ratioLimit, TimeSpan? timeLimit, CancellationToken ct); // a stopped seeder seeds again if not met
   IReadOnlyList<TorrentStatus> GetAll();
   event EventHandler<TorrentEvent> Changed;            // progress, completed, error
 }

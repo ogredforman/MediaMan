@@ -81,9 +81,9 @@ internal sealed class SavedTorrent
 
     public SpeedLimits Limits { get; set; } = SpeedLimits.Unlimited;
 
-    public double? SeedRatioLimit { get; init; }
+    public double? SeedRatioLimit { get; set; }
 
-    public TimeSpan? SeedTimeLimit { get; init; }
+    public TimeSpan? SeedTimeLimit { get; set; }
 
     /// <summary>When the wanted files finished downloading; the seeding time limit counts from here.</summary>
     public DateTimeOffset? CompletedAt { get; set; }

@@ -834,7 +834,9 @@ export interface DownloadFile {
 /**
  * A torrent being downloaded or seeded (SPEC §6.1); also the `data` of a `download.updated` event. Rates are in
  * bytes per second. `files` is empty until a magnet link's metadata arrives. `seedRatioLimit` and
- * `seedTimeLimitHours` are the seeding limits it got when added; absent means no limit.
+ * `seedTimeLimitHours` are its seeding limits, from the torrent settings when added or set through
+ * `PUT /downloads/{downloadId}/limits`; `downloadLimitBytesPerSecond` and `uploadLimitBytesPerSecond` are its own
+ * speed limits, on top of the global ones, and are absent while the engine isn't running. Absent means no limit.
  */
 export interface Download {
   id: string;
@@ -875,7 +877,36 @@ export interface Download {
   seedRatioLimit?: number;
   /** @minimum 1 */
   seedTimeLimitHours?: number;
+  /** @minimum 1 */
+  downloadLimitBytesPerSecond?: number;
+  /** @minimum 1 */
+  uploadLimitBytesPerSecond?: number;
   files: DownloadFile[];
+}
+
+export interface SetFilePriorityRequest {
+  priority: FilePriority;
+}
+
+/**
+ * One download's own limits. Speed limits are in bytes per second; it stops seeding at whichever seeding limit
+ * comes first. An absent field means no limit.
+ */
+export interface DownloadLimits {
+  /** @minimum 1 */
+  downloadLimitBytesPerSecond?: number;
+  /** @minimum 1 */
+  uploadLimitBytesPerSecond?: number;
+  /**
+     * @maximum 1000
+     * @exclusiveMinimum 0
+     */
+  seedRatioLimit?: number;
+  /**
+     * @minimum 1
+     * @maximum 87600
+     */
+  seedTimeLimitHours?: number;
 }
 
 export interface DownloadList {

@@ -1,7 +1,10 @@
 using MediaMan.Core;
+using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Server.Endpoints;
 using MediaMan.Server.Hosting;
+using MediaMan.Server.LibraryApi;
+using MediaMan.Server.Torrents;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace MediaMan.Server.Downloads;
@@ -45,7 +48,10 @@ public sealed record CreateDownloadRequest(string? Magnet = null, string? Torren
     }
 }
 
-/// <summary>The Downloads API (SPEC §7.7, §8 torrents): add, list, pause, resume and remove.</summary>
+/// <summary>The contract's <c>SetFilePriorityRequest</c>.</summary>
+public sealed record SetFilePriorityRequest(string? Priority);
+
+/// <summary>The Downloads API (SPEC §7.7, §8 torrents): add, list, pause, resume, remove, file priorities and limits.</summary>
 public static class DownloadsEndpoints
 {
     public static IEndpointRouteBuilder MapDownloadsEndpoints(this IEndpointRouteBuilder app)
@@ -69,6 +75,8 @@ public static class DownloadsEndpoints
         app.MapPost("/downloads/{downloadId}/resume", async Task<IResult> (Guid downloadId, DownloadService downloads, CancellationToken ct) =>
                 Result(await downloads.ResumeAsync(downloadId, ct)))
             .RequiresPermission(Permissions.DownloadsManage);
+        app.MapPut("/downloads/{downloadId}/files/{index}", SetFilePriorityAsync).RequiresPermission(Permissions.DownloadsManage);
+        app.MapPut("/downloads/{downloadId}/limits", SetLimitsAsync).RequiresPermission(Permissions.DownloadsManage);
         return app;
     }
 
@@ -77,17 +85,41 @@ public static class DownloadsEndpoints
         var (source, errors) = request.Validate();
         if (source is null)
         {
-            return TypedResults.ValidationProblem(errors, "The download can't be added.", title: "Check the download.", extensions: new Dictionary<string, object?>
-            {
-                [Problems.CodeKey] = "bad_request",
-                [Problems.ActionKey] = "Fix the marked field, then add the download again.",
-            });
+            return Invalid(errors, "The download can't be added.", "Check the download.", "Fix the marked field, then add the download again.");
         }
 
         var user = http.Features.Get<CurrentUser>() ?? throw new InvalidOperationException("Adding a download needs the signed-in user.");
         var (download, failure) = await downloads.AddAsync(source, request.TargetTitleId, user.UserId, ct);
         return download is null ? Problem(failure) : TypedResults.Created($"/downloads/{download.Id}", download);
     }
+
+    private static async Task<IResult> SetFilePriorityAsync(
+        Guid downloadId, int index, SetFilePriorityRequest request, DownloadService downloads, CancellationToken ct)
+    {
+        if (!Wire.TryParse<FilePriority>(request.Priority, out var priority))
+        {
+            return Invalid(
+                new Dictionary<string, string[]> { ["priority"] = ["Choose skip, low, normal or high."] },
+                "The file priority can't be set.", "Check the priority.", "Choose one of the priorities, then try again.");
+        }
+
+        return index < 0 ? Problem(DownloadFailure.FileNotFound) : Result(await downloads.SetFilePriorityAsync(downloadId, index, priority, ct));
+    }
+
+    private static async Task<IResult> SetLimitsAsync(Guid downloadId, TorrentSettings request, DownloadService downloads, CancellationToken ct)
+    {
+        var errors = request.Problems();
+        return errors.Count > 0
+            ? Invalid(errors, "The download's limits can't be saved.", "Check the limits.", "Fix the marked fields, then save.")
+            : Result(await downloads.SetLimitsAsync(downloadId, request, ct));
+    }
+
+    private static ValidationProblem Invalid(Dictionary<string, string[]> errors, string detail, string title, string action) =>
+        TypedResults.ValidationProblem(errors, detail, title: title, extensions: new Dictionary<string, object?>
+        {
+            [Problems.CodeKey] = "bad_request",
+            [Problems.ActionKey] = action,
+        });
 
     private static IResult Result((DownloadDto? Download, DownloadFailure Failure) outcome) =>
         outcome.Download is { } download ? TypedResults.Ok(download) : Problem(outcome.Failure);
@@ -96,6 +128,8 @@ public static class DownloadsEndpoints
     {
         DownloadFailure.NotFound => Problems.Result(StatusCodes.Status404NotFound, "downloads.not_found", "Download not found.",
             "There's no such download; it may have been removed.", "Refresh the Downloads page."),
+        DownloadFailure.FileNotFound => Problems.Result(StatusCodes.Status404NotFound, "downloads.file_not_found", "File not found.",
+            "The download has no such file, or its file list hasn't arrived yet.", "Refresh the download, then choose the file again."),
         DownloadFailure.TitleNotFound => Problems.Result(StatusCodes.Status404NotFound, "title.not_found", "Title not found.",
             "The title this download is for isn't in the library.", "Pick the title again, or add the download without one."),
         DownloadFailure.VpnNotReady => Problems.Result(StatusCodes.Status409Conflict, "downloads.vpn_not_ready", "Torrents are waiting for the VPN.",

@@ -74,6 +74,7 @@ import type {
   CreateProfileRequest,
   Download,
   DownloadEngineStoppedResponse,
+  DownloadLimits,
   DownloadList,
   DownloadNotFoundResponse,
   EventEnvelope,
@@ -111,6 +112,7 @@ import type {
   SelectProfileRequest,
   ServerModeRequest,
   ServerModeState,
+  SetFilePriorityRequest,
   SetPasswordRequest,
   SetupRequest,
   SignInOptions,
@@ -2177,6 +2179,188 @@ export const useResumeDownload = <TError = ErrorType<DownloadNotFoundResponse | 
         TContext
       > => {
       return useMutation(getResumeDownloadMutationOptions(options), queryClient);
+    }
+
+export const getSetDownloadFilePriorityUrl = (downloadId: string,
+    index: number,) => {
+
+
+
+
+  return `/downloads/${downloadId}/files/${index}`
+}
+
+/**
+ * @summary Sets one file's priority; `skip` stops it being downloaded. Sends `download.updated`.
+ */
+export const setDownloadFilePriority = async (downloadId: string,
+    index: number,
+    setFilePriorityRequest: SetFilePriorityRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Download> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<Download>(getSetDownloadFilePriorityUrl(downloadId,index),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setFilePriorityRequest)
+  }
+);}
+
+
+
+
+
+export const getSetDownloadFilePriorityMutationKey = () => ['setDownloadFilePriority'] as const;
+
+export const getSetDownloadFilePriorityMutationOptions = <TError = ErrorType<ProblemResponse | Problem | DownloadEngineStoppedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setDownloadFilePriority>>, TError,SetDownloadFilePriorityMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setDownloadFilePriority>>, TError,SetDownloadFilePriorityMutationVariables, TContext> => {
+
+const mutationKey = getSetDownloadFilePriorityMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setDownloadFilePriority>>, SetDownloadFilePriorityMutationVariables> = (props) => {
+          const {downloadId,index,data} = props ?? {};
+
+          return  setDownloadFilePriority(downloadId,index,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetDownloadFilePriorityMutationResult = NonNullable<Awaited<ReturnType<typeof setDownloadFilePriority>>>
+    export type SetDownloadFilePriorityMutationBody = SetFilePriorityRequest
+    export type SetDownloadFilePriorityMutationError = ErrorType<ProblemResponse | Problem | DownloadEngineStoppedResponse>
+    export type SetDownloadFilePriorityMutationVariables = {downloadId: string;index: number;data: SetFilePriorityRequest}
+
+    /**
+ * @summary Sets one file's priority; `skip` stops it being downloaded. Sends `download.updated`.
+ */
+export const useSetDownloadFilePriority = <TError = ErrorType<ProblemResponse | Problem | DownloadEngineStoppedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setDownloadFilePriority>>, TError,SetDownloadFilePriorityMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setDownloadFilePriority>>,
+        TError,
+        SetDownloadFilePriorityMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetDownloadFilePriorityMutationOptions(options), queryClient);
+    }
+
+export const getSetDownloadLimitsUrl = (downloadId: string,) => {
+
+
+
+
+  return `/downloads/${downloadId}/limits`
+}
+
+/**
+ * The global speed limits in `GET /settings/torrents` still apply on top. A download that stopped seeding at its
+ * old limits seeds again when the new ones aren't met yet.
+ * @summary Replaces one download's speed and seeding limits; an absent field means no limit. Sends `download.updated`.
+ */
+export const setDownloadLimits = async (downloadId: string,
+    downloadLimits: DownloadLimits, options?: Parameters<typeof apiFetch>[1]): Promise<Download> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<Download>(getSetDownloadLimitsUrl(downloadId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(downloadLimits)
+  }
+);}
+
+
+
+
+
+export const getSetDownloadLimitsMutationKey = () => ['setDownloadLimits'] as const;
+
+export const getSetDownloadLimitsMutationOptions = <TError = ErrorType<ProblemResponse | DownloadNotFoundResponse | DownloadEngineStoppedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setDownloadLimits>>, TError,SetDownloadLimitsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setDownloadLimits>>, TError,SetDownloadLimitsMutationVariables, TContext> => {
+
+const mutationKey = getSetDownloadLimitsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setDownloadLimits>>, SetDownloadLimitsMutationVariables> = (props) => {
+          const {downloadId,data} = props ?? {};
+
+          return  setDownloadLimits(downloadId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetDownloadLimitsMutationResult = NonNullable<Awaited<ReturnType<typeof setDownloadLimits>>>
+    export type SetDownloadLimitsMutationBody = DownloadLimits
+    export type SetDownloadLimitsMutationError = ErrorType<ProblemResponse | DownloadNotFoundResponse | DownloadEngineStoppedResponse>
+    export type SetDownloadLimitsMutationVariables = {downloadId: string;data: DownloadLimits}
+
+    /**
+ * @summary Replaces one download's speed and seeding limits; an absent field means no limit. Sends `download.updated`.
+ */
+export const useSetDownloadLimits = <TError = ErrorType<ProblemResponse | DownloadNotFoundResponse | DownloadEngineStoppedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setDownloadLimits>>, TError,SetDownloadLimitsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setDownloadLimits>>,
+        TError,
+        SetDownloadLimitsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetDownloadLimitsMutationOptions(options), queryClient);
     }
 
 export const getGetSignInOptionsUrl = () => {
