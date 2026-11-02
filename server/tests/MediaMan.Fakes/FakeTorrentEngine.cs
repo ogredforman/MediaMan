@@ -94,9 +94,17 @@ public sealed class FakeTorrentEngine : ITorrentEngine
         return hash;
     }
 
+    /// <summary>When set, <see cref="StartAsync"/> throws it and records nothing.</summary>
+    public Exception? StartFailure { get; set; }
+
     public Task StartAsync(TorrentNetworkConfig net, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(net);
+        if (StartFailure is { } failure)
+        {
+            return Task.FromException(failure);
+        }
+
         lock (_gate)
         {
             _started.Add(net);

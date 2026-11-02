@@ -239,13 +239,21 @@ User 1─* SavedQualityProfile
 ### 7.8 VPN gate
 
 1. The torrent engine binds all sockets to the configured interface's address, or routes through SOCKS5.
-2. Every 5 s the interface is checked for presence and an address. Every `leakCheckIntervalSeconds` (default 300), the public IP
-   seen through the torrent path is compared with the public IP seen through the default route. The leak-check endpoint
-   replies with the caller's address as plain text; it is the `vpn.leakCheckUrl` setting, `https://api.ipify.org` by default
-   (IPv4-only, so both routes are compared in the same address family).
-3. If the interface is missing, or the two IPs match (a leak), every torrent pauses at once. A persistent red banner
-   shows and an AuditEvent is logged.
-4. When the path is healthy again, torrents resume automatically.
+2. The engine doesn't start without a VPN path or a Superadmin-recorded opt-out; the opt-out starts it unbound with no
+   checks. A path counts as healthy only after a leak check passes.
+3. Every 5 s the interface is checked for presence and an IPv4 address. Every `leakCheckIntervalSeconds` (default 300), and
+   every 60 s while blocked, the public IP is fetched through the torrent path and through the default route. The leak-check
+   endpoint replies with the caller's address as plain text; it is the `vpn.leakCheckUrl` setting, `https://api.ipify.org`
+   by default (IPv4-only, so both routes are compared in the same address family).
+4. A leak is the torrent path exiting from a known exposed IP: an address seen outside the VPN. The default-route IP is
+   learned as exposed whenever it differs from the torrent-path IP (a split tunnel) and whenever it is fetched while the
+   interface is missing (the VPN is off); the last 8 are kept. Equal IPs are not a leak: on a full-tunnel VPN both routes
+   exit at the VPN. Until an exposed IP is known, binding to the interface (failing closed) is the protection.
+5. If the interface is missing, the torrent path leaks, the torrent-path fetch fails, or the engine can't start on the path,
+   every torrent pauses at once, a persistent red banner shows, an AuditEvent is logged and `vpn.status` is sent. Both
+   fetches failing means the leak-check service is down, and the state is kept.
+6. When the path is healthy again, the engine restarts on it (sockets bound to a vanished adapter never recover) and
+   torrents resume automatically.
 
 ### 7.9 Download request
 
@@ -624,7 +632,7 @@ All fakes live in `server/tests/MediaMan.Fakes` (and `desktop/src/fakes` for TS)
   (`Advance(infoHash, percent)`, `Complete(infoHash)`), it writes declared files into the temp dir on completion, and it records pause/resume calls, speed limits and network config.
   The real MonoTorrent engine has its own integration tests against a local tracker and seeder (PLAN 3.3).
 - **Network adapters (`INetworkInterfaces`):** `FakeNetworkInterfaces` with settable adapters (add, remove, change address) for kill-switch tests.
-- **Leak check (`IPublicIpProbe`):** returns settable IPs per route, so tests can simulate a leak by setting them equal.
+- **Leak check (`IPublicIpProbe`):** returns settable IPs per route, or throws per route, so tests can simulate a split tunnel, a full tunnel, a leak through a learned exposed IP, and a failed probe.
 - **Indexer sites (`IIndexerHttp`):** `FakeIndexerHttp` serves recorded HTML and JSON fixtures per URL, can inject Cloudflare-style 403/503 and timeouts, and never touches the network.
 - **Community definitions (`IDefinitionSource`):** returns fixture YAML definitions from `tests/fixtures/definitions/`.
 - **FlareSolverr:** behind `IIndexerHttp`; the fake simulates solved and unsolved challenges.

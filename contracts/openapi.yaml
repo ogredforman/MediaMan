@@ -41,6 +41,7 @@ info:
     - **Real-time updates:** `GET /events` is a Server-Sent Events stream. Each SSE frame's `event:` is the
       envelope `type`, `id:` is the envelope `id`, and `data:` is the `EventEnvelope` as JSON. The server also sends
       SSE comment lines (starting with `:`) when the stream opens and as keep-alives; clients ignore them.
+      Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`).
   license:
     name: AGPL-3.0-only
     identifier: AGPL-3.0-only
@@ -2216,6 +2217,42 @@ components:
           format: uuid
         scan:
           $ref: '#/components/schemas/ScanState'
+
+    VpnMode:
+      type: string
+      description: |
+        How torrent traffic leaves (SPEC §7.8): bound to a VPN `interface`, through a `socks5` proxy, or
+        `noneAccepted` when the Superadmin recorded the opt-out and torrents run without a VPN.
+      enum: [interface, socks5, noneAccepted]
+
+    VpnStatus:
+      type: object
+      description: |
+        The VPN gate (SPEC §7.8); also the `data` of a `vpn.status` event, sent on every change.
+        `unconfigured`: no VPN path and no opt-out, so the torrent engine doesn't run.
+        `checking`: a path is set and torrents wait for its first leak check.
+        `healthy`: the last leak check passed and torrents run on the path.
+        `blocked`: every torrent is paused; `reason` says why.
+        `unprotected`: the Superadmin opted out, so torrents run with no checks.
+      required: [state]
+      additionalProperties: false
+      properties:
+        state:
+          type: string
+          enum: [unconfigured, checking, healthy, blocked, unprotected]
+        reason:
+          type: string
+          description: |
+            Only when `blocked`. `interface`: the VPN interface is missing, down or has no IPv4 address. `leak`: the
+            torrent path exits from an address seen outside the VPN. `probe`: the leak check couldn't get an answer
+            through the torrent path. `engine`: the torrent engine couldn't start on the path.
+          enum: [interface, leak, probe, engine]
+        mode:
+          $ref: '#/components/schemas/VpnMode'
+        checkedAt:
+          type: string
+          format: date-time
+          description: When a leak check last passed. Absent until one has.
 
     AttentionFile:
       type: object

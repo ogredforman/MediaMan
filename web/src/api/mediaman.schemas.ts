@@ -39,6 +39,7 @@
  * - **Real-time updates:** `GET /events` is a Server-Sent Events stream. Each SSE frame's `event:` is the
  *   envelope `type`, `id:` is the envelope `id`, and `data:` is the `EventEnvelope` as JSON. The server also sends
  *   SSE comment lines (starting with `:`) when the stream opens and as keep-alives; clients ignore them.
+ *   Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`).
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -603,6 +604,66 @@ export interface LibraryPage {
 export interface ScanProgressEvent {
   libraryId: string;
   scan: ScanState;
+}
+
+/**
+ * How torrent traffic leaves (SPEC §7.8): bound to a VPN `interface`, through a `socks5` proxy, or
+ * `noneAccepted` when the Superadmin recorded the opt-out and torrents run without a VPN.
+ */
+export type VpnMode = typeof VpnMode[keyof typeof VpnMode];
+
+
+export const VpnMode = {
+  interface: 'interface',
+  socks5: 'socks5',
+  noneAccepted: 'noneAccepted',
+} as const;
+
+export type VpnStatusState = typeof VpnStatusState[keyof typeof VpnStatusState];
+
+
+export const VpnStatusState = {
+  unconfigured: 'unconfigured',
+  checking: 'checking',
+  healthy: 'healthy',
+  blocked: 'blocked',
+  unprotected: 'unprotected',
+} as const;
+
+/**
+ * Only when `blocked`. `interface`: the VPN interface is missing, down or has no IPv4 address. `leak`: the
+ * torrent path exits from an address seen outside the VPN. `probe`: the leak check couldn't get an answer
+ * through the torrent path. `engine`: the torrent engine couldn't start on the path.
+ */
+export type VpnStatusReason = typeof VpnStatusReason[keyof typeof VpnStatusReason];
+
+
+export const VpnStatusReason = {
+  interface: 'interface',
+  leak: 'leak',
+  probe: 'probe',
+  engine: 'engine',
+} as const;
+
+/**
+ * The VPN gate (SPEC §7.8); also the `data` of a `vpn.status` event, sent on every change.
+ * `unconfigured`: no VPN path and no opt-out, so the torrent engine doesn't run.
+ * `checking`: a path is set and torrents wait for its first leak check.
+ * `healthy`: the last leak check passed and torrents run on the path.
+ * `blocked`: every torrent is paused; `reason` says why.
+ * `unprotected`: the Superadmin opted out, so torrents run with no checks.
+ */
+export interface VpnStatus {
+  state: VpnStatusState;
+  /**
+     * Only when `blocked`. `interface`: the VPN interface is missing, down or has no IPv4 address. `leak`: the
+     * torrent path exits from an address seen outside the VPN. `probe`: the leak check couldn't get an answer
+     * through the torrent path. `engine`: the torrent engine couldn't start on the path.
+     */
+  reason?: VpnStatusReason;
+  mode?: VpnMode;
+  /** When a leak check last passed. Absent until one has. */
+  checkedAt?: string;
 }
 
 export type ParsedGuessResolution = typeof ParsedGuessResolution[keyof typeof ParsedGuessResolution];

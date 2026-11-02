@@ -22,6 +22,9 @@ using MediaMan.Server.PlaybackApi;
 using MediaMan.Server.Scanning;
 using MediaMan.Server.Settings;
 using MediaMan.Server.Setup;
+using MediaMan.Server.Torrents;
+using MediaMan.Torrents;
+using MediaMan.Torrents.Network;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -64,6 +67,7 @@ public static class ServerSetup
         services.AddScoped<MetadataSettingsService>();
         AddMetadata(services);
         AddScanning(services);
+        AddTorrents(services);
 
         // Hosted services start in registration order: the schema exists before anything seeds it.
         services.AddHostedService<DatabaseMigrator>();
@@ -71,6 +75,7 @@ public static class ServerSetup
         AddDevConfiguration(services, section.Get<MediaManOptions>()?.Dev ?? new DevOptions(), environment);
         services.AddHostedService<ScanWorker>();
         services.AddHostedService<ScanScheduler>();
+        services.AddHostedService<VpnGateWorker>();
         return services;
     }
 
@@ -170,6 +175,19 @@ public static class ServerSetup
             Directory = Path.Combine(sp.GetRequiredService<IOptions<MediaManOptions>>().Value.DataDirectory, "cache", "artwork"),
         });
         services.AddScoped<ArtworkCache>();
+    }
+
+    /// <summary>The torrent engine runs only on the VPN path the gate allows (SPEC §7.8, ADR 0012).</summary>
+    private static void AddTorrents(IServiceCollection services)
+    {
+        services.AddSingleton<ITorrentEngine>(sp => new MonoTorrentEngine(
+            new MonoTorrentEngineOptions { StateDirectory = Path.Combine(sp.GetRequiredService<IOptions<MediaManOptions>>().Value.DataDirectory, "torrents") },
+            sp.GetRequiredService<IClock>()));
+        services.AddSingleton<INetworkInterfaces, SystemNetworkInterfaces>();
+
+        // shortcut: always the default leak-check endpoint, until 3.5 adds the vpn.leakCheckUrl setting.
+        services.AddSingleton<IPublicIpProbe>(new HttpPublicIpProbe(() => HttpPublicIpProbe.DefaultEndpoint));
+        services.AddSingleton<VpnGate>();
     }
 
     /// <summary>

@@ -4,8 +4,8 @@ using MediaMan.Core.Modules;
 namespace MediaMan.Fakes;
 
 /// <summary>
-/// An <see cref="IPublicIpProbe"/> returning settable IPs per route (SPEC §10.4). The defaults differ, so the path looks healthy;
-/// set them equal to simulate a leak, or set a failure to make a route throw.
+/// An <see cref="IPublicIpProbe"/> returning settable IPs per route (SPEC §10.4). The defaults differ, like a split tunnel
+/// whose default route exits outside the VPN; set a failure to make a route throw.
 /// </summary>
 public sealed class FakePublicIpProbe : IPublicIpProbe
 {

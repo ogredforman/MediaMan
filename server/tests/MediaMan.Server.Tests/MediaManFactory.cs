@@ -7,6 +7,7 @@ using MediaMan.Core.Modules;
 using MediaMan.Data;
 using MediaMan.Fakes;
 using MediaMan.Server.Scanning;
+using MediaMan.Server.Torrents;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -49,6 +50,13 @@ public sealed class MediaManFactory(string environment = "Testing", IReadOnlyDic
     /// <summary>Stands in for the real file watcher, so tests raise changes instead of waiting for the OS.</summary>
     public FakeFileWatcher FileWatcher { get; } = new();
 
+    /// <summary>Stand in for the torrent engine and its network, so no test opens a torrent socket or calls the leak-check service.</summary>
+    public FakeTorrentEngine TorrentEngine { get; } = new();
+
+    public FakeNetworkInterfaces NetworkInterfaces { get; } = new();
+
+    public FakePublicIpProbe IpProbe { get; } = new();
+
     /// <summary>Runs <see cref="ScanScheduler"/> as a hosted service; off by default, so scans start only when a test asks.</summary>
     public bool RunScanScheduler { get; init; }
 
@@ -72,6 +80,12 @@ public sealed class MediaManFactory(string environment = "Testing", IReadOnlyDic
             s.AddSingleton<IStartupFilter, TestRemoteAddress>();
             s.AddSingleton<IImageDownloader>(Images);
             s.AddSingleton<IFileWatcher>(FileWatcher);
+            s.AddSingleton<ITorrentEngine>(TorrentEngine);
+            s.AddSingleton<INetworkInterfaces>(NetworkInterfaces);
+            s.AddSingleton<IPublicIpProbe>(IpProbe);
+
+            // Tests drive the VPN gate with a FakeClock instead of the once-a-second worker.
+            s.Remove(s.Single(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(VpnGateWorker)));
             if (!RunScanScheduler)
             {
                 s.Remove(s.Single(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(ScanScheduler)));
