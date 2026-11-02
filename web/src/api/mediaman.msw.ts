@@ -39,7 +39,9 @@
  * - **Real-time updates:** `GET /events` is a Server-Sent Events stream. Each SSE frame's `event:` is the
  *   envelope `type`, `id:` is the envelope `id`, and `data:` is the `EventEnvelope` as JSON. The server also sends
  *   SSE comment lines (starting with `:`) when the stream opens and as keep-alives; clients ignore them.
- *   Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`).
+ *   Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`),
+ *   `download.updated` (`Download`), `download.removed` (`DownloadRemovedEvent`). `download.*` events go only to
+ *   holders of `downloads.create`.
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -53,11 +55,13 @@ import type {
 
 import {
   getCompleteSetupResponseMock,
+  getCreateDownloadResponseMock,
   getCreateLibraryResponseMock,
   getCreatePlaybackSessionResponseMock,
   getCreateProfileResponseMock,
   getGetAccountResponseMock,
   getGetArtworkResponseMock,
+  getGetDownloadResponseMock,
   getGetEventsResponseMock,
   getGetHealthResponseMock,
   getGetHomeResponseMock,
@@ -72,6 +76,7 @@ import {
   getGetVpnSettingsResponseMock,
   getGetVpnStatusResponseMock,
   getListAttentionFilesResponseMock,
+  getListDownloadsResponseMock,
   getListGenresResponseMock,
   getListLibrariesResponseMock,
   getListNetworkInterfacesResponseMock,
@@ -79,9 +84,11 @@ import {
   getListTitlesResponseMock,
   getLoginResponseMock,
   getOptOutOfVpnResponseMock,
+  getPauseDownloadResponseMock,
   getRefreshTokensResponseMock,
   getRelinkMediaFileResponseMock,
   getReportWatchProgressResponseMock,
+  getResumeDownloadResponseMock,
   getRunVpnLeakCheckResponseMock,
   getSearchCatalogResponseMock,
   getSearchLibraryResponseMock,
@@ -102,6 +109,8 @@ import type {
   AttentionFilePage,
   AuthTokens,
   CatalogSearchResult,
+  Download,
+  DownloadList,
   EventEnvelope,
   GenreList,
   Health,
@@ -126,7 +135,7 @@ import type {
   WatchProgress
 } from './mediaman.schemas';
 
-export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetVpnSettingsResponseMock, getSetVpnSettingsResponseMock, getOptOutOfVpnResponseMock, getListNetworkInterfacesResponseMock, getGetTorrentSettingsResponseMock, getSetTorrentSettingsResponseMock, getGetVpnStatusResponseMock, getRunVpnLeakCheckResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
+export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetVpnSettingsResponseMock, getSetVpnSettingsResponseMock, getOptOutOfVpnResponseMock, getListNetworkInterfacesResponseMock, getGetTorrentSettingsResponseMock, getSetTorrentSettingsResponseMock, getGetVpnStatusResponseMock, getRunVpnLeakCheckResponseMock, getListDownloadsResponseMock, getCreateDownloadResponseMock, getGetDownloadResponseMock, getPauseDownloadResponseMock, getResumeDownloadResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -317,6 +326,76 @@ export const getRunVpnLeakCheckMockHandler = (overrideResponse?: VpnStatus | ((i
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getRunVpnLeakCheckResponseMock(),
       { status: 202
+      })
+  }, options)
+}
+
+export const getListDownloadsMockHandler = (overrideResponse?: DownloadList | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<DownloadList> | DownloadList), options?: RequestHandlerOptions) => {
+  return http.get('*/downloads', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListDownloadsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getCreateDownloadMockHandler = (overrideResponse?: Download | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<Download> | Download), options?: RequestHandlerOptions) => {
+  return http.post('*/downloads', async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getCreateDownloadResponseMock(),
+      { status: 201
+      })
+  }, options)
+}
+
+export const getGetDownloadMockHandler = (overrideResponse?: Download | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<Download> | Download), options?: RequestHandlerOptions) => {
+  return http.get('*/downloads/:downloadId', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetDownloadResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getRemoveDownloadMockHandler = (overrideResponse?: void | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.delete('*/downloads/:downloadId', async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
+export const getPauseDownloadMockHandler = (overrideResponse?: Download | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<Download> | Download), options?: RequestHandlerOptions) => {
+  return http.post('*/downloads/:downloadId/pause', async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getPauseDownloadResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getResumeDownloadMockHandler = (overrideResponse?: Download | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<Download> | Download), options?: RequestHandlerOptions) => {
+  return http.post('*/downloads/:downloadId/resume', async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getResumeDownloadResponseMock(),
+      { status: 200
       })
   }, options)
 }
@@ -754,6 +833,12 @@ export const getMediaManAPIMock = () => [
   getSetTorrentSettingsMockHandler(),
   getGetVpnStatusMockHandler(),
   getRunVpnLeakCheckMockHandler(),
+  getListDownloadsMockHandler(),
+  getCreateDownloadMockHandler(),
+  getGetDownloadMockHandler(),
+  getRemoveDownloadMockHandler(),
+  getPauseDownloadMockHandler(),
+  getResumeDownloadMockHandler(),
   getGetSignInOptionsMockHandler(),
   getLoginMockHandler(),
   getRefreshTokensMockHandler(),

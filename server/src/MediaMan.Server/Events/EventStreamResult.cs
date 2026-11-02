@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using MediaMan.Server.Endpoints;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
@@ -31,7 +32,8 @@ public sealed class EventStreamResult(EventBroadcaster broadcaster) : IResult
             // Subscribing here, not in the handler, means a response that never executes leaves no subscriber behind.
             await using var enumerator = broadcaster.Subscribe(ct).GetAsyncEnumerator(ct);
             await WriteAsync(response, ": connected\n\n", ct);
-            await StreamAsync(enumerator, response, json, ct);
+            var permissions = httpContext.Features.Get<CurrentUser>()?.Permissions ?? new HashSet<string>();
+            await StreamAsync(enumerator, permissions, response, json, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -41,6 +43,7 @@ public sealed class EventStreamResult(EventBroadcaster broadcaster) : IResult
 
     private static async Task StreamAsync(
         IAsyncEnumerator<EventEnvelope> enumerator,
+        IReadOnlySet<string> permissions,
         HttpResponse response,
         JsonSerializerOptions json,
         CancellationToken ct)
@@ -66,6 +69,12 @@ public sealed class EventStreamResult(EventBroadcaster broadcaster) : IResult
                 }
 
                 var envelope = enumerator.Current;
+                if (envelope.Permission is { } needed && !permissions.Contains(needed))
+                {
+                    next = enumerator.MoveNextAsync().AsTask();
+                    continue;
+                }
+
                 var data = JsonSerializer.Serialize(envelope, json);
                 await WriteAsync(response, $"event: {envelope.Type}\nid: {envelope.Id}\ndata: {data}\n\n", ct);
                 next = enumerator.MoveNextAsync().AsTask();

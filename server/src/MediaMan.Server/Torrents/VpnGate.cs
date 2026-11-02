@@ -54,6 +54,9 @@ public sealed partial class VpnGate(
 
     public VpnStatus Current => Volatile.Read(ref _status);
 
+    /// <summary>True while torrents may start (SPEC §7.7 step 1): the path passed its leak check, or the Superadmin opted out.</summary>
+    public bool IsOpen => Current.State is "healthy" or "unprotected";
+
     /// <summary>Runs the path and leak checks on the next tick instead of when they're due ("Run the leak check now").</summary>
     public void RequestCheck() => Volatile.Write(ref _checkRequested, true);
 

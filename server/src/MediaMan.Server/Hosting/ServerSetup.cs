@@ -15,6 +15,7 @@ using MediaMan.Playback.Probing;
 #if MEDIAMAN_DEV
 using MediaMan.Server.Dev;
 #endif
+using MediaMan.Server.Downloads;
 using MediaMan.Server.Endpoints;
 using MediaMan.Server.Events;
 using MediaMan.Server.LibraryApi;
@@ -60,6 +61,7 @@ public static class ServerSetup
         services.AddScoped<HomeQueries>();
         services.AddScoped<LibraryService>();
         services.AddScoped<VersionPreferenceService>();
+        services.AddScoped<DownloadService>();
         services.AddScoped<PlaybackService>();
         services.AddScoped<ProgressService>();
         services.AddScoped<WatchedService>();
@@ -78,6 +80,7 @@ public static class ServerSetup
         services.AddHostedService<ScanWorker>();
         services.AddHostedService<ScanScheduler>();
         services.AddHostedService<VpnGateWorker>();
+        services.AddHostedService<DownloadEventRelay>();
         return services;
     }
 
@@ -278,6 +281,7 @@ public static class ServerSetup
         app.MapSetupEndpoints();
         app.MapSettingsEndpoints();
         app.MapTorrentSettingsEndpoints();
+        app.MapDownloadsEndpoints();
         app.MapAuthEndpoints();
         app.MapAccountEndpoints();
         app.MapProfileEndpoints();

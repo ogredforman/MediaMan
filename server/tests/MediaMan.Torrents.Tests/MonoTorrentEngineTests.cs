@@ -293,6 +293,21 @@ public sealed class MonoTorrentEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task A_magnet_or_file_that_isnt_a_torrent_is_refused_as_invalid_data()
+    {
+        await using var swarm = await Swarm.StartAsync(_root, Ct);
+        await using var engine = swarm.NewEngine("leecher");
+        await engine.StartAsync(_bound, Ct);
+        var opts = new AddOptions { SavePath = swarm.SavePath("leecher") };
+
+        await FluentActions.Awaiting(() => engine.AddAsync(new MagnetLink("magnet:?dn=no-info-hash"), opts, Ct))
+            .Should().ThrowAsync<InvalidDataException>();
+        await FluentActions.Awaiting(() => engine.AddAsync(new TorrentFile("not bencoded"u8.ToArray()), opts, Ct))
+            .Should().ThrowAsync<InvalidDataException>();
+        engine.GetAll().Should().BeEmpty();
+    }
+
+    [Fact]
     public void The_windows_dht_listener_fix_reaches_the_socket()
     {
         var listener = new WindowsSafeDhtListener(new IPEndPoint(IPAddress.Loopback, 0));

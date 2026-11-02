@@ -39,7 +39,9 @@
  * - **Real-time updates:** `GET /events` is a Server-Sent Events stream. Each SSE frame's `event:` is the
  *   envelope `type`, `id:` is the envelope `id`, and `data:` is the `EventEnvelope` as JSON. The server also sends
  *   SSE comment lines (starting with `:`) when the stream opens and as keep-alives; clients ignore them.
- *   Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`).
+ *   Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`),
+ *   `download.updated` (`Download`), `download.removed` (`DownloadRemovedEvent`). `download.*` events go only to
+ *   holders of `downloads.create`.
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -773,6 +775,120 @@ export interface VpnStatus {
   checkedAt?: string;
 }
 
+/**
+ * Exactly one of `magnet` and `torrentFile`.
+ */
+export interface CreateDownloadRequest {
+  /** A `magnet:?xt=urn:btih:` link. */
+  magnet?: string;
+  /** The .torrent file, base64-encoded; at most 10 MB decoded. */
+  torrentFile?: string;
+  /** The library title the download is for, when known; the import links the files to it. */
+  targetTitleId?: string;
+}
+
+export type DownloadState = typeof DownloadState[keyof typeof DownloadState];
+
+
+export const DownloadState = {
+  queued: 'queued',
+  fetchingMetadata: 'fetchingMetadata',
+  downloading: 'downloading',
+  paused: 'paused',
+  seeding: 'seeding',
+  completed: 'completed',
+  error: 'error',
+} as const;
+
+/**
+ * `skip` means the file is not downloaded.
+ */
+export type FilePriority = typeof FilePriority[keyof typeof FilePriority];
+
+
+export const FilePriority = {
+  skip: 'skip',
+  low: 'low',
+  normal: 'normal',
+  high: 'high',
+} as const;
+
+export interface DownloadFile {
+  /**
+     * The file's position in the torrent.
+     * @minimum 0
+     */
+  index: number;
+  /** The path inside the torrent, with `/` separators. */
+  path: string;
+  /** @minimum 0 */
+  sizeBytes: number;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  progress: number;
+  priority: FilePriority;
+}
+
+/**
+ * A torrent being downloaded or seeded (SPEC §6.1); also the `data` of a `download.updated` event. Rates are in
+ * bytes per second. `files` is empty until a magnet link's metadata arrives. `seedRatioLimit` and
+ * `seedTimeLimitHours` are the seeding limits it got when added; absent means no limit.
+ */
+export interface Download {
+  id: string;
+  /** @pattern ^[0-9a-f]{40}$ */
+  infoHash: string;
+  name: string;
+  state: DownloadState;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  progress: number;
+  /** @minimum 0 */
+  totalBytes: number;
+  /** @minimum 0 */
+  downloadedBytes: number;
+  /** @minimum 0 */
+  downloadRateBytesPerSecond: number;
+  /** @minimum 0 */
+  uploadRateBytesPerSecond: number;
+  /** @minimum 0 */
+  peers: number;
+  /** @minimum 0 */
+  seeds: number;
+  /** @minimum 0 */
+  ratio: number;
+  /**
+     * Time left to finish downloading. Absent when unknown or done.
+     * @minimum 0
+     */
+  etaSeconds?: number;
+  /** Why the download stopped, when `state` is `error`. */
+  error?: string;
+  targetTitleId?: string;
+  /** The user who added it. */
+  requestedBy: string;
+  /** @exclusiveMinimum 0 */
+  seedRatioLimit?: number;
+  /** @minimum 1 */
+  seedTimeLimitHours?: number;
+  files: DownloadFile[];
+}
+
+export interface DownloadList {
+  items: Download[];
+}
+
+/**
+ * The `data` of a `download.removed` event.
+ */
+export interface DownloadRemovedEvent {
+  id: string;
+}
+
 export type ParsedGuessResolution = typeof ParsedGuessResolution[keyof typeof ParsedGuessResolution];
 
 
@@ -1434,6 +1550,16 @@ export interface TrackChoiceRequest {
 export type ProblemResponse = Problem;
 
 /**
+ * There's no such download (`downloads.not_found`).
+ */
+export type DownloadNotFoundResponse = Problem;
+
+/**
+ * The torrent engine isn't running, because the VPN gate hasn't opened yet (`downloads.vpn_not_ready`).
+ */
+export type DownloadEngineStoppedResponse = Problem;
+
+/**
  * The session a `sessionUrl` is signed for. Part of a URL the server returned; clients never build it.
  */
 export type SessionUrlSessionParameter = string;
@@ -1457,6 +1583,10 @@ export type LimitParameter = number;
  * Opaque cursor from a previous page's `nextCursor`. Omit for the first page.
  */
 export type CursorParameter = string;
+
+export type RemoveDownloadParams = {
+deleteData?: boolean;
+};
 
 export type ListLibrariesParams = {
 /**

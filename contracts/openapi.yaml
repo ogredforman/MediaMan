@@ -41,7 +41,9 @@ info:
     - **Real-time updates:** `GET /events` is a Server-Sent Events stream. Each SSE frame's `event:` is the
       envelope `type`, `id:` is the envelope `id`, and `data:` is the `EventEnvelope` as JSON. The server also sends
       SSE comment lines (starting with `:`) when the stream opens and as keep-alives; clients ignore them.
-      Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`).
+      Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`),
+      `download.updated` (`Download`), `download.removed` (`DownloadRemovedEvent`). `download.*` events go only to
+      holders of `downloads.create`.
   license:
     name: AGPL-3.0-only
     identifier: AGPL-3.0-only
@@ -404,6 +406,156 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VpnStatus'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /downloads:
+    get:
+      operationId: listDownloads
+      summary: Every download, active, seeding and completed, with its live progress (SPEC §7.7, §8 torrents).
+      description: >-
+        Changes arrive on `GET /events` as `download.updated` and `download.removed`. While the torrent engine isn't
+        running, the live fields are zero and `state` is the last one recorded.
+      tags: [downloads]
+      x-permission: downloads.create
+      responses:
+        '200':
+          description: The downloads, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DownloadList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createDownload
+      summary: Starts a download from a magnet link or a .torrent file (SPEC §7.7).
+      description: >-
+        Send exactly one of `magnet` and `torrentFile`. Downloads start only while the VPN gate is `healthy` or
+        `unprotected` (SPEC §7.8); new downloads get the seeding limits in `GET /settings/torrents`.
+      tags: [downloads]
+      x-permission: downloads.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDownloadRequest'
+      responses:
+        '201':
+          description: The download is added.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Download'
+        '400':
+          description: |
+            The request is invalid (`bad_request`, with `errors` per field), or the magnet link or file isn't a
+            torrent (`downloads.invalid_source`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: There's no title with `targetTitleId` (`title.not_found`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: |
+            The torrent is already a download (`downloads.duplicate`), or the VPN gate isn't open, so torrents can't
+            start (`downloads.vpn_not_ready`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /downloads/{downloadId}:
+    parameters:
+      - $ref: '#/components/parameters/DownloadId'
+    get:
+      operationId: getDownload
+      summary: One download with its files.
+      tags: [downloads]
+      x-permission: downloads.create
+      responses:
+        '200':
+          description: The download.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Download'
+        '404':
+          $ref: '#/components/responses/DownloadNotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: removeDownload
+      summary: Removes a download; with `deleteData`, its downloaded files are deleted too.
+      description: Sends `download.removed`. Without `deleteData` the files stay in the download folder.
+      tags: [downloads]
+      x-permission: downloads.manage
+      parameters:
+        - name: deleteData
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '204':
+          description: The download is removed.
+        '404':
+          $ref: '#/components/responses/DownloadNotFound'
+        '409':
+          $ref: '#/components/responses/DownloadEngineStopped'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /downloads/{downloadId}/pause:
+    parameters:
+      - $ref: '#/components/parameters/DownloadId'
+    post:
+      operationId: pauseDownload
+      summary: Pauses a download. It stays paused until resumed, even after the VPN gate reopens.
+      tags: [downloads]
+      x-permission: downloads.manage
+      responses:
+        '200':
+          description: The paused download.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Download'
+        '404':
+          $ref: '#/components/responses/DownloadNotFound'
+        '409':
+          $ref: '#/components/responses/DownloadEngineStopped'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /downloads/{downloadId}/resume:
+    parameters:
+      - $ref: '#/components/parameters/DownloadId'
+    post:
+      operationId: resumeDownload
+      summary: Resumes a paused download. While the VPN gate is blocked it stays paused until the gate reopens.
+      tags: [downloads]
+      x-permission: downloads.manage
+      responses:
+        '200':
+          description: The resumed download.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Download'
+        '404':
+          $ref: '#/components/responses/DownloadNotFound'
+        '409':
+          $ref: '#/components/responses/DownloadEngineStopped'
         default:
           $ref: '#/components/responses/Problem'
 
@@ -1747,6 +1899,13 @@ components:
       schema:
         type: string
         format: uuid
+    DownloadId:
+      name: downloadId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     MediaFileId:
       name: mediaFileId
       in: path
@@ -1772,6 +1931,18 @@ components:
   responses:
     Problem:
       description: The request failed. The body says what happened and what to do next.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DownloadNotFound:
+      description: There's no such download (`downloads.not_found`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DownloadEngineStopped:
+      description: The torrent engine isn't running, because the VPN gate hasn't opened yet (`downloads.vpn_not_ready`).
       content:
         application/problem+json:
           schema:
@@ -2533,6 +2704,150 @@ components:
           type: string
           format: date-time
           description: When a leak check last passed. Absent until one has.
+
+    CreateDownloadRequest:
+      type: object
+      description: Exactly one of `magnet` and `torrentFile`.
+      additionalProperties: false
+      properties:
+        magnet:
+          type: string
+          description: A `magnet:?xt=urn:btih:` link.
+        torrentFile:
+          type: string
+          contentEncoding: base64
+          description: The .torrent file, base64-encoded; at most 10 MB decoded.
+        targetTitleId:
+          type: string
+          format: uuid
+          description: The library title the download is for, when known; the import links the files to it.
+
+    DownloadState:
+      type: string
+      enum: [queued, fetchingMetadata, downloading, paused, seeding, completed, error]
+
+    FilePriority:
+      type: string
+      description: '`skip` means the file is not downloaded.'
+      enum: [skip, low, normal, high]
+
+    DownloadFile:
+      type: object
+      required: [index, path, sizeBytes, progress, priority]
+      additionalProperties: false
+      properties:
+        index:
+          type: integer
+          minimum: 0
+          description: The file's position in the torrent.
+        path:
+          type: string
+          description: The path inside the torrent, with `/` separators.
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        progress:
+          type: number
+          minimum: 0
+          maximum: 1
+        priority:
+          $ref: '#/components/schemas/FilePriority'
+
+    Download:
+      type: object
+      description: |
+        A torrent being downloaded or seeded (SPEC §6.1); also the `data` of a `download.updated` event. Rates are in
+        bytes per second. `files` is empty until a magnet link's metadata arrives. `seedRatioLimit` and
+        `seedTimeLimitHours` are the seeding limits it got when added; absent means no limit.
+      required: [id, infoHash, name, state, progress, totalBytes, downloadedBytes, downloadRateBytesPerSecond,
+        uploadRateBytesPerSecond, peers, seeds, ratio, requestedBy, files]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        infoHash:
+          type: string
+          pattern: '^[0-9a-f]{40}$'
+        name:
+          type: string
+        state:
+          $ref: '#/components/schemas/DownloadState'
+        progress:
+          type: number
+          minimum: 0
+          maximum: 1
+        totalBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        downloadedBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        downloadRateBytesPerSecond:
+          type: integer
+          format: int64
+          minimum: 0
+        uploadRateBytesPerSecond:
+          type: integer
+          format: int64
+          minimum: 0
+        peers:
+          type: integer
+          minimum: 0
+        seeds:
+          type: integer
+          minimum: 0
+        ratio:
+          type: number
+          minimum: 0
+        etaSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Time left to finish downloading. Absent when unknown or done.
+        error:
+          type: string
+          description: Why the download stopped, when `state` is `error`.
+        targetTitleId:
+          type: string
+          format: uuid
+        requestedBy:
+          type: string
+          format: uuid
+          description: The user who added it.
+        seedRatioLimit:
+          type: number
+          exclusiveMinimum: 0
+        seedTimeLimitHours:
+          type: integer
+          minimum: 1
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/DownloadFile'
+
+    DownloadList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Download'
+
+    DownloadRemovedEvent:
+      type: object
+      description: The `data` of a `download.removed` event.
+      required: [id]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
 
     AttentionFile:
       type: object

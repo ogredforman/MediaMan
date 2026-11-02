@@ -104,12 +104,7 @@ public sealed class MonoTorrentEngine(MonoTorrentEngineOptions options, IClock c
         try
         {
             EnsureStarted();
-            (InfoHash hash, string? magnet, byte[]? file) = src switch
-            {
-                Core.Modules.MagnetLink m => (HashOf(MonoMagnetLink.Parse(m.Uri).InfoHashes), m.Uri, (byte[]?)null),
-                TorrentFile f => (HashOf(Torrent.Load(f.Content.Span).InfoHashes), (string?)null, f.Content.ToArray()),
-                _ => throw new ArgumentException($"Unknown torrent source {src.GetType().Name}.", nameof(src)),
-            };
+            var (hash, magnet, file) = Parse(src);
             if (_torrents.ContainsKey(hash))
             {
                 throw new InvalidOperationException($"Torrent {hash} has already been added.");
@@ -528,6 +523,25 @@ public sealed class MonoTorrentEngine(MonoTorrentEngineOptions options, IClock c
         lock (_snapshotGate)
         {
             _torrents[InfoHash.Parse(tracked.Saved.InfoHash)] = tracked;
+        }
+    }
+
+    /// <summary>The source's info hash; a link or file that isn't a torrent throws <see cref="InvalidDataException"/>.</summary>
+    private static (InfoHash Hash, string? Magnet, byte[]? File) Parse(TorrentSource src)
+    {
+        try
+        {
+            return src switch
+            {
+                Core.Modules.MagnetLink m => (HashOf(MonoMagnetLink.Parse(m.Uri).InfoHashes), m.Uri, null),
+                TorrentFile f => (HashOf(Torrent.Load(f.Content.Span).InfoHashes), null, f.Content.ToArray()),
+                _ => throw new ArgumentException($"Unknown torrent source {src.GetType().Name}.", nameof(src)),
+            };
+        }
+        catch (Exception e) when (e is not ArgumentException { ParamName: nameof(src) })
+        {
+            // Parsing is in memory only, so any failure here means the input isn't a torrent.
+            throw new InvalidDataException("This isn't a valid magnet link or .torrent file.", e);
         }
     }
 

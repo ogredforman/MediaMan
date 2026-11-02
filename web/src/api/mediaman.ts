@@ -39,7 +39,9 @@
  * - **Real-time updates:** `GET /events` is a Server-Sent Events stream. Each SSE frame's `event:` is the
  *   envelope `type`, `id:` is the envelope `id`, and `data:` is the `EventEnvelope` as JSON. The server also sends
  *   SSE comment lines (starting with `:`) when the stream opens and as keep-alives; clients ignore them.
- *   Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`).
+ *   Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`),
+ *   `download.updated` (`Download`), `download.removed` (`DownloadRemovedEvent`). `download.*` events go only to
+ *   holders of `downloads.create`.
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -67,8 +69,13 @@ import type {
   AttentionFilePage,
   AuthTokens,
   CatalogSearchResult,
+  CreateDownloadRequest,
   CreatePlaybackSessionRequest,
   CreateProfileRequest,
+  Download,
+  DownloadEngineStoppedResponse,
+  DownloadList,
+  DownloadNotFoundResponse,
   EventEnvelope,
   GenreList,
   GetArtworkParams,
@@ -98,6 +105,7 @@ import type {
   Profile,
   ProfileList,
   RefreshRequest,
+  RemoveDownloadParams,
   SearchCatalogParams,
   SearchLibraryParams,
   SelectProfileRequest,
@@ -1645,6 +1653,530 @@ export const useRunVpnLeakCheck = <TError = ErrorType<ProblemResponse>,
         TContext
       > => {
       return useMutation(getRunVpnLeakCheckMutationOptions(options), queryClient);
+    }
+
+export const getListDownloadsUrl = () => {
+
+
+
+
+  return `/downloads`
+}
+
+/**
+ * Changes arrive on `GET /events` as `download.updated` and `download.removed`. While the torrent engine isn't running, the live fields are zero and `state` is the last one recorded.
+ * @summary Every download, active, seeding and completed, with its live progress (SPEC §7.7, §8 torrents).
+ */
+export const listDownloads = async ( options?: Parameters<typeof apiFetch>[1]): Promise<DownloadList> => {
+
+  return apiFetch<DownloadList>(getListDownloadsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDownloadsQueryKey = () => {
+    return [
+    `/downloads`
+    ] as const;
+    }
+
+
+export const getListDownloadsQueryOptions = <TData = Awaited<ReturnType<typeof listDownloads>>, TError = ErrorType<ProblemResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDownloads>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDownloadsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDownloads>>> = ({ signal }) => listDownloads({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDownloads>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDownloadsQueryResult = NonNullable<Awaited<ReturnType<typeof listDownloads>>>
+export type ListDownloadsQueryError = ErrorType<ProblemResponse>
+
+
+export function useListDownloads<TData = Awaited<ReturnType<typeof listDownloads>>, TError = ErrorType<ProblemResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDownloads>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDownloads>>,
+          TError,
+          Awaited<ReturnType<typeof listDownloads>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDownloads<TData = Awaited<ReturnType<typeof listDownloads>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDownloads>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDownloads>>,
+          TError,
+          Awaited<ReturnType<typeof listDownloads>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDownloads<TData = Awaited<ReturnType<typeof listDownloads>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDownloads>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Every download, active, seeding and completed, with its live progress (SPEC §7.7, §8 torrents).
+ */
+
+export function useListDownloads<TData = Awaited<ReturnType<typeof listDownloads>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDownloads>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDownloadsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateDownloadUrl = () => {
+
+
+
+
+  return `/downloads`
+}
+
+/**
+ * Send exactly one of `magnet` and `torrentFile`. Downloads start only while the VPN gate is `healthy` or `unprotected` (SPEC §7.8); new downloads get the seeding limits in `GET /settings/torrents`.
+ * @summary Starts a download from a magnet link or a .torrent file (SPEC §7.7).
+ */
+export const createDownload = async (createDownloadRequest: CreateDownloadRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Download> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<Download>(getCreateDownloadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createDownloadRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateDownloadMutationKey = () => ['createDownload'] as const;
+
+export const getCreateDownloadMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDownload>>, TError,CreateDownloadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDownload>>, TError,CreateDownloadMutationVariables, TContext> => {
+
+const mutationKey = getCreateDownloadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDownload>>, CreateDownloadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createDownload(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDownloadMutationResult = NonNullable<Awaited<ReturnType<typeof createDownload>>>
+    export type CreateDownloadMutationBody = CreateDownloadRequest
+    export type CreateDownloadMutationError = ErrorType<Problem | ProblemResponse>
+    export type CreateDownloadMutationVariables = {data: CreateDownloadRequest}
+
+    /**
+ * @summary Starts a download from a magnet link or a .torrent file (SPEC §7.7).
+ */
+export const useCreateDownload = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDownload>>, TError,CreateDownloadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createDownload>>,
+        TError,
+        CreateDownloadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateDownloadMutationOptions(options), queryClient);
+    }
+
+export const getGetDownloadUrl = (downloadId: string,) => {
+
+
+
+
+  return `/downloads/${downloadId}`
+}
+
+/**
+ * @summary One download with its files.
+ */
+export const getDownload = async (downloadId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Download> => {
+
+  return apiFetch<Download>(getGetDownloadUrl(downloadId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDownloadQueryKey = (downloadId: string,) => {
+    return [
+    `/downloads/${downloadId}`
+    ] as const;
+    }
+
+
+export const getGetDownloadQueryOptions = <TData = Awaited<ReturnType<typeof getDownload>>, TError = ErrorType<DownloadNotFoundResponse | ProblemResponse>>(downloadId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownload>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDownloadQueryKey(downloadId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDownload>>> = ({ signal }) => getDownload(downloadId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: downloadId !== null && downloadId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDownload>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDownloadQueryResult = NonNullable<Awaited<ReturnType<typeof getDownload>>>
+export type GetDownloadQueryError = ErrorType<DownloadNotFoundResponse | ProblemResponse>
+
+
+export function useGetDownload<TData = Awaited<ReturnType<typeof getDownload>>, TError = ErrorType<DownloadNotFoundResponse | ProblemResponse>>(
+ downloadId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownload>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownload>>,
+          TError,
+          Awaited<ReturnType<typeof getDownload>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDownload<TData = Awaited<ReturnType<typeof getDownload>>, TError = ErrorType<DownloadNotFoundResponse | ProblemResponse>>(
+ downloadId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownload>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDownload>>,
+          TError,
+          Awaited<ReturnType<typeof getDownload>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDownload<TData = Awaited<ReturnType<typeof getDownload>>, TError = ErrorType<DownloadNotFoundResponse | ProblemResponse>>(
+ downloadId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownload>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary One download with its files.
+ */
+
+export function useGetDownload<TData = Awaited<ReturnType<typeof getDownload>>, TError = ErrorType<DownloadNotFoundResponse | ProblemResponse>>(
+ downloadId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDownload>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDownloadQueryOptions(downloadId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRemoveDownloadUrl = (downloadId: string,
+    params?: RemoveDownloadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/downloads/${downloadId}?${stringifiedParams}` : `/downloads/${downloadId}`
+}
+
+/**
+ * Sends `download.removed`. Without `deleteData` the files stay in the download folder.
+ * @summary Removes a download; with `deleteData`, its downloaded files are deleted too.
+ */
+export const removeDownload = async (downloadId: string,
+    params?: RemoveDownloadParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRemoveDownloadUrl(downloadId,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveDownloadMutationKey = () => ['removeDownload'] as const;
+
+export const getRemoveDownloadMutationOptions = <TError = ErrorType<DownloadNotFoundResponse | DownloadEngineStoppedResponse | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeDownload>>, TError,RemoveDownloadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeDownload>>, TError,RemoveDownloadMutationVariables, TContext> => {
+
+const mutationKey = getRemoveDownloadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeDownload>>, RemoveDownloadMutationVariables> = (props) => {
+          const {downloadId,params} = props ?? {};
+
+          return  removeDownload(downloadId,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveDownloadMutationResult = NonNullable<Awaited<ReturnType<typeof removeDownload>>>
+
+    export type RemoveDownloadMutationError = ErrorType<DownloadNotFoundResponse | DownloadEngineStoppedResponse | ProblemResponse>
+    export type RemoveDownloadMutationVariables = {downloadId: string;params?: RemoveDownloadParams}
+
+    /**
+ * @summary Removes a download; with `deleteData`, its downloaded files are deleted too.
+ */
+export const useRemoveDownload = <TError = ErrorType<DownloadNotFoundResponse | DownloadEngineStoppedResponse | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeDownload>>, TError,RemoveDownloadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeDownload>>,
+        TError,
+        RemoveDownloadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveDownloadMutationOptions(options), queryClient);
+    }
+
+export const getPauseDownloadUrl = (downloadId: string,) => {
+
+
+
+
+  return `/downloads/${downloadId}/pause`
+}
+
+/**
+ * @summary Pauses a download. It stays paused until resumed, even after the VPN gate reopens.
+ */
+export const pauseDownload = async (downloadId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Download> => {
+
+  return apiFetch<Download>(getPauseDownloadUrl(downloadId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPauseDownloadMutationKey = () => ['pauseDownload'] as const;
+
+export const getPauseDownloadMutationOptions = <TError = ErrorType<DownloadNotFoundResponse | DownloadEngineStoppedResponse | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pauseDownload>>, TError,PauseDownloadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof pauseDownload>>, TError,PauseDownloadMutationVariables, TContext> => {
+
+const mutationKey = getPauseDownloadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pauseDownload>>, PauseDownloadMutationVariables> = (props) => {
+          const {downloadId} = props ?? {};
+
+          return  pauseDownload(downloadId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PauseDownloadMutationResult = NonNullable<Awaited<ReturnType<typeof pauseDownload>>>
+
+    export type PauseDownloadMutationError = ErrorType<DownloadNotFoundResponse | DownloadEngineStoppedResponse | ProblemResponse>
+    export type PauseDownloadMutationVariables = {downloadId: string}
+
+    /**
+ * @summary Pauses a download. It stays paused until resumed, even after the VPN gate reopens.
+ */
+export const usePauseDownload = <TError = ErrorType<DownloadNotFoundResponse | DownloadEngineStoppedResponse | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pauseDownload>>, TError,PauseDownloadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pauseDownload>>,
+        TError,
+        PauseDownloadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPauseDownloadMutationOptions(options), queryClient);
+    }
+
+export const getResumeDownloadUrl = (downloadId: string,) => {
+
+
+
+
+  return `/downloads/${downloadId}/resume`
+}
+
+/**
+ * @summary Resumes a paused download. While the VPN gate is blocked it stays paused until the gate reopens.
+ */
+export const resumeDownload = async (downloadId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Download> => {
+
+  return apiFetch<Download>(getResumeDownloadUrl(downloadId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResumeDownloadMutationKey = () => ['resumeDownload'] as const;
+
+export const getResumeDownloadMutationOptions = <TError = ErrorType<DownloadNotFoundResponse | DownloadEngineStoppedResponse | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resumeDownload>>, TError,ResumeDownloadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resumeDownload>>, TError,ResumeDownloadMutationVariables, TContext> => {
+
+const mutationKey = getResumeDownloadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resumeDownload>>, ResumeDownloadMutationVariables> = (props) => {
+          const {downloadId} = props ?? {};
+
+          return  resumeDownload(downloadId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResumeDownloadMutationResult = NonNullable<Awaited<ReturnType<typeof resumeDownload>>>
+
+    export type ResumeDownloadMutationError = ErrorType<DownloadNotFoundResponse | DownloadEngineStoppedResponse | ProblemResponse>
+    export type ResumeDownloadMutationVariables = {downloadId: string}
+
+    /**
+ * @summary Resumes a paused download. While the VPN gate is blocked it stays paused until the gate reopens.
+ */
+export const useResumeDownload = <TError = ErrorType<DownloadNotFoundResponse | DownloadEngineStoppedResponse | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resumeDownload>>, TError,ResumeDownloadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resumeDownload>>,
+        TError,
+        ResumeDownloadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResumeDownloadMutationOptions(options), queryClient);
     }
 
 export const getGetSignInOptionsUrl = () => {

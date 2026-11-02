@@ -10,6 +10,10 @@ public interface ITorrentEngine
     /// <summary>Starts the engine bound to the given network path.</summary>
     Task StartAsync(TorrentNetworkConfig net, CancellationToken ct);
 
+    /// <summary>
+    /// Adds a torrent. Throws <see cref="InvalidDataException"/> when the source isn't a torrent, and
+    /// <see cref="InvalidOperationException"/> when the engine isn't started or the torrent is already added.
+    /// </summary>
     Task<TorrentHandle> AddAsync(TorrentSource src, AddOptions opts, CancellationToken ct);
 
     Task PauseAsync(InfoHash h, CancellationToken ct);

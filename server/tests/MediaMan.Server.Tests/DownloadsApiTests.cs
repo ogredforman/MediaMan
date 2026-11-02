@@ -1,0 +1,288 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using MediaMan.Core;
+using MediaMan.Core.Domain;
+using MediaMan.Core.Modules;
+using MediaMan.Data;
+using MediaMan.Fakes;
+using MediaMan.Server.Tests.Conformance;
+using MediaMan.Server.Torrents;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MediaMan.Server.Tests;
+
+/// <summary>
+/// The Downloads API (SPEC §7.7, §8 torrents [M]) over <see cref="FakeTorrentEngine"/>: add by magnet or .torrent, only
+/// while the VPN gate is open; list and get with live status; pause, resume and remove; live <c>download.*</c> events.
+/// </summary>
+public sealed class DownloadsApiTests : IAsyncLifetime
+{
+    private const string Hash = "0123456789abcdef0123456789abcdef01234567";
+    private const string Magnet = "magnet:?xt=urn:btih:" + Hash + "&dn=Alien";
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "mediaman-tests", Guid.NewGuid().ToString("N"));
+    private MediaManFactory _factory = null!;
+    private HttpClient _client = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private FakeTorrentEngine Engine => _factory.TorrentEngine;
+
+    public async ValueTask InitializeAsync()
+    {
+        _factory = new MediaManFactory { DataDirectory = Path.Combine(_root, "data"), KeepDataDirectory = true };
+        _client = await _factory.CreateSignedInClientAsync(Ct);
+        Engine.Declare(new MagnetLink(Magnet), "Alien (1979)", [new FakeTorrentFile("Alien (1979)/Alien.mkv", 1000), new FakeTorrentFile("Alien (1979)/notes.txt", 10)]);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _client.Dispose();
+        await _factory.DisposeAsync();
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Nothing_starts_until_the_vpn_gate_is_open()
+    {
+        await AssertProblemAsync(await PostAsync(new { magnet = Magnet }), HttpStatusCode.Conflict, "downloads.vpn_not_ready");
+        Engine.GetAll().Should().BeEmpty();
+
+        await OpenGateAsync();
+        using var added = await PostAsync(new { magnet = Magnet });
+        added.StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task A_magnet_is_added_with_the_default_seeding_limits_and_listed_with_its_live_status()
+    {
+        await OpenGateAsync();
+        using var added = await PostAsync(new { magnet = Magnet });
+        added.StatusCode.Should().Be(HttpStatusCode.Created);
+        await ContractDocument.Instance.AssertConformsAsync(added, Ct);
+        var download = await ReadAsync(added);
+        var id = download.GetProperty("id").GetString();
+        added.Headers.Location!.ToString().Should().Be($"/downloads/{id}");
+        download.GetProperty("infoHash").GetString().Should().Be(Hash);
+        download.GetProperty("name").GetString().Should().Be("Alien (1979)");
+        download.GetProperty("seedRatioLimit").GetDouble().Should().Be(2.0);
+        download.GetProperty("seedTimeLimitHours").GetInt32().Should().Be(168);
+        download.GetProperty("files").GetArrayLength().Should().Be(2);
+
+        Engine.Advance(InfoHash.Parse(Hash), 50);
+        var listed = await GetAsync("/downloads");
+        var item = listed.GetProperty("items").EnumerateArray().Should().ContainSingle().Subject;
+        item.GetProperty("id").GetString().Should().Be(id);
+        item.GetProperty("progress").GetDouble().Should().Be(0.5);
+        item.GetProperty("state").GetString().Should().Be("downloading");
+
+        var one = await GetAsync($"/downloads/{id}");
+        one.GetProperty("files")[0].GetProperty("path").GetString().Should().Be("Alien (1979)/Alien.mkv");
+        one.GetProperty("files")[0].GetProperty("priority").GetString().Should().Be("normal");
+        Engine.Started.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_torrent_file_is_added_for_a_library_title()
+    {
+        var file = "d4:infod4:name5:Aliened"u8.ToArray();
+        Engine.Declare(new TorrentFile(file), "Alien", [new FakeTorrentFile("Alien.mkv", 1000)]);
+        var titleId = Guid.CreateVersion7();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            db.Titles.Add(new Title { Id = titleId, Kind = TitleKind.Movie, Name = "Alien" });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        await OpenGateAsync();
+        using var added = await PostAsync(new { torrentFile = Convert.ToBase64String(file), targetTitleId = titleId });
+        added.StatusCode.Should().Be(HttpStatusCode.Created);
+        var download = await ReadAsync(added);
+        download.GetProperty("targetTitleId").GetGuid().Should().Be(titleId);
+        download.GetProperty("name").GetString().Should().Be("Alien");
+    }
+
+    [Fact]
+    public async Task Bad_sources_duplicates_and_unknown_titles_are_refused_with_the_next_step()
+    {
+        await OpenGateAsync();
+        await AssertInvalidAsync(new { }, "magnet");
+        await AssertInvalidAsync(new { magnet = Magnet, torrentFile = "ZA==" }, "magnet");
+        await AssertInvalidAsync(new { magnet = "https://example.org/alien.torrent" }, "magnet");
+        await AssertInvalidAsync(new { torrentFile = "not base64!" }, "torrentFile");
+        await AssertInvalidAsync(new { torrentFile = new string('A', 14_000_000) }, "torrentFile");
+
+        await AssertProblemAsync(await PostAsync(new { magnet = "magnet:?xt=urn:btih:" + new string('9', 40) }), HttpStatusCode.BadRequest, "downloads.invalid_source");
+        await AssertProblemAsync(await PostAsync(new { magnet = Magnet, targetTitleId = Guid.CreateVersion7() }), HttpStatusCode.NotFound, "title.not_found");
+
+        (await PostAsync(new { magnet = Magnet })).Dispose();
+        await AssertProblemAsync(await PostAsync(new { magnet = Magnet }), HttpStatusCode.Conflict, "downloads.duplicate");
+        (await GetAsync("/downloads")).GetProperty("items").GetArrayLength().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_download_is_paused_and_resumed()
+    {
+        await OpenGateAsync();
+        var id = await AddAsync();
+
+        using (var paused = await _client.PostAsync(new Uri($"/downloads/{id}/pause", UriKind.Relative), null, Ct))
+        {
+            paused.StatusCode.Should().Be(HttpStatusCode.OK);
+            await ContractDocument.Instance.AssertConformsAsync(paused, Ct);
+            (await ReadAsync(paused)).GetProperty("state").GetString().Should().Be("paused");
+        }
+
+        using (var resumed = await _client.PostAsync(new Uri($"/downloads/{id}/resume", UriKind.Relative), null, Ct))
+        {
+            resumed.StatusCode.Should().Be(HttpStatusCode.OK);
+            (await ReadAsync(resumed)).GetProperty("state").GetString().Should().NotBe("paused");
+        }
+
+        Engine.Calls.Should().ContainInOrder($"Pause {Hash}", $"Resume {Hash}");
+        await AssertProblemAsync(
+            await _client.PostAsync(new Uri($"/downloads/{Guid.CreateVersion7()}/pause", UriKind.Relative), null, Ct),
+            HttpStatusCode.NotFound, "downloads.not_found");
+    }
+
+    [Fact]
+    public async Task Removing_keeps_the_files_unless_asked_to_delete_them()
+    {
+        await OpenGateAsync();
+        var id = await AddAsync();
+        Engine.Complete(InfoHash.Parse(Hash));
+        var movie = Path.Combine(_factory.DataDirectory, "downloads", "Alien (1979)", "Alien.mkv");
+        File.Exists(movie).Should().BeTrue();
+
+        using (var removed = await _client.DeleteAsync(new Uri($"/downloads/{id}", UriKind.Relative), Ct))
+        {
+            removed.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+
+        File.Exists(movie).Should().BeTrue();
+        await AssertProblemAsync(await _client.GetAsync(new Uri($"/downloads/{id}", UriKind.Relative), Ct), HttpStatusCode.NotFound, "downloads.not_found");
+        Engine.GetAll().Should().BeEmpty();
+
+        id = await AddAsync();
+        Engine.Complete(InfoHash.Parse(Hash));
+        using (var deleted = await _client.DeleteAsync(new Uri($"/downloads/{id}?deleteData=true", UriKind.Relative), Ct))
+        {
+            deleted.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+
+        File.Exists(movie).Should().BeFalse();
+        (await GetAsync("/downloads")).GetProperty("items").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Progress_completion_and_removal_arrive_as_events_and_the_state_is_recorded()
+    {
+        await OpenGateAsync();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        using var stream = await _client.GetAsync(new Uri("/events", UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        using var reader = new StreamReader(await stream.Content.ReadAsStreamAsync(timeout.Token));
+
+        var id = await AddAsync();
+        Engine.Advance(InfoHash.Parse(Hash), 25);
+        var progress = await NextEventAsync(reader, "download.updated", d => d.GetProperty("progress").GetDouble() == 0.25, timeout.Token);
+        ContractDocument.Instance.Validate(ContractDocument.ComponentSchema("Download"), progress).Should().BeEmpty();
+        progress.GetProperty("id").GetString().Should().Be(id);
+
+        Engine.Complete(InfoHash.Parse(Hash));
+        await NextEventAsync(reader, "download.updated", d => d.GetProperty("state").GetString() == "seeding", timeout.Token);
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var row = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Downloads.SingleAsync(Ct);
+            row.State.Should().Be(DownloadState.Seeding);
+            row.Progress.Should().Be(1);
+        }
+
+        (await _client.DeleteAsync(new Uri($"/downloads/{id}", UriKind.Relative), Ct)).Dispose();
+        var removed = await NextEventAsync(reader, "download.removed", _ => true, timeout.Token);
+        removed.GetProperty("id").GetString().Should().Be(id);
+        ContractDocument.Instance.Validate(ContractDocument.ComponentSchema("DownloadRemovedEvent"), removed).Should().BeEmpty();
+    }
+
+    /// <summary>A healthy interface path, as in <see cref="TorrentSettingsApiTests"/>.</summary>
+    private async Task OpenGateAsync()
+    {
+        _factory.NetworkInterfaces.Set("wg0", "WireGuard", "10.64.0.2");
+        (await _client.PutAsJsonAsync("/settings/vpn", new { mode = "interface", interfaceId = "wg0" }, Ct)).Dispose();
+        var gate = _factory.Services.GetRequiredService<VpnGate>();
+        gate.RequestCheck();
+        await gate.TickAsync(Ct);
+        gate.IsOpen.Should().BeTrue();
+    }
+
+    private async Task<string> AddAsync()
+    {
+        using var added = await PostAsync(new { magnet = Magnet });
+        added.StatusCode.Should().Be(HttpStatusCode.Created);
+        return (await ReadAsync(added)).GetProperty("id").GetString()!;
+    }
+
+    private Task<HttpResponseMessage> PostAsync(object body) => _client.PostAsJsonAsync("/downloads", body, Ct);
+
+    private async Task<JsonElement> GetAsync(string path)
+    {
+        using var response = await _client.GetAsync(new Uri(path, UriKind.Relative), Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, path);
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        return await ReadAsync(response);
+    }
+
+    private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement.Clone();
+
+    private async Task AssertInvalidAsync(object body, string field)
+    {
+        using var response = await PostAsync(body);
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, field);
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        var problem = await ReadAsync(response);
+        problem.GetProperty("code").GetString().Should().Be("bad_request");
+        problem.GetProperty("errors").TryGetProperty(field, out _).Should().BeTrue(field);
+    }
+
+    private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        using (response)
+        {
+            response.StatusCode.Should().Be(status, code);
+            await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+            var problem = await ReadAsync(response);
+            problem.GetProperty("code").GetString().Should().Be(code);
+            problem.GetProperty("action").GetString().Should().NotBeNullOrWhiteSpace();
+        }
+    }
+
+    /// <summary>Reads SSE frames until one of <paramref name="type"/> whose data matches; returns that data.</summary>
+    private static async Task<JsonElement> NextEventAsync(StreamReader reader, string type, Func<JsonElement, bool> match, CancellationToken ct)
+    {
+        string? eventType = null;
+        while (await reader.ReadLineAsync(ct) is { } line)
+        {
+            if (line.StartsWith("event:", StringComparison.Ordinal))
+            {
+                eventType = line[6..].Trim();
+            }
+            else if (line.StartsWith("data:", StringComparison.Ordinal) && eventType == type)
+            {
+                var data = JsonDocument.Parse(line[5..]).RootElement.GetProperty("data").Clone();
+                if (match(data))
+                {
+                    return data;
+                }
+            }
+        }
+
+        throw new InvalidOperationException($"The event stream ended before a matching {type} event.");
+    }
+}

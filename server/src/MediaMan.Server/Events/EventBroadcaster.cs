@@ -17,13 +17,14 @@ public sealed class EventBroadcaster(IClock clock)
 
     public int SubscriberCount => _subscribers.Count;
 
-    public EventEnvelope Publish(string type, object data)
+    /// <summary>Sends to every subscriber, or with <paramref name="permission"/> only to those holding it.</summary>
+    public EventEnvelope Publish(string type, object data, string? permission = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(type);
         ArgumentNullException.ThrowIfNull(data);
 
         var id = Interlocked.Increment(ref _nextId).ToString(CultureInfo.InvariantCulture);
-        var envelope = new EventEnvelope(id, type, clock.UtcNow, data);
+        var envelope = new EventEnvelope(id, type, clock.UtcNow, data, permission);
         foreach (var channel in _subscribers.Keys)
         {
             channel.Writer.TryWrite(envelope);

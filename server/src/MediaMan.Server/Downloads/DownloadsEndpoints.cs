@@ -1,0 +1,109 @@
+using MediaMan.Core;
+using MediaMan.Core.Modules;
+using MediaMan.Server.Endpoints;
+using MediaMan.Server.Hosting;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace MediaMan.Server.Downloads;
+
+/// <summary>The contract's <c>CreateDownloadRequest</c>: exactly one of a magnet link and a base64 .torrent file.</summary>
+public sealed record CreateDownloadRequest(string? Magnet = null, string? TorrentFile = null, Guid? TargetTitleId = null)
+{
+    public const int MaxTorrentFileBytes = 10 * 1024 * 1024;
+
+    /// <summary>The source to add, or the problems keyed by field.</summary>
+    public (TorrentSource? Source, Dictionary<string, string[]> Errors) Validate()
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(Magnet) == string.IsNullOrWhiteSpace(TorrentFile))
+        {
+            errors["magnet"] = ["Give either a magnet link or a .torrent file, not both and not neither."];
+            return (null, errors);
+        }
+
+        if (Magnet is { } magnet && !string.IsNullOrWhiteSpace(magnet))
+        {
+            if (!magnet.Trim().StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase))
+            {
+                errors["magnet"] = ["A magnet link starts with \"magnet:?\". Copy the whole link and try again."];
+                return (null, errors);
+            }
+
+            return (new MagnetLink(magnet.Trim()), errors);
+        }
+
+        // Base64 is 4 characters per 3 bytes, so this bounds the decoded size before decoding.
+        var text = TorrentFile!;
+        var buffer = text.Length > (MaxTorrentFileBytes + 2) / 3 * 4 ? null : new byte[text.Length * 3 / 4];
+        if (buffer is null || !Convert.TryFromBase64String(text, buffer, out var length) || length > MaxTorrentFileBytes)
+        {
+            errors["torrentFile"] = ["The .torrent file must be base64-encoded and at most 10 MB. Choose the file again."];
+            return (null, errors);
+        }
+
+        return (new TorrentFile(buffer.AsMemory(0, length)), errors);
+    }
+}
+
+/// <summary>The Downloads API (SPEC §7.7, §8 torrents): add, list, pause, resume and remove.</summary>
+public static class DownloadsEndpoints
+{
+    public static IEndpointRouteBuilder MapDownloadsEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/downloads", async (DownloadService downloads, CancellationToken ct) =>
+                TypedResults.Ok(new { items = await downloads.ListAsync(ct) }))
+            .RequiresPermission(Permissions.DownloadsCreate);
+        app.MapPost("/downloads", CreateAsync).RequiresPermission(Permissions.DownloadsCreate);
+        app.MapGet("/downloads/{downloadId}", async Task<IResult> (Guid downloadId, DownloadService downloads, CancellationToken ct) =>
+                await downloads.GetAsync(downloadId, ct) is { } download ? TypedResults.Ok(download) : Problem(DownloadFailure.NotFound))
+            .RequiresPermission(Permissions.DownloadsCreate);
+        app.MapDelete("/downloads/{downloadId}", async Task<IResult> (Guid downloadId, bool? deleteData, DownloadService downloads, CancellationToken ct) =>
+            {
+                var failure = await downloads.RemoveAsync(downloadId, deleteData ?? false, ct);
+                return failure == DownloadFailure.None ? TypedResults.NoContent() : Problem(failure);
+            })
+            .RequiresPermission(Permissions.DownloadsManage);
+        app.MapPost("/downloads/{downloadId}/pause", async Task<IResult> (Guid downloadId, DownloadService downloads, CancellationToken ct) =>
+                Result(await downloads.PauseAsync(downloadId, ct)))
+            .RequiresPermission(Permissions.DownloadsManage);
+        app.MapPost("/downloads/{downloadId}/resume", async Task<IResult> (Guid downloadId, DownloadService downloads, CancellationToken ct) =>
+                Result(await downloads.ResumeAsync(downloadId, ct)))
+            .RequiresPermission(Permissions.DownloadsManage);
+        return app;
+    }
+
+    private static async Task<IResult> CreateAsync(HttpContext http, CreateDownloadRequest request, DownloadService downloads, CancellationToken ct)
+    {
+        var (source, errors) = request.Validate();
+        if (source is null)
+        {
+            return TypedResults.ValidationProblem(errors, "The download can't be added.", title: "Check the download.", extensions: new Dictionary<string, object?>
+            {
+                [Problems.CodeKey] = "bad_request",
+                [Problems.ActionKey] = "Fix the marked field, then add the download again.",
+            });
+        }
+
+        var user = http.Features.Get<CurrentUser>() ?? throw new InvalidOperationException("Adding a download needs the signed-in user.");
+        var (download, failure) = await downloads.AddAsync(source, request.TargetTitleId, user.UserId, ct);
+        return download is null ? Problem(failure) : TypedResults.Created($"/downloads/{download.Id}", download);
+    }
+
+    private static IResult Result((DownloadDto? Download, DownloadFailure Failure) outcome) =>
+        outcome.Download is { } download ? TypedResults.Ok(download) : Problem(outcome.Failure);
+
+    private static ProblemHttpResult Problem(DownloadFailure failure) => failure switch
+    {
+        DownloadFailure.NotFound => Problems.Result(StatusCodes.Status404NotFound, "downloads.not_found", "Download not found.",
+            "There's no such download; it may have been removed.", "Refresh the Downloads page."),
+        DownloadFailure.TitleNotFound => Problems.Result(StatusCodes.Status404NotFound, "title.not_found", "Title not found.",
+            "The title this download is for isn't in the library.", "Pick the title again, or add the download without one."),
+        DownloadFailure.VpnNotReady => Problems.Result(StatusCodes.Status409Conflict, "downloads.vpn_not_ready", "Torrents are waiting for the VPN.",
+            "Torrents run only on a working VPN path, and it isn't ready.", "Check the VPN in Settings → Torrents and VPN, then try again."),
+        DownloadFailure.InvalidSource => Problems.Result(StatusCodes.Status400BadRequest, "downloads.invalid_source", "Not a torrent.",
+            "This isn't a valid magnet link or .torrent file.", "Copy the magnet link again, or choose another .torrent file."),
+        DownloadFailure.Duplicate => Problems.Result(StatusCodes.Status409Conflict, "downloads.duplicate", "Already downloading.",
+            "This torrent is already in your downloads.", "Find it on the Downloads page."),
+        _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, "Not a failure."),
+    };
+}

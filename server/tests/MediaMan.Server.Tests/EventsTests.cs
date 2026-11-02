@@ -38,6 +38,26 @@ public sealed class EventsTests
     }
 
     [Fact]
+    public async Task An_event_with_a_permission_reaches_only_subscribers_holding_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new MediaManFactory();
+        var broadcaster = factory.Services.GetRequiredService<EventBroadcaster>();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        using var outsider = factory.CreateClient(await factory.CreateUserAsync(ct, MediaMan.Core.Permissions.LibraryView));
+        using var holder = factory.CreateClient(await factory.CreateUserAsync(ct, MediaMan.Core.Permissions.DownloadsCreate));
+
+        using var outsiderStream = await outsider.GetAsync(new Uri("/events", UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        using var holderStream = await holder.GetAsync(new Uri("/events", UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        broadcaster.Publish("test.secret", new { name = "Alien" }, MediaMan.Core.Permissions.DownloadsCreate);
+        broadcaster.Publish("test.ping", new { });
+
+        (await ReadFrameAsync(outsiderStream, timeout.Token))["event"].Should().Be("test.ping");
+        (await ReadFrameAsync(holderStream, timeout.Token))["event"].Should().Be("test.secret");
+    }
+
+    [Fact]
     public async Task Subscriber_is_removed_when_its_stream_is_cancelled()
     {
         var broadcaster = new EventBroadcaster(new SystemClock());
