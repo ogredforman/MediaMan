@@ -800,6 +800,8 @@ export interface CreateDownloadRequest {
   torrentFile?: string;
   /** The library title the download is for, when known; the import links the files to it. */
   targetTitleId?: string;
+  /** For a season pack, the first two episodes download before the rest (SPEC §7.7). Applied once, when the files are known. */
+  prioritizeFirstEpisodes?: boolean;
 }
 
 export type DownloadState = typeof DownloadState[keyof typeof DownloadState];

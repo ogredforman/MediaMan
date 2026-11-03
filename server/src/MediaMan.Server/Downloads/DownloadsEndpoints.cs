@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 namespace MediaMan.Server.Downloads;
 
 /// <summary>The contract's <c>CreateDownloadRequest</c>: exactly one of a magnet link and a base64 .torrent file.</summary>
-public sealed record CreateDownloadRequest(string? Magnet = null, string? TorrentFile = null, Guid? TargetTitleId = null)
+public sealed record CreateDownloadRequest(string? Magnet = null, string? TorrentFile = null, Guid? TargetTitleId = null, bool PrioritizeFirstEpisodes = false)
 {
     public const int MaxTorrentFileBytes = 10 * 1024 * 1024;
 
@@ -89,7 +89,7 @@ public static class DownloadsEndpoints
         }
 
         var user = http.Features.Get<CurrentUser>() ?? throw new InvalidOperationException("Adding a download needs the signed-in user.");
-        var (download, failure) = await downloads.AddAsync(source, request.TargetTitleId, user.UserId, ct);
+        var (download, failure) = await downloads.AddAsync(source, request.TargetTitleId, user.UserId, request.PrioritizeFirstEpisodes, ct);
         return download is null ? Problem(failure) : TypedResults.Created($"/downloads/{download.Id}", download);
     }
 

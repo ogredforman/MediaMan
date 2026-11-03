@@ -47,6 +47,24 @@ public sealed class FakeTorrentAndNetworkTests : IDisposable
     }
 
     [Fact]
+    public async Task A_magnet_declared_with_metadata_later_reports_its_files_when_it_arrives()
+    {
+        var engine = await StartedEngine();
+        var hash = engine.Declare(_magnet, "Show.S01", [new("Show.S01/E01.mkv", 1000)], metadataLater: true);
+        var events = new List<TorrentEvent>();
+        engine.Changed += (_, e) => events.Add(e);
+        await engine.AddAsync(_magnet, new AddOptions { SavePath = _root }, Ct);
+        var before = engine.GetAll().Single();
+        before.State.Should().Be(DownloadState.FetchingMetadata);
+        before.Files.Should().BeEmpty();
+
+        engine.ArriveMetadata(hash);
+
+        events.Should().ContainSingle().Which.Status.Files.Should().ContainSingle();
+        engine.GetAll().Single().State.Should().Be(DownloadState.Downloading);
+    }
+
+    [Fact]
     public async Task Pause_and_resume_are_recorded_and_block_progress()
     {
         var engine = await StartedEngine();

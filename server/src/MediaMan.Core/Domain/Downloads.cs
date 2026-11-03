@@ -46,6 +46,9 @@ public class Download
     public Guid RequestedBy { get; set; }
     public double? SeedRatioLimit { get; set; }
     public TimeSpan? SeedTimeLimit { get; set; }
+
+    /// <summary>The first episodes go to high priority once the files are known (SPEC §7.7), which for a magnet can be after a restart.</summary>
+    public bool PrioritizeFirstEpisodes { get; set; }
 }
 
 /// <summary>A file inside a Download. <see cref="Index"/> is the file position within the torrent.</summary>

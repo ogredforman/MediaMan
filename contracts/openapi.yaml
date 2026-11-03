@@ -2825,6 +2825,10 @@ components:
           type: string
           format: uuid
           description: The library title the download is for, when known; the import links the files to it.
+        prioritizeFirstEpisodes:
+          type: boolean
+          default: false
+          description: For a season pack, the first two episodes download before the rest (SPEC §7.7). Applied once, when the files are known.
 
     DownloadState:
       type: string

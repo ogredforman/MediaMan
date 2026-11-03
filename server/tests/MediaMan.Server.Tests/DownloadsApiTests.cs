@@ -252,6 +252,86 @@ public sealed class DownloadsApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_season_pack_file_can_put_its_first_episodes_first()
+    {
+        var file = "d4:infod4:name4:Packed"u8.ToArray();
+        Engine.Declare(new TorrentFile(file), "Show.S01", _packFiles);
+        await OpenGateAsync();
+        using var added = await PostAsync(new { torrentFile = Convert.ToBase64String(file), prioritizeFirstEpisodes = true });
+        added.StatusCode.Should().Be(HttpStatusCode.Created);
+        await ContractDocument.Instance.AssertConformsAsync(added, Ct);
+        (await ReadAsync(added)).GetProperty("files").EnumerateArray().Select(f => f.GetProperty("priority").GetString())
+            .Should().Equal("normal", "high", "high", "skip");
+        Engine.GetAll().Single().Files.Select(f => f.Priority)
+            .Should().Equal(FilePriority.Normal, FilePriority.High, FilePriority.High, FilePriority.Skip);
+        Engine.Calls.Should().Contain($"Resume {Engine.GetAll().Single().InfoHash}", "set while the .torrent was still paused");
+        (await RecordedPrioritiesAsync()).Should().Equal(FilePriority.Normal, FilePriority.High, FilePriority.High, FilePriority.Skip);
+    }
+
+    [Fact]
+    public async Task A_magnets_first_episodes_go_first_once_its_metadata_arrives_and_a_later_choice_stands()
+    {
+        await OpenGateAsync();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        using var stream = await _client.GetAsync(new Uri("/events", UriKind.Relative), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        using var reader = new StreamReader(await stream.Content.ReadAsStreamAsync(timeout.Token));
+        const string magnet = "magnet:?xt=urn:btih:fedcba9876543210fedcba9876543210fedcba98&dn=Show.S01";
+        var hash = Engine.Declare(new MagnetLink(magnet), "Show.S01", _packFiles, metadataLater: true);
+        string id;
+        using (var added = await PostAsync(new { magnet, prioritizeFirstEpisodes = true }))
+        {
+            added.StatusCode.Should().Be(HttpStatusCode.Created);
+            var download = await ReadAsync(added);
+            download.GetProperty("state").GetString().Should().Be("fetchingMetadata");
+            download.GetProperty("files").GetArrayLength().Should().Be(0);
+            id = download.GetProperty("id").GetString()!;
+        }
+
+        (await RecordedPrioritiesAsync()).Should().BeEmpty();
+        Engine.ArriveMetadata(hash);
+        await NextEventAsync(reader, "download.updated", d => d.GetProperty("files").GetArrayLength() == 4, timeout.Token);
+        Engine.GetAll().Single().Files.Select(f => f.Priority)
+            .Should().Equal(FilePriority.Normal, FilePriority.High, FilePriority.High, FilePriority.Skip);
+        (await RecordedPrioritiesAsync()).Should().Equal(FilePriority.Normal, FilePriority.High, FilePriority.High, FilePriority.Skip);
+
+        using (var normal = await _client.PutAsJsonAsync($"/downloads/{id}/files/1", new { priority = "normal" }, Ct))
+        {
+            normal.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        Engine.Advance(hash, 10);
+        var update = await NextEventAsync(
+            reader, "download.updated", d => d.GetProperty("progress").GetDouble() == 0.1, timeout.Token);
+        update.GetProperty("files")[1].GetProperty("priority").GetString().Should().Be("normal");
+        Engine.GetAll().Single().Files[1].Priority.Should().Be(FilePriority.Normal);
+    }
+
+    [Fact]
+    public async Task Without_asking_a_pack_keeps_the_engines_priorities()
+    {
+        var file = "d4:infod4:name4:Packed"u8.ToArray();
+        Engine.Declare(new TorrentFile(file), "Show.S01", _packFiles);
+        await OpenGateAsync();
+        using var added = await PostAsync(new { torrentFile = Convert.ToBase64String(file) });
+        added.StatusCode.Should().Be(HttpStatusCode.Created);
+        (await RecordedPrioritiesAsync()).Should().Equal(FilePriority.Normal, FilePriority.Normal, FilePriority.Normal, FilePriority.Skip);
+    }
+
+    private static readonly FakeTorrentFile[] _packFiles =
+    [
+        new("Show.S01/Show.S01E03.mkv", 1000), new("Show.S01/Show.S01E01.mkv", 1000), new("Show.S01/Show.S01E02.mkv", 1000),
+        new("Show.S01/Show.S01E01.mkv.scr", 1000),
+    ];
+
+    private async Task<List<FilePriority>> RecordedPrioritiesAsync()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().DownloadFiles
+            .OrderBy(f => f.Index).Select(f => f.Priority).ToListAsync(Ct);
+    }
+
+    [Fact]
     public async Task Unknown_files_bad_priorities_and_a_stopped_engine_are_refused_with_the_next_step()
     {
         await OpenGateAsync();

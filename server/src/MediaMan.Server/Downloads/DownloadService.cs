@@ -100,7 +100,7 @@ public sealed class DownloadService(
         await db.Downloads.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, ct) is { } row ? Dto(row) : null;
 
     public async Task<(DownloadDto? Download, DownloadFailure Failure)> AddAsync(
-        TorrentSource source, Guid? targetTitleId, Guid requestedBy, CancellationToken ct)
+        TorrentSource source, Guid? targetTitleId, Guid requestedBy, bool prioritizeFirstEpisodes, CancellationToken ct)
     {
         if (targetTitleId is { } titleId && !await db.Titles.AnyAsync(t => t.Id == titleId, ct))
         {
@@ -158,6 +158,7 @@ public sealed class DownloadService(
             RequestedBy = requestedBy,
             SeedRatioLimit = settings.SeedRatioLimit,
             SeedTimeLimit = seedTime,
+            PrioritizeFirstEpisodes = prioritizeFirstEpisodes,
         };
         if (await db.Downloads.AnyAsync(d => d.InfoHash == handle.InfoHash, ct))
         {
@@ -238,7 +239,8 @@ public sealed class DownloadService(
 
     /// <summary>
     /// Skips the dangerous files of <paramref name="row"/> the engine reports (SPEC §5), and records its files once they're
-    /// known. Runs on add and on every engine update, so a magnet's files are caught when its metadata arrives. Returns
+    /// known, first putting its first episodes at high priority when the row asks for it (only then, so a later choice of
+    /// the user's stands). Runs on add and on every engine update, so a magnet's files are caught when its metadata arrives. Returns
     /// whether a priority changed; a stopped engine or a removed torrent changes nothing, and the next update tries again.
     /// </summary>
     public static async Task<bool> SkipDangerousAsync(MediaManDbContext db, ITorrentEngine engine, Download row, TorrentStatus? live, CancellationToken ct)
@@ -248,6 +250,8 @@ public sealed class DownloadService(
             return false;
         }
 
+        var firstSight = !await db.DownloadFiles.AnyAsync(f => f.DownloadId == row.Id, ct);
+        var first = firstSight && row.PrioritizeFirstEpisodes ? FirstEpisodes.Pick(live.Files).ToHashSet() : [];
         var changed = false;
         try
         {
@@ -256,18 +260,24 @@ public sealed class DownloadService(
                 await engine.SetFilePriorityAsync(row.InfoHash, file.Index, FilePriority.Skip, ct);
                 changed = true;
             }
+
+            foreach (var index in first)
+            {
+                await engine.SetFilePriorityAsync(row.InfoHash, index, FilePriority.High, ct);
+                changed = true;
+            }
         }
         catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException)
         {
             return changed;
         }
 
-        if (!await db.DownloadFiles.AnyAsync(f => f.DownloadId == row.Id, ct))
+        if (firstSight)
         {
             db.DownloadFiles.AddRange(live.Files.Select(f =>
             {
                 var dangerous = DangerousFiles.Is(f.Path);
-                var priority = dangerous ? FilePriority.Skip : f.Priority;
+                var priority = dangerous ? FilePriority.Skip : first.Contains(f.Index) ? FilePriority.High : f.Priority;
                 return new DownloadFile
                 {
                     DownloadId = row.Id,

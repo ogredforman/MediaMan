@@ -84,9 +84,10 @@ public sealed class FakeTorrentEngine : ITorrentEngine
 
     /// <summary>
     /// Declares what <paramref name="source"/> contains. The info hash is the magnet's <c>xt=urn:btih:</c> if it has one,
-    /// otherwise derived from a hash of the source, so it is stable across runs.
+    /// otherwise derived from a hash of the source, so it is stable across runs. With <paramref name="metadataLater"/> the
+    /// torrent reports no files and stays fetching metadata until <see cref="ArriveMetadata"/>, like a real magnet.
     /// </summary>
-    public InfoHash Declare(TorrentSource source, string name, IReadOnlyList<FakeTorrentFile> files)
+    public InfoHash Declare(TorrentSource source, string name, IReadOnlyList<FakeTorrentFile> files, bool metadataLater = false)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -97,7 +98,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
             : InfoHash.Parse(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 20)));
         lock (_gate)
         {
-            _declared[key] = new Declared(hash, name, [.. files]);
+            _declared[key] = new Declared(hash, name, [.. files], metadataLater);
         }
 
         return hash;
@@ -141,6 +142,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
 
             _torrents[declared.Hash] = new Entry(declared, opts.SavePath)
             {
+                HasMetadata = !declared.MetadataLater,
                 Paused = opts.StartPaused,
                 SeedRatioLimit = opts.SeedRatioLimit,
                 SeedTimeLimit = opts.SeedTimeLimit,
@@ -298,6 +300,20 @@ public sealed class FakeTorrentEngine : ITorrentEngine
         Changed?.Invoke(this, new TorrentEvent(TorrentEventKind.Progress, status));
     }
 
+    /// <summary>The metadata of a torrent declared with <c>metadataLater</c> arrives: its files appear in a progress event.</summary>
+    public void ArriveMetadata(InfoHash h)
+    {
+        TorrentStatus status;
+        lock (_gate)
+        {
+            var entry = Find(h);
+            entry.HasMetadata = true;
+            status = entry.Status(_allPaused);
+        }
+
+        Changed?.Invoke(this, new TorrentEvent(TorrentEventKind.Progress, status));
+    }
+
     /// <summary>Puts the torrent in the error state with <paramref name="error"/> and raises an error event.</summary>
     public void Fail(InfoHash h, string error)
     {
@@ -372,13 +388,15 @@ public sealed class FakeTorrentEngine : ITorrentEngine
         return InfoHash.TryParse(xt?[prefix.Length..], out var hash) ? hash : null;
     }
 
-    private sealed record Declared(InfoHash Hash, string Name, FakeTorrentFile[] Files);
+    private sealed record Declared(InfoHash Hash, string Name, FakeTorrentFile[] Files, bool MetadataLater);
 
     private sealed class Entry(Declared declared, string savePath)
     {
         public Declared Declared { get; } = declared;
 
         public FilePriority[] Priorities { get; } = [.. declared.Files.Select(_ => FilePriority.Normal)];
+
+        public bool HasMetadata { get; set; }
 
         public bool Paused { get; set; }
 
@@ -406,6 +424,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
                 State = Error is not null ? DownloadState.Error
                     : Finished ? DownloadState.Completed
                     : Paused || allPaused ? DownloadState.Paused
+                    : !HasMetadata ? DownloadState.FetchingMetadata
                     : Progress >= 1 ? DownloadState.Seeding
                     : DownloadState.Downloading,
                 Progress = Progress,
@@ -413,7 +432,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
                 DownloadedBytes = (long)(total * Progress),
                 Error = Error,
                 Limits = Limits,
-                Files = [.. Declared.Files.Select((f, i) => new TorrentFileStatus(
+                Files = !HasMetadata ? [] : [.. Declared.Files.Select((f, i) => new TorrentFileStatus(
                     i, f.Path, f.SizeBytes, Priorities[i] == FilePriority.Skip ? 0 : Progress, Priorities[i]))],
             };
         }
