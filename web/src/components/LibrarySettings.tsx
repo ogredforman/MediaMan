@@ -7,7 +7,7 @@ import {
   useListLibraries,
   useUpdateLibrary,
 } from '../api/mediaman';
-import type { ContentType, Library, LibraryPage, LibraryUpdateRequest } from '../api/mediaman.schemas';
+import type { ContentType, Library, LibraryKind, LibraryPage, LibraryUpdateRequest } from '../api/mediaman.schemas';
 import type { ApiError } from '../lib/http';
 import { Field, FieldError, type FieldErrors } from './FormField';
 import { buttonClass, inputClass } from './formClasses';
@@ -22,6 +22,15 @@ const contentTypeLabels: Record<ContentType, string> = {
   movies: 'Movies',
   shows: 'Shows',
   anime: 'Anime',
+};
+
+const kindLabels: Record<LibraryKind, string> = { external: 'External', managed: 'Managed' };
+
+/** External libraries are only read; Managed ones are where MediaMan files downloads (SPEC §5). */
+const kindNotes: Record<LibraryKind, string> = {
+  external: 'MediaMan only reads these folders; it never renames, moves or deletes anything in them.',
+  managed:
+    'MediaMan files downloads into this folder as Movies/Title (Year) and Shows/Title (Year)/Season NN, and may add, rename and move files in it.',
 };
 
 const intervalPresets: { minutes: number; label: string }[] = [
@@ -75,7 +84,8 @@ export function LibrarySettings() {
         </button>
       </div>
       <p className="text-sm text-fg-muted">
-        MediaMan only reads these folders; it never renames, moves or deletes anything in them.
+        MediaMan only reads External libraries. Managed libraries are where downloads go; MediaMan organizes the files
+        in them.
       </p>
       {libraries.isPending && <p role="status">Loading libraries…</p>}
       {libraries.isError && (
@@ -123,7 +133,7 @@ function LibraryCard({ library, onEdit }: { library: Library; onEdit: () => void
           {library.name}
         </h3>
         <p className="text-sm text-fg-muted">
-          {contentTypeLabels[library.contentType]} · {describeInterval(library.scanIntervalMinutes)}
+          {kindLabels[library.kind]} · {contentTypeLabels[library.contentType]} · {describeInterval(library.scanIntervalMinutes)}
         </p>
       </div>
       <ul aria-label={`Folders in ${library.name}`} className="flex flex-col gap-1 font-mono text-sm">
@@ -131,6 +141,11 @@ function LibraryCard({ library, onEdit }: { library: Library; onEdit: () => void
           <li key={root}>{root}</li>
         ))}
       </ul>
+      {library.downloadPath !== undefined && (
+        <p className="text-sm text-fg-muted">
+          Downloads to <span className="font-mono text-fg">{library.downloadPath}</span>
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3 text-sm text-fg-muted">
         <ScanStateText library={library} />
       </div>
@@ -194,7 +209,7 @@ interface Root {
 }
 
 /** The fields the form shows errors on, besides each folder's `rootPaths[N]`. */
-const formFields = ['name', 'contentType', 'rootPaths', 'scanIntervalMinutes'];
+const formFields = ['name', 'kind', 'contentType', 'rootPaths', 'scanIntervalMinutes', 'downloadPath'];
 
 const rootKey = (index: number) => `rootPaths[${String(index)}]`;
 
@@ -220,6 +235,8 @@ const sameRoots = (a: string[], b: string[]) => a.length === b.length && a.every
 function LibraryForm({ library, onDone }: { library: Library | undefined; onDone: () => void }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(library?.name ?? '');
+  const [kind, setKind] = useState<LibraryKind>(library?.kind ?? 'external');
+  const [downloadPath, setDownloadPath] = useState(library?.downloadPath ?? '');
   const [contentType, setContentType] = useState<ContentType>(library?.contentType ?? 'mixed');
   const initialPaths = library?.rootPaths ?? [''];
   const [roots, setRoots] = useState<Root[]>(() => initialPaths.map((path, key) => ({ key, path })));
@@ -248,7 +265,7 @@ function LibraryForm({ library, onDone }: { library: Library | undefined; onDone
   // Validation problems show on their fields; the rest (409 scan running, 403, the network) show here, and so does
   // a validation problem with no field to show it on, so Save never goes unanswered.
   const shown = (field: string) => {
-    const root = /^rootPaths[(d+)]$/.exec(field);
+    const root = /^rootPaths\[(\d+)\]$/.exec(field);
     return root === null ? formFields.includes(field) : Number(root[1]) < roots.length;
   };
   const unshown =
@@ -285,6 +302,8 @@ function LibraryForm({ library, onDone }: { library: Library | undefined; onDone
       if (path === '') found[rootKey(i)] = ['Enter the folder that holds your media.'];
     });
     if (library !== undefined && name.trim() === '') found.name = ['Enter a name for the library.'];
+    const download = downloadPath.trim();
+    if (kind === 'managed' && download === '') found.downloadPath = ['Enter the folder where torrents download and seed.'];
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
@@ -295,6 +314,7 @@ function LibraryForm({ library, onDone }: { library: Library | undefined; onDone
           rootPaths: paths,
           scanIntervalMinutes: interval,
           ...(name.trim() === '' ? {} : { name: name.trim() }),
+          ...(kind === 'managed' ? { kind, downloadPath: download } : {}),
         },
       });
       return;
@@ -304,6 +324,7 @@ function LibraryForm({ library, onDone }: { library: Library | undefined; onDone
       ...(contentType === library.contentType ? {} : { contentType }),
       ...(sameRoots(paths, library.rootPaths) ? {} : { rootPaths: paths }),
       ...(interval === library.scanIntervalMinutes ? {} : { scanIntervalMinutes: interval }),
+      ...(kind === 'managed' && download !== library.downloadPath ? { downloadPath: download } : {}),
     };
     if (Object.keys(changes).length === 0) {
       onDone();
@@ -326,12 +347,38 @@ function LibraryForm({ library, onDone }: { library: Library | undefined; onDone
       <h2 id="library-form-heading" ref={heading} tabIndex={-1} className="text-xl font-semibold focus:outline-none">
         {library === undefined ? 'Add a library' : `Edit ${library.name}`}
       </h2>
-      <p className="text-sm text-fg-muted">
-        MediaMan only reads these folders; it never renames, moves or deletes anything in them.
-      </p>
+
+      {library === undefined && (
+        <Field label="Type" field="kind" errors={errors}>
+          <select
+            name="kind"
+            value={kind}
+            onChange={(e) => {
+              const next = e.target.value as LibraryKind;
+              setKind(next);
+              clearError('kind');
+              // A Managed library has exactly one folder: keep the first and only its error.
+              if (next === 'managed') {
+                setRoots((all) => all.slice(0, 1));
+                setErrors((all) =>
+                  Object.fromEntries(Object.entries(all).filter(([f]) => !f.startsWith('rootPaths') || f === rootKey(0))),
+                );
+              }
+            }}
+            className={inputClass}
+          >
+            {Object.entries(kindLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <p className="text-sm text-fg-muted">{kindNotes[kind]}</p>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm text-fg-muted">Folders</legend>
+        <legend className="mb-1 text-sm text-fg-muted">{kind === 'managed' ? 'Library folder' : 'Folders'}</legend>
         {roots.map((root, i) => (
           <div key={root.key} className="flex flex-col gap-1">
             <div className="flex gap-2">
@@ -357,7 +404,7 @@ function LibraryForm({ library, onDone }: { library: Library | undefined; onDone
           </div>
         ))}
         <FieldError messages={errors.rootPaths} />
-        {roots.length < maximumRoots && (
+        {kind === 'external' && roots.length < maximumRoots && (
           <button type="button" onClick={addRoot} className={`${buttonClass} self-start bg-bg text-fg`}>
             Add another folder
           </button>
@@ -368,6 +415,30 @@ function LibraryForm({ library, onDone }: { library: Library | undefined; onDone
             : 'Removing a folder takes its titles out of MediaMan; the files stay on disk. Adding one starts a scan.'}
         </p>
       </fieldset>
+
+      {kind === 'managed' && (
+        <Field
+          label="Download folder"
+          field="downloadPath"
+          errors={errors}
+          hint={
+            library === undefined
+              ? 'Torrents download and seed here. Use a folder outside every library; on the same drive as the library folder, files are hardlinked instead of copied.'
+              : 'Torrents download and seed here. A change applies to new downloads.'
+          }
+        >
+          <input
+            name="downloadPath"
+            value={downloadPath}
+            onChange={(e) => {
+              setDownloadPath(e.target.value);
+              clearError('downloadPath');
+            }}
+            placeholder="D:\Downloads or /mnt/downloads"
+            className={inputClass}
+          />
+        </Field>
+      )}
 
       <Field label="Contains" field="contentType" errors={errors}>
         <select

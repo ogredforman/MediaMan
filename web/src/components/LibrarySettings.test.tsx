@@ -26,7 +26,7 @@ describe('LibrarySettings', () => {
     expect(await screen.findByRole('heading', { name: 'Libraries' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveClass('active');
     const media = await card('Media');
-    expect(within(media).getByText('Movies and shows · No scheduled full scans')).toBeInTheDocument();
+    expect(within(media).getByText('External · Movies and shows · No scheduled full scans')).toBeInTheDocument();
     expect(within(within(media).getByRole('list', { name: 'Folders in Media' })).getByText('/media')).toBeInTheDocument();
     expect(within(media).getByText('Media: matching titles…')).toBeInTheDocument();
     expect(within(media).getByRole('button', { name: 'Scan Media' })).toBeDisabled();
@@ -54,7 +54,7 @@ describe('LibrarySettings', () => {
     await user.click(screen.getByRole('button', { name: 'Add library' }));
 
     const films = await card('films');
-    expect(within(films).getByText('Movies · Full scan every 6 hours')).toBeInTheDocument();
+    expect(within(films).getByText('External · Movies · Full scan every 6 hours')).toBeInTheDocument();
     expect(within(films).getByText('/mnt/more-films')).toBeInTheDocument();
     expect(within(films).getByText('films: scan queued')).toBeInTheDocument();
     expect(sent).toEqual({ contentType: 'movies', rootPaths: ['/mnt/films', '/mnt/more-films/'], scanIntervalMinutes: 360 });
@@ -76,6 +76,8 @@ describe('LibrarySettings', () => {
     // Each message sits with its own input.
     expect(first.parentElement).toContainElement(screen.getByRole('textbox', { name: 'Folder 1' }));
     expect(second.parentElement).toContainElement(screen.getByRole('textbox', { name: 'Folder 2' }));
+    // Errors shown on their folders don't also raise the form-level message.
+    expect(screen.queryByText(/Fix the highlighted fields/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Remove folder 1' }));
     expect(screen.queryByText(/Enter the full path to the folder/)).not.toBeInTheDocument();
@@ -100,7 +102,7 @@ describe('LibrarySettings', () => {
             status: 400,
             code: 'library.invalid',
             action: 'Fix the highlighted fields, then save.',
-            errors: { kind: ['Only External libraries can be added here.'] },
+            errors: { owner: ['Only the Superadmin can add libraries here.'] },
           },
           { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
         ),
@@ -148,8 +150,94 @@ describe('LibrarySettings', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     const edited = await card('Family media');
-    expect(within(edited).getByText('Movies and shows · Full scan every day')).toBeInTheDocument();
+    expect(within(edited).getByText('External · Movies and shows · Full scan every day')).toBeInTheDocument();
     expect(sent).toEqual([{ name: 'Family media', scanIntervalMinutes: 1440 }]);
+  });
+
+  it('adds a Managed library with one folder and a download folder, and shows both on its card', async () => {
+    const user = userEvent.setup();
+    let sent: LibraryCreateRequest | undefined;
+    server.use(
+      http.post('*/libraries', async ({ request }) => {
+        sent = (await request.clone().json()) as LibraryCreateRequest;
+        return undefined; // On to the store's handler.
+      }),
+    );
+    renderApp('/settings/libraries');
+    await libraryList();
+
+    await user.click(screen.getByRole('button', { name: 'Add library' }));
+    await user.type(screen.getByRole('textbox', { name: 'Folder 1' }), '/srv/a');
+    await user.click(screen.getByRole('button', { name: 'Add another folder' }));
+    await user.type(screen.getByRole('textbox', { name: 'Folder 2' }), '/srv/b');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'Managed');
+    expect(screen.queryByRole('textbox', { name: 'Folder 2' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add another folder' })).not.toBeInTheDocument();
+    expect(screen.getByText(/may add, rename and move files in it/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add library' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the folder where torrents download and seed.');
+    expect(sent).toBeUndefined();
+
+    await user.type(screen.getByRole('textbox', { name: 'Download folder' }), '/srv/downloads');
+    await user.click(screen.getByRole('button', { name: 'Add library' }));
+
+    const managed = await card('a');
+    expect(within(managed).getByText('Managed · Movies and shows · Full scan every 6 hours')).toBeInTheDocument();
+    expect(within(managed).getByText('/srv/downloads')).toBeInTheDocument();
+    expect(sent).toEqual({
+      kind: 'managed',
+      downloadPath: '/srv/downloads',
+      contentType: 'mixed',
+      rootPaths: ['/srv/a'],
+      scanIntervalMinutes: 360,
+    });
+  });
+
+  it("edits a Managed library's download folder and shows the server's answer on that field", async () => {
+    const user = userEvent.setup();
+    const sent: LibraryUpdateRequest[] = [];
+    let reject = true;
+    server.use(
+      http.patch('*/libraries/:libraryId', async ({ request }) => {
+        sent.push((await request.clone().json()) as LibraryUpdateRequest);
+        if (!reject) return undefined; // On to the store's handler.
+        reject = false;
+        return HttpResponse.json(
+          {
+            title: 'Some library details need fixing.',
+            status: 400,
+            code: 'library.invalid',
+            action: 'Fix the highlighted fields, then save.',
+            errors: { downloadPath: ["The download folder can't be inside a library's folder."] },
+          },
+          { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+        );
+      }),
+    );
+    renderApp('/settings/libraries');
+    await libraryList();
+    await user.click(screen.getByRole('button', { name: 'Add library' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'Managed');
+    await user.type(screen.getByRole('textbox', { name: 'Folder 1' }), '/srv/managed');
+    await user.type(screen.getByRole('textbox', { name: 'Download folder' }), '/srv/dl');
+    await user.click(screen.getByRole('button', { name: 'Add library' }));
+
+    await user.click(within(await card('managed')).getByRole('button', { name: 'Edit managed' }));
+    expect(screen.queryByRole('combobox', { name: 'Type' })).not.toBeInTheDocument();
+    const download = screen.getByRole('textbox', { name: 'Download folder' });
+    expect(download).toHaveValue('/srv/dl');
+    await user.clear(download);
+    await user.type(download, '/srv/managed/dl');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText("The download folder can't be inside a library's folder.")).toBeInTheDocument();
+    expect(screen.queryByText(/Fix the highlighted fields/)).not.toBeInTheDocument();
+
+    await user.clear(download);
+    await user.type(download, '/srv/torrents');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(within(await card('managed')).getByText('/srv/torrents')).toBeInTheDocument();
+    expect(sent).toEqual([{ downloadPath: '/srv/managed/dl' }, { downloadPath: '/srv/torrents' }]);
   });
 
   it("says what to do when a library's folders can't change during its scan", async () => {

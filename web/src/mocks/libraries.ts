@@ -147,10 +147,11 @@ export function createLibraryStore() {
       const library: Library = {
         id: `01920000-0000-7000-8001-${String(nextId).padStart(12, '0')}`,
         name: checked.name ?? folderName(roots[0] ?? ''),
-        kind: 'external',
+        kind: body.kind ?? 'external',
         contentType: body.contentType,
         rootPaths: roots,
         scanIntervalMinutes: body.scanIntervalMinutes ?? defaultScanIntervalMinutes,
+        ...(body.downloadPath === undefined ? {} : { downloadPath: body.downloadPath }),
         scan: { state: 'queued' },
       };
       libraries = [...libraries, library];
@@ -174,6 +175,7 @@ export function createLibraryStore() {
         contentType: body.contentType ?? existing.contentType,
         rootPaths: checked.roots ?? existing.rootPaths,
         scanIntervalMinutes: body.scanIntervalMinutes ?? existing.scanIntervalMinutes,
+        ...(body.downloadPath === undefined ? {} : { downloadPath: body.downloadPath }),
         scan: added && existing.scan.state === 'idle' ? { ...existing.scan, state: 'queued' } : existing.scan,
       };
       libraries = libraries.map((l) => (l.id === existing.id ? updated : l));
