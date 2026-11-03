@@ -39,7 +39,7 @@ public class DatabaseMigratorTests
             }
         }
 
-        SqliteConnection.ClearAllPools();
+        TempDatabase.ClearPool(source.Path);
         var dataDirectory = Path.Combine(Path.GetTempPath(), "mediaman-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dataDirectory);
         File.Copy(source.Path, Path.Combine(dataDirectory, MediaManOptions.DatabaseFileName));
@@ -94,14 +94,14 @@ public class DatabaseMigratorTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            TempDatabase.ClearPool(Path.Combine(dataDirectory, MediaManOptions.DatabaseFileName));
             Directory.Delete(dataDirectory, recursive: true);
         }
     }
 
     private static async Task AssertRestoredAsync(string dataDirectory)
     {
-        SqliteConnection.ClearAllPools();
+        TempDatabase.ClearPool(Path.Combine(dataDirectory, MediaManOptions.DatabaseFileName));
         await using var restored = new SqliteConnection(
             new SqliteConnectionStringBuilder { DataSource = Path.Combine(dataDirectory, MediaManOptions.DatabaseFileName), Pooling = false }.ToString());
         await restored.OpenAsync(Ct);

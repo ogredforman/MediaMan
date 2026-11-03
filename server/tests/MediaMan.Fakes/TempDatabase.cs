@@ -1,6 +1,7 @@
 using MediaMan.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace MediaMan.Fakes;
 
@@ -51,9 +52,19 @@ public sealed class TempDatabase : IAsyncDisposable
         return connection;
     }
 
+    /// <summary>
+    /// Closes the pooled connections to the database at <paramref name="databasePath"/> and only those; clearing every pool
+    /// would close connections that tests running alongside are using.
+    /// </summary>
+    public static void ClearPool(string databasePath)
+    {
+        using var connection = new SqliteConnection(RelationalOptionsExtension.Extract(MediaManDb.CreateOptions(databasePath)).ConnectionString);
+        SqliteConnection.ClearPool(connection);
+    }
+
     public ValueTask DisposeAsync()
     {
-        SqliteConnection.ClearAllPools();
+        ClearPool(Path);
         Directory.Delete(_directory, recursive: true);
         return ValueTask.CompletedTask;
     }

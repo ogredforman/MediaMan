@@ -33,6 +33,10 @@ These are created in Stage 0 task 0.1 (web and desktop join them in 0.5 and 0.6)
 - `npm run build`: production build of all parts
 - `dotnet test server/MediaMan.sln`: server tests only
 - `dotnet build server/MediaMan.sln`: server build only
+- While iterating, run only the affected test project, filtered to the affected class, e.g.
+  `dotnet test --project server/tests/MediaMan.Server.Tests -- --filter-class "*DownloadsApiTests"`. Run the full
+  `npm test` once, at the end of the task. Never run tests while another build or test is running: they compete for CPU
+  and take several times longer.
 
 ## Hard rules
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -20,6 +21,11 @@ public sealed class ContractDocument
         new ContractDocument(Path.Combine(AppContext.BaseDirectory, "contracts", "openapi.yaml")));
 
     private static readonly string[] _httpMethods = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
+
+    private static readonly ConcurrentDictionary<string, Regex> _templates = new();
+
+    // Building a schema clones every component schema, so each one is built once and shared; evaluation is thread-safe.
+    private readonly ConcurrentDictionary<string, JsonSchema> _schemas = new();
 
     private ContractDocument(string path)
     {
@@ -66,11 +72,13 @@ public sealed class ContractDocument
     /// <summary>Validates <paramref name="instance"/> against <paramref name="schema"/>; returns the errors, empty when valid.</summary>
     public IReadOnlyList<string> Validate(JsonNode schema, JsonElement instance)
     {
-        var document = RewriteRefs(schema.DeepClone()).AsObject();
-        document["$schema"] = "https://json-schema.org/draft/2020-12/schema";
-        document["$defs"] = RewriteRefs(Root["components"]!["schemas"]!.DeepClone());
-
-        var built = JsonSchema.FromText(document.ToJsonString(), new BuildOptions { SchemaRegistry = new SchemaRegistry() });
+        var built = _schemas.GetOrAdd(schema.ToJsonString(), _ =>
+        {
+            var document = RewriteRefs(schema.DeepClone()).AsObject();
+            document["$schema"] = "https://json-schema.org/draft/2020-12/schema";
+            document["$defs"] = RewriteRefs(Root["components"]!["schemas"]!.DeepClone());
+            return JsonSchema.FromText(document.ToJsonString(), new BuildOptions { SchemaRegistry = new SchemaRegistry() });
+        });
         var results = built.Evaluate(instance, new EvaluationOptions { OutputFormat = OutputFormat.List });
         if (results.IsValid)
         {
@@ -123,8 +131,9 @@ public sealed class ContractDocument
 
     private static bool TemplateMatches(string template, string requestPath)
     {
-        var pattern = "^" + Regex.Replace(Regex.Escape(template), @"\\\{[^}]+}", "[^/]+") + "$";
-        return Regex.IsMatch(requestPath, pattern, RegexOptions.CultureInvariant);
+        var pattern = _templates.GetOrAdd(template, t =>
+            new Regex("^" + Regex.Replace(Regex.Escape(t), @"\\\{[^}]+}", "[^/]+") + "$", RegexOptions.CultureInvariant));
+        return pattern.IsMatch(requestPath);
     }
 
     private static JsonNode RewriteRefs(JsonNode node)

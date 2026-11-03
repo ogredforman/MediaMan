@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using AwesomeAssertions.Execution;
 using MediaMan.Auth;
 using MediaMan.Data;
 using MediaMan.Fakes;
@@ -93,7 +95,7 @@ public sealed partial class PermissionEnforcementTests : IDisposable
 
         var expired = ExpiredToken(factory, outsider);
         var forged = ForgedToken(outsider);
-        var holders = new Dictionary<string, TestUser>();
+        var holders = new ConcurrentDictionary<string, Task<TestUser>>();
 
         routes.Should().Contain(r => r.SignedUrl).And.Contain(r => r.SessionUrl);
         var signer = factory.Services.GetRequiredService<UrlSigner>();
@@ -101,8 +103,12 @@ public sealed partial class PermissionEnforcementTests : IDisposable
         var expiredSigner = new UrlSigner(installKey, new FakeClock(DateTimeOffset.UtcNow - TimeSpan.FromDays(3)));
         var foreignSigner = new UrlSigner(new byte[InstallKey.SizeBytes], new FakeClock(DateTimeOffset.UtcNow));
 
-        foreach (var (method, template, permission, signedUrl, sessionUrl, duringPasswordChange) in routes)
+        // In parallel: one route at a time takes seconds per configuration, and each route is checked on its own anyway.
+        // Takes the chain the last assertion left for reuse, so the workers don't all inherit and share it.
+        _ = AssertionChain.GetOrCreate();
+        await Parallel.ForEachAsync(routes, Ct, async (mapped, _) =>
         {
+            var (method, template, permission, signedUrl, sessionUrl, duringPasswordChange) = mapped;
             var path = RouteParameter().Replace(template, _ => Guid.NewGuid().ToString());
             var route = $"{method} {template}";
 
@@ -126,10 +132,7 @@ public sealed partial class PermissionEnforcementTests : IDisposable
             if (sessionUrl)
             {
                 // A session-signed URL counts as that session's token: live session, enabled user, and the permission.
-                if (!holders.TryGetValue(permission!, out var sessionHolder))
-                {
-                    sessionHolder = holders[permission!] = await factory.CreateUserAsync(Ct, permission!);
-                }
+                var sessionHolder = await holders.GetOrAdd(permission!, p => factory.CreateUserAsync(Ct, p));
 
                 var signed = signer.SignForSession(path, sessionHolder.SessionId);
                 var otherPath = RouteParameter().Replace(template, _ => Guid.NewGuid().ToString());
@@ -151,7 +154,7 @@ public sealed partial class PermissionEnforcementTests : IDisposable
                 using var open = await SendAsync(factory, method, path, token: null);
                 open.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized, $"{route} is unauthenticated");
                 open.StatusCode.Should().NotBe(HttpStatusCode.Forbidden, $"{route} is unauthenticated");
-                continue;
+                return;
             }
 
             await AssertProblemAsync(factory, method, path, null, HttpStatusCode.Unauthorized, "auth.required", $"{route} without a token");
@@ -176,7 +179,7 @@ public sealed partial class PermissionEnforcementTests : IDisposable
                 await AssertProblemAsync(factory, method, path, outsider.AccessToken, HttpStatusCode.Forbidden, "auth.forbidden", $"{route} as a user with no permissions");
                 await AssertProblemAsync(factory, method, path, everything.AccessToken, HttpStatusCode.Forbidden, "auth.forbidden", $"{route} as a non-Superadmin with every permission");
                 await AssertAllowedAsync(factory, method, path, owner.AccessToken, $"{route} as the Superadmin");
-                continue;
+                return;
             }
 
             if (permission == PermissionMetadata.Authenticated)
@@ -184,17 +187,14 @@ public sealed partial class PermissionEnforcementTests : IDisposable
                 // A fresh user each time: one of these routes is sign-out, which ends the session it's called with.
                 var anyone = await factory.CreateUserAsync(Ct);
                 await AssertAllowedAsync(factory, method, path, anyone.AccessToken, $"{route} as any signed-in user");
-                continue;
+                return;
             }
 
             await AssertProblemAsync(factory, method, path, outsider.AccessToken, HttpStatusCode.Forbidden, "auth.forbidden", $"{route} without '{permission}'");
-            if (!holders.TryGetValue(permission!, out var holder))
-            {
-                holder = holders[permission!] = await factory.CreateUserAsync(Ct, permission!);
-            }
+            var holder = await holders.GetOrAdd(permission!, p => factory.CreateUserAsync(Ct, p));
 
             await AssertAllowedAsync(factory, method, path, holder.AccessToken, $"{route} with only '{permission}'");
-        }
+        });
     }
 
     private static async Task AssertProblemAsync(
@@ -224,7 +224,7 @@ public sealed partial class PermissionEnforcementTests : IDisposable
     /// <summary>Sends an empty JSON body to anything but GET; reads only the headers, since <c>/events</c> never ends.</summary>
     private static async Task<HttpResponseMessage> SendAsync(MediaManFactory factory, string method, string path, string? token)
     {
-        using var client = factory.CreateClient();
+        using var client = CreateClient(factory);
         using var request = new HttpRequestMessage(new HttpMethod(method), new Uri(path, UriKind.Relative));
         if (token is not null)
         {
@@ -237,6 +237,15 @@ public sealed partial class PermissionEnforcementTests : IDisposable
         }
 
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Ct);
+    }
+
+    /// <summary>The routes are checked in parallel, and the factory keeps its clients in a list that isn't thread-safe.</summary>
+    private static HttpClient CreateClient(MediaManFactory factory)
+    {
+        lock (factory)
+        {
+            return factory.CreateClient();
+        }
     }
 
     private static async Task<TestUser> SignInSuperadminAsync(MediaManFactory factory)

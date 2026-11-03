@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using MediaMan.Auth;
@@ -6,6 +7,8 @@ using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Data;
 using MediaMan.Fakes;
+using MediaMan.Library.Matching;
+using MediaMan.Server.Hosting;
 using MediaMan.Server.Scanning;
 using MediaMan.Server.Torrents;
 using Microsoft.AspNetCore.Builder;
@@ -17,6 +20,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace MediaMan.Server.Tests;
 
@@ -66,9 +70,60 @@ public sealed class MediaManFactory(string environment = "Testing", IReadOnlyDic
     /// </summary>
     public bool KeepMediaProbe { get; init; }
 
+    /// <summary>
+    /// A database with every migration applied, built once per test run. Each host whose data directory has no database
+    /// starts from a copy, so the server's migrator finds nothing to do instead of migrating every test from scratch.
+    /// Tests that bring their own database (upgrades, restarts) keep it and take the real migration path.
+    /// </summary>
+    private static readonly Lazy<byte[]> _migratedTemplate = new(() => Task.Run(async () =>
+    {
+        // Migrating with the hosts' protector builds the EF model they share now, once, instead of once more for the template.
+        await using var db = TempDatabase.CreateEmpty();
+        await using (var context = db.CreateContext(ProtectorFor(InstallKey.FromBytes(TempDatabase.TestKey).Derive(InstallKey.SecretsAtRest))))
+        {
+            await context.Database.MigrateAsync();
+        }
+
+        await using (var connection = db.OpenRawConnection())
+        await using (var checkpoint = connection.CreateCommand())
+        {
+            checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);"; // everything into the main file, so one file is the whole database
+            await checkpoint.ExecuteNonQueryAsync();
+        }
+
+        TempDatabase.ClearPool(db.Path);
+        return await File.ReadAllBytesAsync(db.Path);
+    }).GetAwaiter().GetResult());
+
+    private static readonly ConcurrentDictionary<string, ISecretProtector> _protectors = new();
+
+    /// <summary>One protector per key: the EF model is built once per protector instance (seconds of CPU), so hosts on the same key share one.</summary>
+    private static ISecretProtector ProtectorFor(byte[] key) => _protectors.GetOrAdd(Convert.ToHexString(key), _ => new AesGcmSecretProtector(key));
+
+    /// <summary>
+    /// Leaves the install key for the server to create, as on a real first run. Off by default: a fresh data directory
+    /// gets the shared test key, so every host shares one secret protector and so one EF model.
+    /// </summary>
+    public bool CreateInstallKey { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        var databasePath = Path.Combine(DataDirectory, MediaManOptions.DatabaseFileName);
+        if (!File.Exists(databasePath))
+        {
+            Directory.CreateDirectory(DataDirectory);
+            File.WriteAllBytes(databasePath, _migratedTemplate.Value);
+            var keyPath = Path.Combine(DataDirectory, MediaManOptions.KeyFileName);
+            if (!CreateInstallKey && !File.Exists(keyPath))
+            {
+                File.WriteAllBytes(keyPath, TempDatabase.TestKey);
+            }
+        }
+
         builder.UseEnvironment(environment);
+
+        // Information logs every SQL command of every test to the console, which costs more than the tests; failures still log.
+        builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Warning));
         builder.UseSetting("MediaMan:DataDirectory", DataDirectory);
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
@@ -96,8 +151,13 @@ public sealed class MediaManFactory(string environment = "Testing", IReadOnlyDic
                 s.RemoveAll<IMediaProbe>();
             }
 
+            s.AddSingleton(sp => ProtectorFor(sp.GetRequiredService<InstallKey>().Derive(InstallKey.SecretsAtRest)));
+
             // Argon2id at its production cost makes every sign-in slow; tests only need it to work.
             s.AddSingleton(new PasswordHasher(new Argon2Parameters(MemoryKib: 1024, Iterations: 1, Parallelism: 1)));
+
+            // Retry backoff is covered with zero delays in MediaMan.Library.Tests; here it would only make tests sleep.
+            s.AddSingleton(new MatcherOptions { RetryDelays = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero] });
         });
         if (ConfigureServices is not null)
         {
@@ -195,7 +255,7 @@ public sealed class MediaManFactory(string environment = "Testing", IReadOnlyDic
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
-        SqliteConnection.ClearAllPools(); // pooled connections keep the database file open
+        TempDatabase.ClearPool(Path.Combine(DataDirectory, MediaManOptions.DatabaseFileName)); // pooled connections keep the database file open
         if (!KeepDataDirectory && Directory.Exists(DataDirectory))
         {
             Directory.Delete(DataDirectory, recursive: true);

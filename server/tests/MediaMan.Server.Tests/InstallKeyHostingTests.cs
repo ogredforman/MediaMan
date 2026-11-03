@@ -16,7 +16,7 @@ public sealed class InstallKeyHostingTests
         string protectedSecret;
         byte[] key;
 
-        await using (var first = new MediaManFactory { DataDirectory = dataDirectory, KeepDataDirectory = true })
+        await using (var first = new MediaManFactory { DataDirectory = dataDirectory, KeepDataDirectory = true, CreateInstallKey = true })
         {
             (await first.CreateClient().GetAsync("/health", Ct)).EnsureSuccessStatusCode();
             key = await File.ReadAllBytesAsync(keyPath, Ct);

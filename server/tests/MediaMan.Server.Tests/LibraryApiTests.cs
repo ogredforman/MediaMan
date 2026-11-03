@@ -9,26 +9,38 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MediaMan.Server.Tests;
 
-/// <summary>The library browse endpoints against a seeded database; every response is checked against the contract.</summary>
-public sealed class LibraryApiTests : IAsyncLifetime
+/// <summary>
+/// The library browse endpoints against a seeded database; every response is checked against the contract. The tests
+/// only read, so they share one host and seed (<see cref="SeededHost"/>).
+/// </summary>
+public sealed class LibraryApiTests(LibraryApiTests.SeededHost host) : IClassFixture<LibraryApiTests.SeededHost>
 {
-    private readonly MediaManFactory _factory = new();
-    private HttpClient _client = null!;
-    private Seed _seed = null!;
+    private readonly MediaManFactory _factory = host.Factory;
+    private readonly HttpClient _client = host.Client;
+    private readonly Seed _seed = host.Seed;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public async ValueTask InitializeAsync()
+    public sealed class SeededHost : IAsyncLifetime
     {
-        _client = await _factory.CreateSignedInClientAsync(Ct); // starts the host, which migrates the database
-        await using var scope = _factory.Services.CreateAsyncScope();
-        _seed = await Seed.CreateAsync(scope.ServiceProvider.GetRequiredService<MediaManDbContext>(), Ct);
-    }
+        public MediaManFactory Factory { get; } = new();
 
-    public async ValueTask DisposeAsync()
-    {
-        _client.Dispose();
-        await _factory.DisposeAsync();
+        public HttpClient Client { get; private set; } = null!;
+
+        internal Seed Seed { get; private set; } = null!;
+
+        public async ValueTask InitializeAsync()
+        {
+            Client = await Factory.CreateSignedInClientAsync(Ct); // starts the host
+            await using var scope = Factory.Services.CreateAsyncScope();
+            Seed = await Seed.CreateAsync(scope.ServiceProvider.GetRequiredService<MediaManDbContext>(), Ct);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Client.Dispose();
+            await Factory.DisposeAsync();
+        }
     }
 
     [Fact]
@@ -305,7 +317,7 @@ public sealed class LibraryApiTests : IAsyncLifetime
     /// Science Fiction unrated, The Office Comedy 8.6; Gone Movie and Orphan are Drama.
     /// TV: The Office with specials, episodes 1–2 in one file and episode 3 without a file.
     /// </summary>
-    private sealed class Seed
+    internal sealed class Seed
     {
         public Guid FilmsLibraryId { get; } = Guid.CreateVersion7();
         public Guid TvLibraryId { get; } = Guid.CreateVersion7();

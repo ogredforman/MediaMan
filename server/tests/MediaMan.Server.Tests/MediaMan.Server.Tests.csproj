@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- Hundreds of in-process hosts allocate on every core at once; server GC keeps them from queuing on one heap. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\MediaMan.Server\MediaMan.Server.csproj" />
   </ItemGroup>
