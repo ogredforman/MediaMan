@@ -40,7 +40,8 @@
  *   envelope `type`, `id:` is the envelope `id`, and `data:` is the `EventEnvelope` as JSON. The server also sends
  *   SSE comment lines (starting with `:`) when the stream opens and as keep-alives; clients ignore them.
  *   Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`),
- *   `download.updated` (`Download`), `download.removed` (`DownloadRemovedEvent`). `download.*` events go only to
+ *   `download.updated` (`Download`), `download.removed` (`DownloadRemovedEvent`), `download.imported`
+ *   (`DownloadImportedEvent`). `download.*` events go only to
  *   holders of `downloads.create`.
  *
  * OpenAPI spec version: 0.1.0
@@ -937,6 +938,19 @@ export interface DownloadList {
  */
 export interface DownloadRemovedEvent {
   id: string;
+}
+
+/**
+ * The `data` of a `download.imported` event: `files` files of a finished download were just placed in the Managed
+ * library's layout, hardlinked on completion or moved once seeding ended, and the library's scan is queued to
+ * add them (SPEC §7.7).
+ */
+export interface DownloadImportedEvent {
+  /** The download. */
+  id: string;
+  libraryId: string;
+  /** @minimum 1 */
+  files: number;
 }
 
 export type ParsedGuessResolution = typeof ParsedGuessResolution[keyof typeof ParsedGuessResolution];

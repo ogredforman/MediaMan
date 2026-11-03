@@ -284,6 +284,20 @@ public sealed class FakeTorrentEngine : ITorrentEngine
         Changed?.Invoke(this, new TorrentEvent(TorrentEventKind.Completed, status));
     }
 
+    /// <summary>Ends seeding, as the real engine does once the seeding limits are met: the torrent is then completed.</summary>
+    public void FinishSeeding(InfoHash h)
+    {
+        TorrentStatus status;
+        lock (_gate)
+        {
+            var entry = Find(h);
+            entry.Finished = true;
+            status = entry.Status(_allPaused);
+        }
+
+        Changed?.Invoke(this, new TorrentEvent(TorrentEventKind.Progress, status));
+    }
+
     /// <summary>Puts the torrent in the error state with <paramref name="error"/> and raises an error event.</summary>
     public void Fail(InfoHash h, string error)
     {
@@ -372,6 +386,8 @@ public sealed class FakeTorrentEngine : ITorrentEngine
 
         public string? Error { get; set; }
 
+        public bool Finished { get; set; }
+
         public SpeedLimits Limits { get; set; } = SpeedLimits.Unlimited;
 
         public double? SeedRatioLimit { get; set; }
@@ -388,6 +404,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
                 InfoHash = Declared.Hash,
                 Name = Declared.Name,
                 State = Error is not null ? DownloadState.Error
+                    : Finished ? DownloadState.Completed
                     : Paused || allPaused ? DownloadState.Paused
                     : Progress >= 1 ? DownloadState.Seeding
                     : DownloadState.Downloading,

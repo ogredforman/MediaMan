@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <PropertyGroup>
+    <!-- LibraryImport's generated marshalling for Downloads/HardLink.cs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\MediaMan.Core\MediaMan.Core.csproj" />
     <ProjectReference Include="..\MediaMan.Data\MediaMan.Data.csproj" />

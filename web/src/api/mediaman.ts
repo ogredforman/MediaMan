@@ -40,7 +40,8 @@
  *   envelope `type`, `id:` is the envelope `id`, and `data:` is the `EventEnvelope` as JSON. The server also sends
  *   SSE comment lines (starting with `:`) when the stream opens and as keep-alives; clients ignore them.
  *   Event types and their `data`: `scan.progress` (`ScanProgressEvent`), `vpn.status` (`VpnStatus`),
- *   `download.updated` (`Download`), `download.removed` (`DownloadRemovedEvent`). `download.*` events go only to
+ *   `download.updated` (`Download`), `download.removed` (`DownloadRemovedEvent`), `download.imported`
+ *   (`DownloadImportedEvent`). `download.*` events go only to
  *   holders of `downloads.create`.
  *
  * OpenAPI spec version: 0.1.0

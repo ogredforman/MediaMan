@@ -382,14 +382,17 @@ public sealed class DownloadService(
         var kind = targetTitleId is { } id
             ? await db.Titles.Where(t => t.Id == id).Select(t => (TitleKind?)t.Kind).SingleOrDefaultAsync(ct)
             : null;
-        var fits = managed.FirstOrDefault(l => kind switch
-        {
-            TitleKind.Movie => l.ContentType is ContentType.Movies or ContentType.Mixed,
-            TitleKind.Show => l.ContentType is not ContentType.Movies,
-            _ => false,
-        });
+        var fits = managed.FirstOrDefault(l => Fits(l.ContentType, kind));
         return (fits ?? managed.FirstOrDefault())?.DownloadPath ?? options.Value.DownloadDirectory;
     }
+
+    /// <summary>Movies go to a Movies or Mixed library, shows to any other; with no title nothing fits.</summary>
+    internal static bool Fits(ContentType library, TitleKind? title) => title switch
+    {
+        TitleKind.Movie => library is ContentType.Movies or ContentType.Mixed,
+        TitleKind.Show => library is not ContentType.Movies,
+        _ => false,
+    };
 
     private DownloadDto Dto(Download row) => DownloadDto.From(row, Live(row));
 

@@ -62,6 +62,8 @@ public static class ServerSetup
         services.AddScoped<LibraryService>();
         services.AddScoped<VersionPreferenceService>();
         services.AddScoped<DownloadService>();
+        services.AddScoped<DownloadImporter>();
+        services.AddSingleton<FileLinker>(HardLink.TryCreate);
         services.AddScoped<PlaybackService>();
         services.AddScoped<ProgressService>();
         services.AddScoped<WatchedService>();

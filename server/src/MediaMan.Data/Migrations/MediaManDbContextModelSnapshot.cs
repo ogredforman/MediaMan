@@ -146,6 +146,9 @@ namespace MediaMan.Data.Migrations
                     b.Property<bool>("Dangerous")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ImportPath")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Path")
                         .IsRequired()
                         .HasColumnType("TEXT");
