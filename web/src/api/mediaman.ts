@@ -3586,9 +3586,13 @@ export const getCreateLibraryUrl = () => {
 
 /**
  * Each root must be a full path to a folder the server can read. Roots can't overlap: a folder can't be inside,
- * or contain, another root of this or any other library, or contain the server's data directory. MediaMan only
- * reads an External library (SPEC §5). Managed libraries arrive in a later stage.
- * @summary Adds an External library of one or more folders and queues its first scan (SPEC §8 libraries).
+ * or contain, another root or download folder of this or any other library, or contain the server's data
+ * directory. MediaMan only reads an External library (SPEC §5).
+ *
+ * A Managed library is where downloads are imported, as `Movies/Title (Year)/` and `Shows/Title (Year)/Season NN/`
+ * under its single root (SPEC §7.7). It has exactly one root and a `downloadPath` where torrents download and
+ * seed; both are created if missing and must be writable, and the download folder can't overlap any library's root.
+ * @summary Adds an External or Managed library and queues its first scan (SPEC §8 libraries).
  */
 export const createLibrary = async (libraryCreateRequest: LibraryCreateRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Library> => {
 
@@ -3654,7 +3658,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateLibraryMutationVariables = {data: LibraryCreateRequest}
 
     /**
- * @summary Adds an External library of one or more folders and queues its first scan (SPEC §8 libraries).
+ * @summary Adds an External or Managed library and queues its first scan (SPEC §8 libraries).
  */
 export const useCreateLibrary = <TError = ErrorType<Problem | ProblemResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createLibrary>>, TError,CreateLibraryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
@@ -3780,7 +3784,8 @@ export const getUpdateLibraryUrl = (libraryId: string,) => {
  * Fields left out stay as they are. `rootPaths` replaces the whole list and follows the same rules as creating a
  * library. Files under a removed root leave the library at once; nothing on disk is touched (SPEC §5). Adding a
  * root queues a scan. Roots can't change while the library's scan is running (`409` `library.scan_running`).
- * @summary Renames a library or changes its content type, roots or scan interval.
+ * `downloadPath` applies to a Managed library only and affects new downloads.
+ * @summary Renames a library or changes its content type, roots, scan interval or download folder.
  */
 export const updateLibrary = async (libraryId: string,
     libraryUpdateRequest: LibraryUpdateRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Library> => {
@@ -3847,7 +3852,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateLibraryMutationVariables = {libraryId: string;data: LibraryUpdateRequest}
 
     /**
- * @summary Renames a library or changes its content type, roots or scan interval.
+ * @summary Renames a library or changes its content type, roots, scan interval or download folder.
  */
 export const useUpdateLibrary = <TError = ErrorType<Problem | ProblemResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLibrary>>, TError,UpdateLibraryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}

@@ -559,6 +559,8 @@ export interface Library {
   rootPaths: string[];
   /** @minimum 0 */
   scanIntervalMinutes: number;
+  /** Where a Managed library's torrents download and seed (SPEC §7.7). Absent for an External library. */
+  downloadPath?: string;
   scan: ScanState;
 }
 
@@ -568,6 +570,13 @@ export interface LibraryCreateRequest {
      * @maxLength 100
      */
   name?: string;
+  /** Defaults to `external`. */
+  kind?: LibraryKind;
+  /**
+     * Required for a Managed library and not allowed for an External one; a full path, e.g. `D:\Downloads`.
+     * @minLength 1
+     */
+  downloadPath?: string;
   contentType: ContentType;
   /**
      * @minItems 1
@@ -593,6 +602,11 @@ export interface LibraryUpdateRequest {
      */
   rootPaths?: string[];
   scanIntervalMinutes?: number;
+  /**
+     * A Managed library's download folder; not allowed for an External library.
+     * @minLength 1
+     */
+  downloadPath?: string;
 }
 
 export interface LibraryPage {

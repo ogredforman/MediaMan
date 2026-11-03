@@ -370,6 +370,68 @@ public sealed class DownloadsApiTests : IAsyncLifetime
         ContractDocument.Instance.Validate(ContractDocument.ComponentSchema("DownloadRemovedEvent"), removed).Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Torrents_download_to_the_Managed_library_that_fits_the_title_else_the_oldest_else_the_data_folder()
+    {
+        await OpenGateAsync();
+        (await SavePathOfAsync(await AddAsync())).Should().Be(Path.Combine(_factory.DataDirectory, "downloads"), "no Managed library yet");
+
+        var showDownloads = await AddManagedAsync("Shows", "shows");
+        var movieDownloads = await AddManagedAsync("Movies", "movies");
+        var titleId = Guid.CreateVersion7();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            db.Titles.Add(new Title { Id = titleId, Kind = TitleKind.Movie, Name = "Heat" });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var heat = new MagnetLink("magnet:?xt=urn:btih:" + new string('b', 40));
+        var dune = new MagnetLink("magnet:?xt=urn:btih:" + new string('c', 40));
+        Engine.Declare(heat, "Heat", [new FakeTorrentFile("Heat.mkv", 1000)]);
+        Engine.Declare(dune, "Dune", [new FakeTorrentFile("Dune.mkv", 1000)]);
+        using var forMovie = await PostAsync(new { magnet = heat.Uri, targetTitleId = titleId });
+        using var unknown = await PostAsync(new { magnet = dune.Uri });
+
+        (await SavePathOfAsync((await ReadAsync(forMovie)).GetProperty("id").GetString()!)).Should().Be(movieDownloads);
+        (await SavePathOfAsync((await ReadAsync(unknown)).GetProperty("id").GetString()!)).Should().Be(showDownloads, "with no title, the oldest Managed library");
+        Directory.Exists(movieDownloads).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_download_folder_that_cannot_be_created_is_reported_with_what_to_do()
+    {
+        await OpenGateAsync();
+        var downloads = await AddManagedAsync("Movies", "movies");
+        Directory.Delete(downloads);
+        await File.WriteAllTextAsync(downloads, "a file where the folder should be", Ct);
+
+        await AssertProblemAsync(await PostAsync(new { magnet = Magnet }), HttpStatusCode.Conflict, "downloads.folder_unavailable");
+        Engine.GetAll().Should().BeEmpty();
+    }
+
+    private async Task<string> AddManagedAsync(string name, string contentType)
+    {
+        var downloads = Path.Combine(_root, name + " downloads");
+        using var response = await _client.PostAsJsonAsync("/libraries", new
+        {
+            name,
+            kind = "managed",
+            contentType,
+            rootPaths = new[] { Path.Combine(_root, name) },
+            downloadPath = downloads,
+        }, Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
+        return downloads;
+    }
+
+    private async Task<string> SavePathOfAsync(string downloadId)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+        return (await db.Downloads.AsNoTracking().SingleAsync(d => d.Id == Guid.Parse(downloadId), Ct)).SavePath;
+    }
+
     /// <summary>A healthy interface path, as in <see cref="TorrentSettingsApiTests"/>.</summary>
     private async Task OpenGateAsync()
     {

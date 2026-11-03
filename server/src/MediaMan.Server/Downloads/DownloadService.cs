@@ -21,6 +21,9 @@ public enum DownloadFailure
     InvalidSource,
     Duplicate,
     DangerousFile,
+
+    /// <summary>The download folder can't be created or written, e.g. its drive is disconnected.</summary>
+    SaveFolderUnavailable,
 }
 
 /// <summary>The contract's <c>Download</c>; also the data of a <c>download.updated</c> event.</summary>
@@ -110,8 +113,15 @@ public sealed class DownloadService(
         }
 
         var settings = await TorrentSettings.LoadAsync(db, ct);
-        var savePath = options.Value.DownloadDirectory;
-        Directory.CreateDirectory(savePath);
+        var savePath = await SavePathAsync(targetTitleId, ct);
+        try
+        {
+            Directory.CreateDirectory(savePath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return (null, DownloadFailure.SaveFolderUnavailable);
+        }
         var seedTime = settings.SeedTimeLimitHours is { } hours ? TimeSpan.FromHours(hours) : (TimeSpan?)null;
         TorrentHandle handle;
         try
@@ -356,6 +366,29 @@ public sealed class DownloadService(
         var dto = Dto(row);
         events.Publish(UpdatedEventType, dto, Permissions.DownloadsCreate);
         return (dto, DownloadFailure.None);
+    }
+
+    /// <summary>
+    /// The download folder of the oldest Managed library that fits the target title (movies to a Movies or Mixed
+    /// library, shows to any other), else of any Managed library, else the data directory's (SPEC §7.7).
+    /// </summary>
+    private async Task<string> SavePathAsync(Guid? targetTitleId, CancellationToken ct)
+    {
+        var managed = await db.Libraries.AsNoTracking()
+            .Where(l => l.Kind == LibraryKind.Managed && l.DownloadPath != null)
+            .OrderBy(l => l.Id)
+            .Select(l => new { l.ContentType, l.DownloadPath })
+            .ToListAsync(ct);
+        var kind = targetTitleId is { } id
+            ? await db.Titles.Where(t => t.Id == id).Select(t => (TitleKind?)t.Kind).SingleOrDefaultAsync(ct)
+            : null;
+        var fits = managed.FirstOrDefault(l => kind switch
+        {
+            TitleKind.Movie => l.ContentType is ContentType.Movies or ContentType.Mixed,
+            TitleKind.Show => l.ContentType is not ContentType.Movies,
+            _ => false,
+        });
+        return (fits ?? managed.FirstOrDefault())?.DownloadPath ?? options.Value.DownloadDirectory;
     }
 
     private DownloadDto Dto(Download row) => DownloadDto.From(row, Live(row));

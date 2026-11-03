@@ -20,12 +20,11 @@ public static class LibraryRoots
             return "Enter the folder that holds your media.";
         }
 
-        if (!Path.IsPathFullyQualified(path))
+        if (FullPathProblem(path, out rootPath) is { } problem)
         {
-            return "Enter the full path to the folder, starting from the drive or root.";
+            return problem;
         }
 
-        rootPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         if (!Directory.Exists(rootPath))
         {
             return "This folder doesn't exist or can't be reached. Check the path, and that the drive is connected.";
@@ -42,6 +41,40 @@ public static class LibraryRoots
         }
 
         return null;
+    }
+
+    /// <summary>Why the path isn't a full path, or null with it normalized; the folder needn't exist.</summary>
+    public static string? FullPathProblem(string? path, out string fullPath)
+    {
+        fullPath = "";
+        path = path?.Trim();
+        if (string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path))
+        {
+            return "Enter the full path to the folder, starting from the drive or root.";
+        }
+
+        fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        return null;
+    }
+
+    /// <summary>
+    /// Creates a managed folder if it's missing and proves it's writable, or says why not. Call it only after the
+    /// folder is checked against every External root (SPEC §5).
+    /// </summary>
+    public static string? WriteProblem(string folder)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var probe = Path.Combine(folder, $".mediaman-write-{Guid.NewGuid():N}.tmp");
+            File.WriteAllBytes(probe, []);
+            File.Delete(probe);
+            return null;
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            return "MediaMan can't create or write to this folder. Give the account the server runs as permission to write here, or pick another folder.";
+        }
     }
 
     /// <summary>Why the root can't hold the server's data directory, or null; the cache and database must stay out of External roots.</summary>

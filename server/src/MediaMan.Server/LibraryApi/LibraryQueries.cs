@@ -75,7 +75,7 @@ public sealed class LibraryQueries(MediaManDbContext db, ScanCoordinator scans, 
     }
 
     private LibraryDto ToDto(Core.Domain.Library l) =>
-        new(l.Id, l.Name, Wire.Name(l.Kind), Wire.Name(l.ContentType), l.RootPaths, l.ScanIntervalMinutes, scans.Get(l.Id));
+        new(l.Id, l.Name, Wire.Name(l.Kind), Wire.Name(l.ContentType), l.RootPaths, l.ScanIntervalMinutes, scans.Get(l.Id), l.DownloadPath);
 
     private static ParsedGuess? ToGuess(ParsedRelease? p) => p is null
         ? null

@@ -140,6 +140,8 @@ public static class DownloadsEndpoints
             "This torrent is already in your downloads.", "Find it on the Downloads page."),
         DownloadFailure.DangerousFile => Problems.Result(StatusCodes.Status409Conflict, "downloads.file_dangerous", "This file stays skipped.",
             "The file could run a program if opened, so MediaMan never downloads it.", "Leave it skipped; choose another file or release if you need it."),
+        DownloadFailure.SaveFolderUnavailable => Problems.Result(StatusCodes.Status409Conflict, "downloads.folder_unavailable", "The download folder can't be used.",
+            "MediaMan can't create or write to the Managed library's download folder.", "Reconnect its drive, or pick another download folder in Settings → Libraries."),
         _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, "Not a failure."),
     };
 }

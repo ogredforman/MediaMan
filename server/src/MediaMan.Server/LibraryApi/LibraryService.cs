@@ -8,9 +8,11 @@ using Microsoft.Extensions.Options;
 
 namespace MediaMan.Server.LibraryApi;
 
-public sealed record LibraryCreateRequest(string? Name, string? ContentType, IReadOnlyList<string?>? RootPaths, int? ScanIntervalMinutes);
+public sealed record LibraryCreateRequest(
+    string? Name, string? ContentType, IReadOnlyList<string?>? RootPaths, int? ScanIntervalMinutes, string? Kind = null, string? DownloadPath = null);
 
-public sealed record LibraryUpdateRequest(string? Name, string? ContentType, IReadOnlyList<string?>? RootPaths, int? ScanIntervalMinutes);
+public sealed record LibraryUpdateRequest(
+    string? Name, string? ContentType, IReadOnlyList<string?>? RootPaths, int? ScanIntervalMinutes, string? DownloadPath = null);
 
 public enum LibraryFailure
 {
@@ -58,13 +60,26 @@ public sealed class LibraryService(
             errors["contentType"] = [ContentTypeMessage];
         }
 
+        var kind = LibraryKind.External;
+        if (request.Kind is not null && !Wire.TryParse(request.Kind, out kind))
+        {
+            errors["kind"] = ["Choose External (MediaMan only reads it) or Managed (downloads are organized into it)."];
+        }
+
         var name = ReadName(request.Name, errors);
         var interval = ReadInterval(request.ScanIntervalMinutes, errors);
 
         await _writes.WaitAsync(ct);
         try
         {
-            var roots = await ReadRootsAsync(request.RootPaths, libraryId: null, errors, ct);
+            var others = await OthersAsync(libraryId: null, ct);
+            var roots = ReadRoots(request.RootPaths, kind, others, errors);
+            var downloadPath = ReadDownloadPath(kind, request.DownloadPath, required: true, roots, others, errors);
+            if (errors.Count == 0 && kind == LibraryKind.Managed)
+            {
+                PrepareManagedFolders(roots[0], downloadPath!, errors);
+            }
+
             if (errors.Count > 0)
             {
                 return new LibraryOutcome(null, LibraryFailure.Invalid, errors);
@@ -74,10 +89,11 @@ public sealed class LibraryService(
             {
                 Id = Ids.New(clock),
                 Name = name ?? LibraryRoots.NameOf(roots[0]),
-                Kind = LibraryKind.External,
+                Kind = kind,
                 ContentType = contentType,
                 RootPaths = roots,
                 ScanIntervalMinutes = interval ?? DefaultScanIntervalMinutes,
+                DownloadPath = downloadPath,
             };
             db.Libraries.Add(library);
             await db.SaveChangesAsync(ct);
@@ -111,7 +127,12 @@ public sealed class LibraryService(
 
             var name = request.Name is null ? null : ReadName(request.Name, errors) ?? Invalid(errors, "name", "Enter a name for the library.");
             var interval = ReadInterval(request.ScanIntervalMinutes, errors);
-            var roots = request.RootPaths is null ? null : await ReadRootsAsync(request.RootPaths, libraryId, errors, ct);
+            var others = await OthersAsync(libraryId, ct);
+            var roots = request.RootPaths is null ? null : ReadRoots(request.RootPaths, library.Kind, others, errors);
+
+            // New roots are checked against the download folder too, so it's read again when either changes.
+            var downloadInput = request.DownloadPath ?? (roots is null ? null : library.DownloadPath);
+            var downloadPath = ReadDownloadPath(library.Kind, downloadInput, required: false, roots ?? library.RootPaths, others, errors);
             if (errors.Count > 0)
             {
                 return new LibraryOutcome(null, LibraryFailure.Invalid, errors);
@@ -124,9 +145,19 @@ public sealed class LibraryService(
                 return LibraryOutcome.Failed(LibraryFailure.ScanRunning);
             }
 
+            if (library.Kind == LibraryKind.Managed && downloadInput is not null)
+            {
+                PrepareManagedFolders((roots ?? library.RootPaths)[0], downloadPath!, errors);
+                if (errors.Count > 0)
+                {
+                    return new LibraryOutcome(null, LibraryFailure.Invalid, errors);
+                }
+            }
+
             library.Name = name ?? library.Name;
             library.ContentType = contentType;
             library.ScanIntervalMinutes = interval ?? library.ScanIntervalMinutes;
+            library.DownloadPath = downloadPath ?? library.DownloadPath;
             if (roots is not null)
             {
                 library.RootPaths = roots;
@@ -235,8 +266,8 @@ public sealed class LibraryService(
     }
 
     /// <summary>The normalized roots, with an error per bad root keyed <c>rootPaths[N]</c>, or for the list as <c>rootPaths</c>.</summary>
-    private async Task<List<string>> ReadRootsAsync(
-        IReadOnlyList<string?>? paths, Guid? libraryId, Dictionary<string, string[]> errors, CancellationToken ct)
+    private List<string> ReadRoots(
+        IReadOnlyList<string?>? paths, LibraryKind kind, List<OtherLibrary> others, Dictionary<string, string[]> errors)
     {
         if (paths is null || paths.Count == 0)
         {
@@ -250,16 +281,23 @@ public sealed class LibraryService(
             return [];
         }
 
-        var others = await db.Libraries.AsNoTracking()
-            .Where(l => l.Id != libraryId)
-            .Select(l => new { l.Name, l.RootPaths })
-            .ToListAsync(ct);
+        if (kind == LibraryKind.Managed && paths.Count > 1)
+        {
+            errors["rootPaths"] = ["A Managed library has one folder, where downloads are organized. Add another Managed library for another folder."];
+            return [];
+        }
+
         var dataDirectory = options.Value.DataDirectory;
         var roots = new List<string>(paths.Count);
         for (var i = 0; i < paths.Count; i++)
         {
             var key = $"rootPaths[{i}]";
-            if (LibraryRoots.PathProblem(paths[i], out var root) is { } problem)
+
+            // A Managed root is created if it's missing, once it's known to be clear of every other library.
+            var problem = kind == LibraryKind.Managed
+                ? LibraryRoots.FullPathProblem(paths[i], out var root)
+                : LibraryRoots.PathProblem(paths[i], out root);
+            if (problem is not null)
             {
                 errors[key] = [problem];
                 continue;
@@ -279,12 +317,78 @@ public sealed class LibraryService(
             {
                 errors[key] = [$"This folder overlaps the library '{other.Name}'. Each folder can belong to one library only; change that library first."];
             }
+            else if (others.FirstOrDefault(o => o.DownloadPath is { } d && LibraryRoots.Overlap(d, root)) is { } downloader)
+            {
+                errors[key] = [$"This folder overlaps the download folder of the library '{downloader.Name}'. Pick a folder outside it."];
+            }
 
             roots.Add(root);
         }
 
         return roots;
     }
+
+    /// <summary>A Managed library's normalized download folder, with an error keyed <c>downloadPath</c>; always null for an External library.</summary>
+    private string? ReadDownloadPath(
+        LibraryKind kind, string? path, bool required, IReadOnlyList<string> roots, List<OtherLibrary> others, Dictionary<string, string[]> errors)
+    {
+        var dataDirectory = options.Value.DataDirectory;
+        if (kind != LibraryKind.Managed)
+        {
+            return path is null ? null : Invalid(errors, "downloadPath", "Only a Managed library has a download folder. Remove it, or make the library Managed.");
+        }
+
+        if (path is null)
+        {
+            return required ? Invalid(errors, "downloadPath", "Choose the folder torrents download to and seed from.") : null;
+        }
+
+        if (LibraryRoots.FullPathProblem(path, out var folder) is { } problem)
+        {
+            return Invalid(errors, "downloadPath", problem);
+        }
+
+        // Unfinished downloads must never be scanned, and nothing may be written into another library's folders.
+        if (roots.Any(r => LibraryRoots.Overlap(r, folder)))
+        {
+            return Invalid(errors, "downloadPath", "The download folder can't be inside the library's folder, or contain it. Pick a folder outside it.");
+        }
+
+        if (others.FirstOrDefault(o => o.RootPaths.Any(r => LibraryRoots.Overlap(r, folder))) is { } other)
+        {
+            return Invalid(errors, "downloadPath", $"This folder overlaps the library '{other.Name}'. Pick a download folder outside every library.");
+        }
+
+        // A torrent's own folder name could otherwise land on the database or key.
+        if (LibraryRoots.IsUnder(Path.GetFullPath(dataDirectory), folder))
+        {
+            return Invalid(errors, "downloadPath", "This folder contains MediaMan's own data folder. Pick a download folder outside it.");
+        }
+
+        return folder;
+    }
+
+    /// <summary>Creates a Managed library's folders if missing and checks they're writable; call only once both are validated.</summary>
+    private static void PrepareManagedFolders(string root, string downloadPath, Dictionary<string, string[]> errors)
+    {
+        if (LibraryRoots.WriteProblem(root) is { } rootProblem)
+        {
+            errors["rootPaths[0]"] = [rootProblem];
+        }
+
+        if (LibraryRoots.WriteProblem(downloadPath) is { } downloadProblem)
+        {
+            errors["downloadPath"] = [downloadProblem];
+        }
+    }
+
+    private sealed record OtherLibrary(string Name, List<string> RootPaths, string? DownloadPath);
+
+    private Task<List<OtherLibrary>> OthersAsync(Guid? libraryId, CancellationToken ct) =>
+        db.Libraries.AsNoTracking()
+            .Where(l => l.Id != libraryId)
+            .Select(l => new OtherLibrary(l.Name, l.RootPaths, l.DownloadPath))
+            .ToListAsync(ct);
 
     private static string? Invalid(Dictionary<string, string[]> errors, string key, string message)
     {

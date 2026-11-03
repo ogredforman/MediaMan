@@ -464,8 +464,9 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '409':
           description: |
-            The torrent is already a download (`downloads.duplicate`), or the VPN gate isn't open, so torrents can't
-            start (`downloads.vpn_not_ready`).
+            The torrent is already a download (`downloads.duplicate`), the VPN gate isn't open, so torrents can't
+            start (`downloads.vpn_not_ready`), or the download folder can't be created or written, e.g. its drive is
+            disconnected (`downloads.folder_unavailable`).
           content:
             application/problem+json:
               schema:
@@ -992,11 +993,15 @@ paths:
           $ref: '#/components/responses/Problem'
     post:
       operationId: createLibrary
-      summary: Adds an External library of one or more folders and queues its first scan (SPEC §8 libraries).
+      summary: Adds an External or Managed library and queues its first scan (SPEC §8 libraries).
       description: |
         Each root must be a full path to a folder the server can read. Roots can't overlap: a folder can't be inside,
-        or contain, another root of this or any other library, or contain the server's data directory. MediaMan only
-        reads an External library (SPEC §5). Managed libraries arrive in a later stage.
+        or contain, another root or download folder of this or any other library, or contain the server's data
+        directory. MediaMan only reads an External library (SPEC §5).
+
+        A Managed library is where downloads are imported, as `Movies/Title (Year)/` and `Shows/Title (Year)/Season NN/`
+        under its single root (SPEC §7.7). It has exactly one root and a `downloadPath` where torrents download and
+        seed; both are created if missing and must be writable, and the download folder can't overlap any library's root.
       tags: [library]
       x-permission: library.manage
       requestBody:
@@ -1020,7 +1025,8 @@ paths:
         '400':
           description: |
             Some fields are invalid (`library.invalid`). `errors` is keyed by field (`name`, `contentType`,
-            `rootPaths`, `rootPaths[N]` for the Nth root from 0, `scanIntervalMinutes`) so each message can be shown inline.
+            `rootPaths`, `rootPaths[N]` for the Nth root from 0, `scanIntervalMinutes`, `kind`, `downloadPath`) so each
+            message can be shown inline.
           content:
             application/problem+json:
               schema:
@@ -1049,11 +1055,12 @@ paths:
           $ref: '#/components/responses/Problem'
     patch:
       operationId: updateLibrary
-      summary: Renames a library or changes its content type, roots or scan interval.
+      summary: Renames a library or changes its content type, roots, scan interval or download folder.
       description: |
         Fields left out stay as they are. `rootPaths` replaces the whole list and follows the same rules as creating a
         library. Files under a removed root leave the library at once; nothing on disk is touched (SPEC §5). Adding a
         root queues a scan. Roots can't change while the library's scan is running (`409` `library.scan_running`).
+        `downloadPath` applies to a Managed library only and affects new downloads.
       tags: [library]
       x-permission: library.manage
       parameters:
@@ -2472,6 +2479,9 @@ components:
         scanIntervalMinutes:
           type: integer
           minimum: 0
+        downloadPath:
+          type: string
+          description: Where a Managed library's torrents download and seed (SPEC §7.7). Absent for an External library.
         scan:
           $ref: '#/components/schemas/ScanState'
 
@@ -2484,6 +2494,13 @@ components:
           type: string
           maxLength: 100
           description: Defaults to the first root's folder name.
+        kind:
+          $ref: '#/components/schemas/LibraryKind'
+          description: Defaults to `external`.
+        downloadPath:
+          type: string
+          minLength: 1
+          description: Required for a Managed library and not allowed for an External one; a full path, e.g. `D:\Downloads`.
         contentType:
           $ref: '#/components/schemas/ContentType'
         rootPaths:
@@ -2517,6 +2534,10 @@ components:
             minLength: 1
         scanIntervalMinutes:
           type: integer
+        downloadPath:
+          type: string
+          minLength: 1
+          description: A Managed library's download folder; not allowed for an External library.
 
     LibraryPage:
       type: object

@@ -33,6 +33,9 @@ public class Library
     public List<string> RootPaths { get; set; } = [];
     public int ScanIntervalMinutes { get; set; }
 
+    /// <summary>Where a Managed library's torrents download and seed from (SPEC §7.7); null for an External library.</summary>
+    public string? DownloadPath { get; set; }
+
     /// <summary>When the scan in progress started; still set at startup means the last scan was interrupted, so it resumes.</summary>
     public DateTimeOffset? ScanStartedAt { get; set; }
 

@@ -21,7 +21,7 @@ public sealed class MediaManOptions
     /// <summary>Copies of the database taken before an upgrade changes its schema (SPEC §9 resilience).</summary>
     public string BackupDirectory => Path.Combine(DataDirectory, "backups");
 
-    /// <summary>Where torrents download to until Managed libraries bring their own download folder (PLAN 3.8).</summary>
+    /// <summary>Where torrents download to while no Managed library has a download folder for them (SPEC §7.7).</summary>
     public string DownloadDirectory => Path.Combine(DataDirectory, "downloads");
 
     /// <summary>Dev configuration (SPEC §8 setup [P]); honoured only in the Development environment of a Debug build.</summary>

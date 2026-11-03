@@ -9,6 +9,7 @@ using MediaMan.Playback.Probing;
 using MediaMan.Server.LibraryApi;
 using MediaMan.Server.Scanning;
 using MediaMan.Server.Tests.Conformance;
+using MediaMan.Server.Torrents;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,6 +22,7 @@ namespace MediaMan.Server.Tests;
 public sealed class ScanApiTests : IAsyncLifetime
 {
     private readonly string _media = Path.Combine(Path.GetTempPath(), "mediaman-tests", "media-" + Guid.NewGuid().ToString("N"));
+    private readonly string _managed = Path.Combine(Path.GetTempPath(), "mediaman-tests", "managed-" + Guid.NewGuid().ToString("N"));
     private readonly MediaManFactory _factory;
     private readonly Guid _libraryId = Guid.NewGuid();
     private HttpClient _client = null!;
@@ -77,6 +79,11 @@ public sealed class ScanApiTests : IAsyncLifetime
         {
             SetReadOnly(_media, readOnly: false);
             Directory.Delete(_media, recursive: true);
+        }
+
+        if (Directory.Exists(_managed))
+        {
+            Directory.Delete(_managed, recursive: true);
         }
     }
 
@@ -140,6 +147,27 @@ public sealed class ScanApiTests : IAsyncLifetime
         var before = Snapshot(_media);
 
         await ScanAndWaitAsync();
+
+        // A Managed library beside it: folders inside the External root are refused before anything is created, and
+        // a download lands in the Managed download folder. Imports join this test with PLAN 3.9.
+        foreach (var (root, downloads) in new[] { (Path.Combine(_media, "Managed"), Path.Combine(_managed, "Downloads")), (Path.Combine(_managed, "Library"), Path.Combine(_media, "Downloads")) })
+        {
+            using var refused = await _client.PostAsJsonAsync("/libraries", new { kind = "managed", contentType = "mixed", rootPaths = new[] { root }, downloadPath = downloads }, Ct);
+            refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        using var managed = await _client.PostAsJsonAsync("/libraries",
+            new { kind = "managed", contentType = "mixed", rootPaths = new[] { Path.Combine(_managed, "Library") }, downloadPath = Path.Combine(_managed, "Downloads") }, Ct);
+        managed.StatusCode.Should().Be(HttpStatusCode.Created);
+        _factory.NetworkInterfaces.Set("wg0", "WireGuard", "10.64.0.2");
+        (await _client.PutAsJsonAsync("/settings/vpn", new { mode = "interface", interfaceId = "wg0" }, Ct)).Dispose();
+        var gate = _factory.Services.GetRequiredService<VpnGate>();
+        gate.RequestCheck();
+        await gate.TickAsync(Ct);
+        var hash = _factory.TorrentEngine.Declare(new MagnetLink("magnet:?xt=urn:btih:" + new string('a', 40)), "Heat", [new FakeTorrentFile("Heat.1995.mkv", 1000)]);
+        using var download = await _client.PostAsJsonAsync("/downloads", new { magnet = "magnet:?xt=urn:btih:" + new string('a', 40) }, Ct);
+        download.StatusCode.Should().Be(HttpStatusCode.Created);
+        _factory.TorrentEngine.Advance(hash, 100);
 
         Snapshot(_media).Should().Equal(before);
         var counts = _factory.Services.GetRequiredService<ScanCoordinator>().Get(_libraryId).LastScan!.Counts;

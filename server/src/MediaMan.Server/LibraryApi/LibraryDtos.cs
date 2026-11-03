@@ -17,7 +17,8 @@ public sealed record LibraryDto(
     string ContentType,
     IReadOnlyList<string> RootPaths,
     int ScanIntervalMinutes,
-    ScanState Scan);
+    ScanState Scan,
+    string? DownloadPath = null);
 
 public sealed record ScanState(string State, string? Phase, DateTimeOffset? StartedAt, ScanSummary? LastScan);
 
