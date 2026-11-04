@@ -79,6 +79,19 @@ describe('DownloadsPage', () => {
     expect(sent).toEqual([{ torrentFile: btoa('d4:infod4:name3:abcee') }]);
   });
 
+  it('says when a .torrent file cannot be read and what to do', async () => {
+    const user = userEvent.setup();
+    const sent = recordCreates();
+    renderApp('/downloads');
+
+    const file = new File(['x'], 'gone.torrent', { type: 'application/x-bittorrent' });
+    file.arrayBuffer = () => Promise.reject(new Error('file moved'));
+    await user.upload(await screen.findByLabelText('Choose a .torrent file'), file);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't read that .torrent file. Choose it again");
+    expect(sent).toEqual([]);
+  });
+
   it('says why a download could not start and what to do', async () => {
     const user = userEvent.setup();
     mockDownloads.setVpn({ state: 'blocked', reason: 'interface', mode: 'interface' });
@@ -147,6 +160,14 @@ describe('DownloadsPage', () => {
     renderApp('/downloads');
     await row('Active', 'Dune.2021.2160p.WEB-DL');
     expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+  });
+
+  it('hides the add form without downloads.create', async () => {
+    mockSettings.setPermissions([]);
+    const { queryClient } = renderApp('/downloads');
+    await waitFor(() => { expect(queryClient.getQueryData(getGetAccountQueryKey())).toBeDefined(); });
+    await row('Active', 'Dune.2021.2160p.WEB-DL');
+    expect(screen.queryByRole('form', { name: 'Add a download' })).not.toBeInTheDocument();
   });
 
   it('hides the Downloads link without downloads.create', async () => {

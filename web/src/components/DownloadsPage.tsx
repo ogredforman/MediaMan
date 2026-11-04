@@ -53,6 +53,7 @@ function AddDownload() {
   const magnetId = useId();
   const fileId = useId();
   const [magnet, setMagnet] = useState('');
+  const [fileError, setFileError] = useState(false);
   const create = useCreateDownload({
     mutation: {
       onSuccess: (download) => {
@@ -64,6 +65,7 @@ function AddDownload() {
 
   const addMagnet = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setFileError(false);
     if (magnet.trim() !== '') create.mutate({ data: { magnet: magnet.trim() } });
   };
 
@@ -94,11 +96,21 @@ function AddDownload() {
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = '';
-              if (file !== undefined) void readBase64(file).then((torrentFile) => { create.mutate({ data: { torrentFile } }); });
+              setFileError(false);
+              if (file !== undefined)
+                readBase64(file).then(
+                  (torrentFile) => { create.mutate({ data: { torrentFile } }); },
+                  () => { setFileError(true); },
+                );
             }}
           />
         </label>
       </div>
+      {fileError && (
+        <p role="alert" className="text-sm text-highlight">
+          Couldn't read that .torrent file. Choose it again, or paste its magnet link instead.
+        </p>
+      )}
       {create.isError && <ProblemAlert error={create.error} />}
     </form>
   );
@@ -178,14 +190,16 @@ function RemoveDialog({ download, onClose }: { download: Download; onClose: () =
 /** Downloads (SPEC §11): add by magnet or .torrent, then active, seeding and completed lists, kept live by events. */
 export function DownloadsPage() {
   const downloads = useListDownloads();
-  const canManage = hasPermission(useAccount().data, 'downloads.manage');
+  const account = useAccount().data;
+  const canCreate = hasPermission(account, 'downloads.create');
+  const canManage = hasPermission(account, 'downloads.manage');
   const [removing, setRemoving] = useState<Download>();
   const listId = useId();
 
   return (
     <div className="flex flex-col gap-6 px-8 py-6">
       <h1 className="text-2xl font-semibold">Downloads</h1>
-      <AddDownload />
+      {canCreate && <AddDownload />}
       {downloads.isPending && <p role="status">Loading downloads…</p>}
       {downloads.isError && <ProblemAlert error={downloads.error} />}
       {downloads.data !== undefined &&
