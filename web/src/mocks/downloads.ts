@@ -1,0 +1,151 @@
+import { http, HttpResponse } from 'msw';
+import type { CreateDownloadRequest, Download, VpnStatus } from '../api/mediaman.schemas';
+import { mockAccount } from './settings';
+
+const problem = (body: Record<string, unknown> & { status: number }) =>
+  HttpResponse.json(body, { status: body.status, headers: { 'Content-Type': 'application/problem+json' } });
+
+const downloadId = (n: number) => `01920000-0000-7000-8000-${String(700 + n).padStart(12, '0')}`;
+const hashOf = (n: number) => n.toString(16).padStart(40, '0');
+const gb = 1024 ** 3;
+
+function download(n: number, overrides: Partial<Download>): Download {
+  return {
+    id: downloadId(n),
+    infoHash: hashOf(n),
+    name: `Download ${String(n)}`,
+    state: 'downloading',
+    progress: 0,
+    totalBytes: 0,
+    downloadedBytes: 0,
+    downloadRateBytesPerSecond: 0,
+    uploadRateBytesPerSecond: 0,
+    peers: 0,
+    seeds: 0,
+    ratio: 0,
+    requestedBy: mockAccount.id,
+    files: [],
+    ...overrides,
+  };
+}
+
+/** The downloads after every `reset`, newest first: one downloading, one seeding, one completed. */
+export const mockDownloadList: Download[] = [
+  download(1, {
+    name: 'Dune.2021.2160p.WEB-DL',
+    progress: 0.42,
+    totalBytes: 20 * gb,
+    downloadedBytes: 8.4 * gb,
+    downloadRateBytesPerSecond: 5 * 1024 ** 2,
+    uploadRateBytesPerSecond: 200 * 1024,
+    peers: 12,
+    seeds: 30,
+    etaSeconds: 2340,
+    files: [{ index: 0, path: 'Dune.2021.2160p.WEB-DL.mkv', sizeBytes: 20 * gb, progress: 0.42, priority: 'normal', dangerous: false }],
+  }),
+  download(2, {
+    name: 'The.Office.S01.1080p.BluRay',
+    state: 'seeding',
+    progress: 1,
+    totalBytes: 6 * gb,
+    downloadedBytes: 6 * gb,
+    uploadRateBytesPerSecond: 64 * 1024,
+    peers: 3,
+    ratio: 0.6,
+  }),
+  download(3, { name: 'Arrival.2016.1080p.WEB-DL', state: 'completed', progress: 1, totalBytes: 4 * gb, downloadedBytes: 4 * gb, ratio: 1 }),
+];
+
+/**
+ * Downloads and the VPN gate as the server keeps them: `GET`/`POST /downloads`, `DELETE /downloads/{id}` and
+ * `GET /vpn/status` (healthy until `setVpn`). Adding needs an open gate and refuses a torrent already added.
+ * `reset` restores `mockDownloadList` and a healthy gate.
+ */
+export function createDownloadsStore() {
+  let downloads: Download[] = [];
+  let vpn: VpnStatus = { state: 'healthy', mode: 'interface' };
+  let next = 100;
+
+  const reset = () => {
+    downloads = [...mockDownloadList];
+    vpn = { state: 'healthy', mode: 'interface', checkedAt: '2026-10-06T12:00:00Z' };
+    next = 100;
+  };
+  reset();
+
+  const handlers = [
+    http.get('*/vpn/status', () => HttpResponse.json(vpn)),
+    http.get('*/downloads', () => HttpResponse.json({ items: downloads })),
+    http.post('*/downloads', async ({ request }) => {
+      const body = (await request.json()) as CreateDownloadRequest;
+      if ((body.magnet === undefined) === (body.torrentFile === undefined)) {
+        return problem({
+          title: 'Add a magnet link or a .torrent file.',
+          status: 400,
+          code: 'bad_request',
+          action: 'Paste a magnet link, or choose a .torrent file.',
+          errors: { magnet: ['Send exactly one of a magnet link and a .torrent file.'] },
+        });
+      }
+      const hash = body.magnet === undefined ? hashOf(next) : /urn:btih:([0-9a-f]{40})/i.exec(body.magnet)?.[1]?.toLowerCase();
+      if (hash === undefined) {
+        return problem({
+          title: "That isn't a torrent.",
+          status: 400,
+          code: 'downloads.invalid_source',
+          detail: 'The magnet link has no BitTorrent info hash.',
+          action: 'Copy the whole magnet link, starting with magnet:?xt=urn:btih:, and try again.',
+        });
+      }
+      if (vpn.state !== 'healthy' && vpn.state !== 'unprotected') {
+        return problem({
+          title: "Torrents can't start yet.",
+          status: 409,
+          code: 'downloads.vpn_not_ready',
+          detail: "The VPN path isn't ready, so the torrent engine isn't running.",
+          action: 'Check the VPN in Settings → Torrents and VPN, then try again.',
+        });
+      }
+      if (downloads.some((d) => d.infoHash === hash)) {
+        return problem({
+          title: 'This torrent is already downloading.',
+          status: 409,
+          code: 'downloads.duplicate',
+          action: 'Find it in the list below.',
+        });
+      }
+      const added = download(next++, {
+        infoHash: hash,
+        name: body.magnet === undefined ? 'Uploaded torrent' : 'Magnet link',
+        state: body.magnet === undefined ? 'queued' : 'fetchingMetadata',
+        targetTitleId: body.targetTitleId,
+      });
+      downloads = [added, ...downloads];
+      return HttpResponse.json(added, { status: 201 });
+    }),
+    http.delete('*/downloads/:downloadId', ({ params }) => {
+      const before = downloads.length;
+      downloads = downloads.filter((d) => d.id !== params.downloadId);
+      if (downloads.length === before) {
+        return problem({
+          title: 'Download not found.',
+          status: 404,
+          code: 'downloads.not_found',
+          detail: "The download isn't there any more.",
+          action: 'Reload the page.',
+        });
+      }
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ];
+
+  return {
+    handlers,
+    reset,
+    setVpn(status: VpnStatus) {
+      vpn = status;
+    },
+  };
+}
+
+export const mockDownloads = createDownloadsStore();

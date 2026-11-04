@@ -25,7 +25,7 @@ export function PickPoster({ pick, className }: { pick: { name?: string; posterU
 const focusable = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** A modal over the page: focus moves to its heading and stays inside; Escape closes it and focus goes back. */
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -88,7 +88,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function ProblemAlert({ error }: { error: ApiError }) {
+export function ProblemAlert({ error }: { error: ApiError }) {
   const { problem } = error;
   return (
     <div role="alert" className="flex flex-col gap-1 text-sm">

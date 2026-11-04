@@ -1,6 +1,8 @@
 import { Link, useNavigate, useRouterState, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useGetHealth, useListProfiles, useLogout } from '../api/mediaman';
+import type { Permission } from '../api/mediaman.schemas';
+import { hasPermission, useAccount } from '../lib/account';
 import { clearTokens } from '../lib/session';
 import { useSignedIn } from '../lib/useSession';
 import { HeaderPopover } from './HeaderPopover';
@@ -8,19 +10,22 @@ import { Logo } from './Logo';
 import { AvatarTile } from './ProfilePicker';
 import { LibrariesMenu } from './ScanStatus';
 import { TitleBarStrip } from './TitleBarStrip';
+import { VpnBadge, VpnBanner } from './VpnStatus';
 
-const navLinks = [
+const navLinks: readonly { to: '/' | '/movies' | '/shows' | '/downloads' | '/attention' | '/settings'; label: string; permission?: Permission }[] = [
   { to: '/', label: 'Home' },
   { to: '/movies', label: 'Movies' },
   { to: '/shows', label: 'Shows' },
+  { to: '/downloads', label: 'Downloads', permission: 'downloads.create' },
   { to: '/attention', label: 'Needs attention' },
   { to: '/settings', label: 'Settings' },
-] as const;
+];
 
 const menuItemClass =
   'block w-full rounded-card px-3 py-1.5 text-left text-fg-muted transition-colors duration-(--motion-fast) hover:bg-bg hover:text-fg focus-visible:outline-2 focus-visible:outline-highlight disabled:opacity-50';
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const account = useAccount().data;
   return (
     <div className="flex min-h-screen flex-col">
       {/* Sticky and opaque, so the page scrolls under it; above page content, below modals (z-50). In the desktop app
@@ -34,7 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <nav aria-label="Main">
             <ul className="flex gap-2">
-              {navLinks.map((link) => (
+              {navLinks.filter((link) => hasPermission(account, link.permission)).map((link) => (
                 <li key={link.to}>
                   <Link
                     to={link.to}
@@ -49,10 +54,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
           <SearchField />
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            <VpnBadge />
             <LibrariesMenu />
             <ProfileMenu />
           </div>
         </header>
+        <VpnBanner />
       </div>
       <main className="flex-1">{children}</main>
       <footer className="px-8 py-3 text-sm text-fg-muted">

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useListLibraries, useStartLibraryScan } from '../api/mediaman';
 import type { Library, ScanStatePhase } from '../api/mediaman.schemas';
-import { applyLibraryUpdate } from '../lib/useLiveScanProgress';
+import { applyLibraryUpdate } from '../lib/useLiveEvents';
 import { HeaderPopover } from './HeaderPopover';
 
 const phaseLabels: Record<ScanStatePhase, string> = {
@@ -83,7 +83,7 @@ function failedSummary(failed: Library[]): string | undefined {
 
 /**
  * The header's Libraries dropdown: a summary (scanning, or an alert when a last scan failed) beside a button opening
- * each library's scan state and a Scan button; `useLiveScanProgress` keeps it current (SPEC §11).
+ * each library's scan state and a Scan button; `useLiveEvents` keeps it current (SPEC §11).
  */
 export function LibrariesMenu() {
   const libraries = useListLibraries();

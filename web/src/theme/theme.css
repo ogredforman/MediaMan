@@ -10,6 +10,8 @@
   --color-surface: #17121f;
   --color-accent: #8b5cf6;
   --color-highlight: #c4b5fd;
+  /* The VPN banner and other alarms; fg text on it meets WCAG AA. */
+  --color-danger: #b91c1c;
   /* Text on bg/surface; both meet WCAG AA contrast against either (SPEC §9). */
   --color-fg: #f4f1fa;
   --color-fg-muted: #a79fb8;

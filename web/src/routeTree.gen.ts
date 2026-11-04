@@ -17,6 +17,7 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAttentionRouteImport } from './routes/_app/attention'
+import { Route as AppDownloadsRouteImport } from './routes/_app/downloads'
 import { Route as AppMoviesRouteImport } from './routes/_app/movies'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
@@ -67,6 +68,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppAttentionRoute = AppAttentionRouteImport.update({
   id: '/attention',
   path: '/attention',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDownloadsRoute = AppDownloadsRouteImport.update({
+  id: '/downloads',
+  path: '/downloads',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMoviesRoute = AppMoviesRouteImport.update({
@@ -138,6 +144,7 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
   '/attention': typeof AppAttentionRoute
+  '/downloads': typeof AppDownloadsRoute
   '/movies': typeof AppMoviesRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
@@ -158,6 +165,7 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
   '/attention': typeof AppAttentionRoute
+  '/downloads': typeof AppDownloadsRoute
   '/movies': typeof AppMoviesRoute
   '/search': typeof AppSearchRoute
   '/shows': typeof AppShowsRoute
@@ -180,6 +188,7 @@ export interface FileRoutesById {
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
   '/_app/attention': typeof AppAttentionRoute
+  '/_app/downloads': typeof AppDownloadsRoute
   '/_app/movies': typeof AppMoviesRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
@@ -204,6 +213,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/sign-in'
     | '/attention'
+    | '/downloads'
     | '/movies'
     | '/search'
     | '/settings'
@@ -224,6 +234,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/sign-in'
     | '/attention'
+    | '/downloads'
     | '/movies'
     | '/search'
     | '/shows'
@@ -245,6 +256,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/sign-in'
     | '/_app/attention'
+    | '/_app/downloads'
     | '/_app/movies'
     | '/_app/search'
     | '/_app/settings'
@@ -325,6 +337,13 @@ declare module '@tanstack/react-router' {
       path: '/attention'
       fullPath: '/attention'
       preLoaderRoute: typeof AppAttentionRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/downloads': {
+      id: '/_app/downloads'
+      path: '/downloads'
+      fullPath: '/downloads'
+      preLoaderRoute: typeof AppDownloadsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/movies': {
@@ -440,6 +459,7 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppAttentionRoute: typeof AppAttentionRoute
+  AppDownloadsRoute: typeof AppDownloadsRoute
   AppMoviesRoute: typeof AppMoviesRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
@@ -450,6 +470,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAttentionRoute: AppAttentionRoute,
+  AppDownloadsRoute: AppDownloadsRoute,
   AppMoviesRoute: AppMoviesRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,

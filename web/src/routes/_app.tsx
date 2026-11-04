@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router';
 import { AppShell } from '../components/AppShell';
 import { probeSession } from '../lib/sessionProbe';
-import { useLiveScanProgress } from '../lib/useLiveScanProgress';
+import { useLiveEvents } from '../lib/useLiveEvents';
 import { useRedirectOnSignOut } from '../lib/useSession';
 
 // Every page inside the shell. A session that hasn't picked a profile goes to the picker first (SPEC §7.11 step 3);
@@ -18,7 +18,7 @@ export const Route = createFileRoute('/_app')({
 });
 
 function AppLayout() {
-  useLiveScanProgress();
+  useLiveEvents();
   useRedirectOnSignOut();
   return (
     <AppShell>
