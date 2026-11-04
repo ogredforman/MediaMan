@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
+import { getGetVpnStatusQueryKey } from '../api/mediaman';
 import { Permission, type TorrentSettings, type VpnSettingsRequest } from '../api/mediaman.schemas';
 import { mockDownloads } from '../mocks/downloads';
 import { server } from '../mocks/node';
@@ -46,11 +47,21 @@ describe('Settings → Torrents and VPN', () => {
   it('runs the leak check on demand', async () => {
     const sent = record<undefined>('post', '*/vpn/leak-check');
     const user = userEvent.setup();
-    renderApp('/settings/torrents');
+    const { queryClient } = renderApp('/settings/torrents');
 
     await user.click(await screen.findByRole('button', { name: 'Run the leak check now' }));
-    expect(await screen.findByText('Checking now. The result shows here within a few seconds.')).toBeInTheDocument();
+    const note = 'Checking now. The result shows here within a few seconds.';
+    expect(await screen.findByText(note)).toBeInTheDocument();
     expect(sent).toHaveLength(1);
+
+    // The next `vpn.status` (here the same state again) carries the result and ends the note.
+    act(() => {
+      const key = getGetVpnStatusQueryKey();
+      queryClient.setQueryData(key, queryClient.getQueryData(key), { updatedAt: Date.now() + 1000 });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+    });
   });
 
   it('offers no leak check while no VPN path is set', async () => {
@@ -110,9 +121,27 @@ describe('Settings → Torrents and VPN', () => {
     renderApp('/settings/torrents');
     const form = await vpnForm();
 
-    expect(await within(form).findByRole('option', { name: 'gone (not connected now)' })).toBeInTheDocument();
+    // Gone from the list, so there's no name; a raw adapter id means nothing to people.
+    expect(await within(form).findByRole('option', { name: 'Your saved adapter (not connected now)' })).toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
     expect(await within(form).findByText(/Choose one of the network adapters this server has now/)).toBeInTheDocument();
+  });
+
+  it('names a saved adapter the server lists but that has no IPv4 address now', async () => {
+    server.use(
+      http.get('*/settings/vpn', () =>
+        HttpResponse.json({
+          mode: 'interface',
+          interfaceId: 'wifi',
+          socksPasswordSet: false,
+          leakCheckIntervalSeconds: 300,
+          leakCheckUrl: 'https://api.ipify.org',
+        }),
+      ),
+    );
+    renderApp('/settings/torrents');
+
+    expect(await within(await vpnForm()).findByRole('option', { name: 'Wi-Fi (not connected now)' })).toBeInTheDocument();
   });
 
   it('saves speed and seeding limits, with an empty field meaning no limit', async () => {

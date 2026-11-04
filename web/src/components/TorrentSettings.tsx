@@ -46,6 +46,9 @@ function VpnStatusCard() {
   const status = useGetVpnStatus();
   const check = useRunVpnLeakCheck();
   const data = status.data;
+  // When the check stored the status it started from; the next `vpn.status` updates it again and ends the note. (Not
+  // the object itself: structural sharing keeps the old one when the two are equal.)
+  const [checkingSince, setCheckingSince] = useState<number>();
   // With no path, or the opt-out, there's nothing to check (`POST /vpn/leak-check`).
   const checkable = data !== undefined && data.state !== 'unconfigured' && data.state !== 'unprotected';
 
@@ -80,6 +83,7 @@ function VpnStatusCard() {
               check.mutate(undefined, {
                 onSuccess: (before) => {
                   queryClient.setQueryData(getGetVpnStatusQueryKey(), before);
+                  setCheckingSince(queryClient.getQueryState(getGetVpnStatusQueryKey())?.dataUpdatedAt);
                 },
               });
             }}
@@ -89,7 +93,7 @@ function VpnStatusCard() {
           </button>
         </div>
       )}
-      {check.isSuccess && <p role="status">Checking now. The result shows here within a few seconds.</p>}
+      {check.isSuccess && status.dataUpdatedAt === checkingSince && <p role="status">Checking now. The result shows here within a few seconds.</p>}
       {check.isError && (
         <p role="alert">
           {check.error.problem.title} {check.error.problem.action}

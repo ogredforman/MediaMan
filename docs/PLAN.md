@@ -231,7 +231,7 @@ everything else in this stage sits on it.
 - [x] **3.11** Build the Downloads page (active, seeding and completed lists, add by magnet or .torrent, and a remove that confirms and names what will be lost) and the VPN status badge that is always visible in the shell, with a persistent red banner while the gate is closed. Add component tests with MSW (SPEC §11).
 - [x] **3.11b** Review follow-ups for 3.11: `web/src/components/DownloadsPage.tsx:188` show the add form only with `downloads.create` (cosmetic, like the nav link); `web/src/components/DownloadsPage.tsx:97` surface a .torrent file-read failure instead of swallowing it
 - [x] **3.12** Build Settings → Torrents and VPN (choose an interface or SOCKS5, run the leak check now, speed and seeding limits, and the Superadmin-only opt-out with a plain warning) and the optional VPN step in the setup wizard (SPEC §7.1, §11).
-- [ ] **3.12b** Review follow-ups for 3.12: `web/src/components/TorrentSettings.tsx:92` clear the "Checking now" note once the next `vpn.status` arrives; `web/src/components/VpnPathForm.tsx:151` the saved-but-missing adapter shows its raw id, not a name
+- [x] **3.12b** Review follow-ups for 3.12: `web/src/components/TorrentSettings.tsx:92` clear the "Checking now" note once the next `vpn.status` arrives; `web/src/components/VpnPathForm.tsx:151` the saved-but-missing adapter shows its raw id, not a name
 
 **Exit criteria:**
 - On Windows with a real VPN, a magnet added on the Downloads page downloads through the VPN interface only, completes, is imported into a managed library, and plays.
@@ -423,3 +423,4 @@ Ideas and tangents captured mid-work (via `/devflow:park`). Not scheduled. Revie
 - [ ] Downloads page: pause and resume, per-file priority (skip, low, normal, high) and per-download speed and seeding limits; the API exists (parked 2026-11-04, from 3.11; suggested stage: 3 or 5)
 - [ ] Downloads page: poster and title link for downloads with a `targetTitleId` (artwork-first) (parked 2026-11-04, from 3.11)
 - [ ] Settings → Torrents and VPN: the leak-check interval and URL fields and a "clear the saved SOCKS5 password" control; `PUT /settings/vpn` already takes them (parked 2026-11-04, from 3.12)
+- [ ] Store the VPN adapter's display name in VpnConfig and `VpnSettings`, so a saved adapter that has left the interface list is still named instead of "Your saved adapter" (contract and data model change) (parked 2026-11-04, from 3.12b)
