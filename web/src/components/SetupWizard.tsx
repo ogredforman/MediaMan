@@ -9,13 +9,15 @@ import { buttonClass, inputClass } from './formClasses';
 import { Logo } from './Logo';
 import { PasswordInput } from './PasswordInput';
 import { TitleBarStrip } from './TitleBarStrip';
+import { VpnPathForm } from './VpnPathForm';
 
-type Step = 'account' | 'mode' | 'library';
+type Step = 'account' | 'mode' | 'library' | 'vpn';
 
 const steps: { id: Step; title: string }[] = [
   { id: 'account', title: 'Create the owner account' },
   { id: 'mode', title: 'Choose who can connect' },
   { id: 'library', title: 'Add your first library' },
+  { id: 'vpn', title: 'Protect torrents with a VPN' },
 ];
 
 /** The step that owns a `setup.invalid` error field (`username`, `password`, `passwordPolicy`, `mode`, `library`, `library.*`). */
@@ -27,8 +29,9 @@ function stepOf(field: string): Step {
 
 /**
  * The first-run setup wizard (SPEC §7.1): one step per screen, with the whole setup sent in one `POST /setup`
- * from the last step. Errors the server reports per field come back to the step that owns the field.
- * `onComplete` runs once the new Superadmin's tokens are stored.
+ * from the library step. Errors the server reports per field come back to the step that owns the field. Then the
+ * optional VPN step, signed in as the new Superadmin, saves a path through `PUT /settings/vpn` or is skipped.
+ * `onComplete` runs after that step.
  */
 export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [step, setStep] = useState<Step>('account');
@@ -46,7 +49,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
     mutation: {
       onSuccess: (tokens) => {
         storeTokens(tokens);
-        onComplete();
+        setStep('vpn');
       },
       onError: (error) => {
         const fieldErrors = error.problem.code === 'setup.invalid' ? error.problem.errors : undefined;
@@ -113,7 +116,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
     setErrors({ ...others, ...found });
     if (Object.keys(found).length > 0) return;
     const next = steps[index + 1];
-    if (next !== undefined) {
+    if (next !== undefined && next.id !== 'vpn') {
       setStep(next.id);
       return;
     }
@@ -137,6 +140,58 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   // Validation problems show on their fields; anything else (409, the network) shows here with its next action.
   const problem = setup.isError && setup.error.problem.code !== 'setup.invalid' ? setup.error.problem : undefined;
 
+  const header = (
+    <>
+      <div className="flex items-center gap-3">
+        <Logo size={48} />
+        <p className="text-sm text-fg-muted">
+          Set up <span className="text-highlight">MediaMan</span>
+        </p>
+      </div>
+      <ol aria-label="Setup progress" className="flex gap-2">
+        {steps.map((s, i) => (
+          <li
+            key={s.id}
+            aria-current={s.id === step ? 'step' : undefined}
+            className={`h-1 flex-1 rounded-full ${i <= index ? 'bg-highlight' : 'bg-bg'}`}
+          >
+            <span className="sr-only">{s.title}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-sm text-fg-muted">
+        Step {index + 1} of {steps.length}
+      </p>
+      <h1 id="setup-heading" ref={heading} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">
+        {current?.title}
+      </h1>
+    </>
+  );
+  const card = 'flex w-full max-w-md flex-col gap-4 rounded-card bg-surface p-8 shadow-soft';
+
+  if (step === 'vpn') {
+    return (
+      <main className="flex min-h-screen items-center justify-center p-8">
+        <TitleBarStrip />
+        <section aria-labelledby="setup-heading" className={card}>
+          {header}
+          <p className="text-sm text-fg-muted">
+            Optional. Torrents stay off until you choose how they connect, so your real IP address is never exposed.
+            You can do this later in Settings → Torrents and VPN.
+          </p>
+          <VpnPathForm
+            onSaved={onComplete}
+            extra={
+              <button type="button" onClick={onComplete} className={`${buttonClass} bg-bg text-fg`}>
+                Skip for now
+              </button>
+            }
+          />
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center p-8">
       <TitleBarStrip />
@@ -144,31 +199,9 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
         aria-labelledby="setup-heading"
         onSubmit={submit}
         noValidate
-        className="flex w-full max-w-md flex-col gap-4 rounded-card bg-surface p-8 shadow-soft"
+        className={card}
       >
-        <div className="flex items-center gap-3">
-          <Logo size={48} />
-          <p className="text-sm text-fg-muted">
-            Set up <span className="text-highlight">MediaMan</span>
-          </p>
-        </div>
-        <ol aria-label="Setup progress" className="flex gap-2">
-          {steps.map((s, i) => (
-            <li
-              key={s.id}
-              aria-current={s.id === step ? 'step' : undefined}
-              className={`h-1 flex-1 rounded-full ${i <= index ? 'bg-highlight' : 'bg-bg'}`}
-            >
-              <span className="sr-only">{s.title}</span>
-            </li>
-          ))}
-        </ol>
-        <p className="text-sm text-fg-muted">
-          Step {index + 1} of {steps.length}
-        </p>
-        <h1 id="setup-heading" ref={heading} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">
-          {current?.title}
-        </h1>
+        {header}
 
         {step === 'account' && (
           <>
@@ -315,7 +348,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
             <span />
           )}
           <button type="submit" disabled={setup.isPending} className={`${buttonClass} bg-highlight text-bg`}>
-            {index < steps.length - 1 ? 'Next' : setup.isPending ? 'Setting up…' : 'Finish setup'}
+            {step !== 'library' ? 'Next' : setup.isPending ? 'Setting up…' : 'Finish setup'}
           </button>
         </div>
       </form>

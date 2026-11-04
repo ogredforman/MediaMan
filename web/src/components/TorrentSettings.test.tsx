@@ -1,0 +1,167 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+import { Permission, type TorrentSettings, type VpnSettingsRequest } from '../api/mediaman.schemas';
+import { mockDownloads } from '../mocks/downloads';
+import { server } from '../mocks/node';
+import { mockSettings } from '../mocks/settings';
+import { renderApp } from '../test/renderApp';
+
+const vpnForm = () => screen.findByRole('form', { name: 'VPN path' });
+const limitsForm = () => screen.findByRole('form', { name: 'Speed and seeding limits' });
+
+function record<T>(method: 'put' | 'post', path: string) {
+  const sent: T[] = [];
+  server.use(
+    http[method](path, async ({ request }) => {
+      const body = await request.clone().text();
+      sent.push((body === '' ? undefined : JSON.parse(body)) as T);
+      return undefined; // On to the store's handler.
+    }),
+  );
+  return sent;
+}
+
+describe('Settings → Torrents and VPN', () => {
+  it('opens from the Settings nav and shows the gate with its last check', async () => {
+    const user = userEvent.setup();
+    renderApp('/settings');
+    await user.click(await screen.findByRole('link', { name: 'Torrents and VPN' }));
+
+    expect(await screen.findByRole('heading', { name: 'Torrents and VPN' })).toBeInTheDocument();
+    const status = screen.getByRole('group', { name: 'VPN status' });
+    expect(await within(status).findByText('VPN protected')).toBeInTheDocument();
+    expect(within(status).getByText(/Last leak check passed/)).toBeInTheDocument();
+    expect(await within(await vpnForm()).findByLabelText('Network interface')).toHaveValue('mullvad');
+    // Only adapters with an IPv4 address are offered, named by it.
+    const form = await vpnForm();
+    expect(within(form).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Choose an adapter',
+      'Mullvad WireGuard (10.64.12.7)',
+      'Ethernet (192.168.1.20)',
+    ]);
+  });
+
+  it('runs the leak check on demand', async () => {
+    const sent = record<undefined>('post', '*/vpn/leak-check');
+    const user = userEvent.setup();
+    renderApp('/settings/torrents');
+
+    await user.click(await screen.findByRole('button', { name: 'Run the leak check now' }));
+    expect(await screen.findByText('Checking now. The result shows here within a few seconds.')).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('offers no leak check while no VPN path is set', async () => {
+    mockDownloads.setVpn({ state: 'unconfigured' });
+    renderApp('/settings/torrents');
+
+    expect(await screen.findByText('Torrents stay off until you save a VPN path below.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run the leak check now' })).not.toBeInTheDocument();
+  });
+
+  it('saves a SOCKS5 proxy, keeps field errors on their fields and never sends an empty password', async () => {
+    const sent = record<VpnSettingsRequest>('put', '*/settings/vpn');
+    const user = userEvent.setup();
+    renderApp('/settings/torrents');
+    const form = await vpnForm();
+
+    await user.click(await within(form).findByRole('radio', { name: /SOCKS5 proxy/ }));
+    await user.type(within(form).getByLabelText('Proxy host'), 'socks.vpn.example');
+    await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
+    expect(await within(form).findByText('Enter the proxy port, from 1 to 65535.')).toBeInTheDocument();
+
+    await user.type(within(form).getByLabelText('Proxy port'), '1080');
+    await user.type(within(form).getByLabelText('Username (optional)'), 'me');
+    await user.type(within(form).getByLabelText('Password (optional)'), 'hunter22');
+    await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
+
+    expect(await within(form).findByText(/Saved\. MediaMan checks the VPN within a few seconds/)).toBeInTheDocument();
+    expect(sent.at(-1)).toEqual({
+      mode: 'socks5',
+      socksHost: 'socks.vpn.example',
+      socksPort: 1080,
+      socksUsername: 'me',
+      socksPassword: 'hunter22',
+    });
+    expect(within(form).getByLabelText('Password (optional)')).toHaveValue('');
+    expect(within(form).getByText('A password is saved. Leave this empty to keep it.')).toBeInTheDocument();
+    expect(await screen.findByText('Checking VPN…', { selector: 'p' })).toBeInTheDocument();
+
+    await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
+    await waitFor(() => { expect(sent).toHaveLength(3); });
+    expect(sent.at(-1)).not.toHaveProperty('socksPassword');
+  });
+
+  it('refuses an adapter the server no longer lists, on its field', async () => {
+    server.use(
+      http.get('*/settings/vpn', () =>
+        HttpResponse.json({
+          mode: 'interface',
+          interfaceId: 'gone',
+          socksPasswordSet: false,
+          leakCheckIntervalSeconds: 300,
+          leakCheckUrl: 'https://api.ipify.org',
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/torrents');
+    const form = await vpnForm();
+
+    expect(await within(form).findByRole('option', { name: 'gone (not connected now)' })).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
+    expect(await within(form).findByText(/Choose one of the network adapters this server has now/)).toBeInTheDocument();
+  });
+
+  it('saves speed and seeding limits, with an empty field meaning no limit', async () => {
+    const sent = record<TorrentSettings>('put', '*/settings/torrents');
+    const user = userEvent.setup();
+    renderApp('/settings/torrents');
+    const form = await limitsForm();
+
+    expect(await within(form).findByLabelText('Stop seeding at ratio')).toHaveValue('2');
+    expect(within(form).getByLabelText('Stop seeding after (hours)')).toHaveValue('168');
+    await user.type(within(form).getByLabelText('Download limit (MB/s)'), 'fast');
+    await user.click(within(form).getByRole('button', { name: 'Save limits' }));
+    expect(await within(form).findAllByText('Enter a speed above 0 MB/s, or leave it empty for no limit.')).toHaveLength(1);
+    expect(sent).toHaveLength(0);
+
+    await user.clear(within(form).getByLabelText('Download limit (MB/s)'));
+    await user.type(within(form).getByLabelText('Download limit (MB/s)'), '2.5');
+    await user.clear(within(form).getByLabelText('Stop seeding after (hours)'));
+    await user.click(within(form).getByRole('button', { name: 'Save limits' }));
+
+    expect(await within(form).findByText('Saved. Speed limits apply now.')).toBeInTheDocument();
+    expect(sent).toEqual([{ downloadLimitBytesPerSecond: 2_500_000, seedRatioLimit: 2 }]);
+  });
+
+  it('lets the Superadmin opt out only after a plain warning, with the safe answer focused', async () => {
+    const sent = record<undefined>('put', '*/settings/vpn/opt-out');
+    const user = userEvent.setup();
+    renderApp('/settings/torrents');
+
+    await user.click(await screen.findByRole('button', { name: 'Run torrents without a VPN…' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Run torrents without a VPN?' });
+    expect(dialog).toHaveAccessibleDescription(/will see your real IP address/);
+    expect(within(dialog).getByRole('button', { name: 'Keep the VPN required' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Run torrents without a VPN…' }));
+    await user.click(screen.getByRole('button', { name: 'Run without a VPN' }));
+    expect(await screen.findByRole('heading', { name: 'Running without a VPN' })).toBeInTheDocument();
+    expect(await screen.findByText('No VPN', { selector: 'p' })).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("hides the opt-out from an account that isn't the Superadmin, even with every permission", async () => {
+    mockSettings.setPermissions(Object.values(Permission));
+    renderApp('/settings/torrents');
+
+    expect(await screen.findByRole('form', { name: 'Speed and seeding limits' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run torrents without a VPN…' })).not.toBeInTheDocument();
+  });
+});

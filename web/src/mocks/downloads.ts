@@ -1,6 +1,14 @@
 import { http, HttpResponse } from 'msw';
-import type { CreateDownloadRequest, Download, VpnStatus } from '../api/mediaman.schemas';
-import { mockAccount } from './settings';
+import type {
+  CreateDownloadRequest,
+  Download,
+  NetworkInterface,
+  TorrentSettings,
+  VpnSettings,
+  VpnSettingsRequest,
+  VpnStatus,
+} from '../api/mediaman.schemas';
+import { mockAccount, mockSettings } from './settings';
 
 const problem = (body: Record<string, unknown> & { status: number }) =>
   HttpResponse.json(body, { status: body.status, headers: { 'Content-Type': 'application/problem+json' } });
@@ -56,25 +64,109 @@ export const mockDownloadList: Download[] = [
   download(3, { name: 'Arrival.2016.1080p.WEB-DL', state: 'completed', progress: 1, totalBytes: 4 * gb, downloadedBytes: 4 * gb, ratio: 1 }),
 ];
 
+/** The adapters `GET /settings/vpn/interfaces` lists: a connected VPN first. */
+export const mockInterfaces: NetworkInterface[] = [
+  { id: 'mullvad', name: 'Mullvad WireGuard', isUp: true, addresses: ['fe80::1%3', '10.64.12.7'] },
+  { id: 'ethernet', name: 'Ethernet', isUp: true, addresses: ['192.168.1.20'] },
+  { id: 'wifi', name: 'Wi-Fi', isUp: false, addresses: [] },
+];
+
+const defaultVpnSettings: VpnSettings = {
+  mode: 'interface',
+  interfaceId: 'mullvad',
+  socksPasswordSet: false,
+  leakCheckIntervalSeconds: 300,
+  leakCheckUrl: 'https://api.ipify.org',
+};
+const defaultLimits: TorrentSettings = { seedRatioLimit: 2, seedTimeLimitHours: 168 };
+
+const lacksSettings = () => !mockSettings.account.permissions.includes('settings.manage');
+const forbidden = (detail = "Your account doesn't have the 'settings.manage' permission this needs.") =>
+  problem({ title: "You don't have access to this.", status: 403, code: 'auth.forbidden', detail, action: 'Ask the server owner.' });
+
 /**
  * Downloads and the VPN gate as the server keeps them: `GET`/`POST /downloads`, `DELETE /downloads/{id}` and
  * `GET /vpn/status` (healthy until `setVpn`). Adding needs an open gate and refuses a torrent already added.
- * `reset` restores `mockDownloadList` and a healthy gate.
+ * Settings → Torrents and VPN with the server's rules: `/settings/vpn` (the interface must be listed, SOCKS5 needs a
+ * host and port, the password is write-only; saving makes the gate `checking`), the Superadmin's opt-out
+ * (`unprotected`), `mockInterfaces`, `/settings/torrents` and `POST /vpn/leak-check`.
+ * `reset` restores `mockDownloadList`, a healthy gate on `mockInterfaces[0]` and the default limits.
  */
 export function createDownloadsStore() {
   let downloads: Download[] = [];
   let vpn: VpnStatus = { state: 'healthy', mode: 'interface' };
   let next = 100;
+  let vpnSettings: VpnSettings & { socksPassword?: string } = defaultVpnSettings;
+  let limits: TorrentSettings = defaultLimits;
 
   const reset = () => {
     downloads = [...mockDownloadList];
     vpn = { state: 'healthy', mode: 'interface', checkedAt: '2026-10-06T12:00:00Z' };
     next = 100;
+    vpnSettings = defaultVpnSettings;
+    limits = defaultLimits;
+  };
+  const publicVpnSettings = (): VpnSettings => {
+    const { socksPassword, ...shown } = vpnSettings;
+    return { ...shown, socksPasswordSet: (socksPassword ?? '') !== '' };
   };
   reset();
 
   const handlers = [
     http.get('*/vpn/status', () => HttpResponse.json(vpn)),
+    http.post('*/vpn/leak-check', () => (lacksSettings() ? forbidden() : HttpResponse.json(vpn, { status: 202 }))),
+    http.get('*/settings/vpn/interfaces', () => (lacksSettings() ? forbidden() : HttpResponse.json(mockInterfaces))),
+    http.get('*/settings/vpn', () => (lacksSettings() ? forbidden() : HttpResponse.json(publicVpnSettings()))),
+    http.put('*/settings/vpn/opt-out', () => {
+      if (!mockSettings.account.isSuperadmin) return forbidden('Only the Superadmin can do this.');
+      vpnSettings = { ...vpnSettings, mode: 'noneAccepted' };
+      vpn = { state: 'unprotected', mode: 'noneAccepted' };
+      return HttpResponse.json(publicVpnSettings());
+    }),
+    http.put('*/settings/vpn', async ({ request }) => {
+      if (lacksSettings()) return forbidden();
+      const body = (await request.json()) as VpnSettingsRequest;
+      const errors: Record<string, string[]> = {};
+      if (body.mode === 'interface' && !mockInterfaces.some((adapter) => adapter.id === body.interfaceId)) {
+        errors.interfaceId = ['Choose one of the network adapters this server has now. Connect the VPN first.'];
+      }
+      if (body.mode === 'socks5') {
+        if ((body.socksHost ?? '') === '') errors.socksHost = ['Enter the proxy host.'];
+        if (body.socksPort === undefined) errors.socksPort = ['Enter the proxy port, from 1 to 65535.'];
+      }
+      if (Object.keys(errors).length > 0) {
+        return problem({ title: 'Check the VPN settings.', status: 400, code: 'bad_request', action: 'Fix the marked fields, then save.', errors });
+      }
+      vpnSettings =
+        body.mode === 'interface'
+          ? { ...vpnSettings, mode: 'interface', interfaceId: body.interfaceId }
+          : {
+              ...vpnSettings,
+              mode: 'socks5',
+              socksHost: body.socksHost,
+              socksPort: body.socksPort,
+              socksUsername: body.socksUsername === '' ? undefined : body.socksUsername,
+              socksPassword: body.socksPassword ?? vpnSettings.socksPassword,
+            };
+      vpn = { state: 'checking', mode: body.mode };
+      return HttpResponse.json(publicVpnSettings());
+    }),
+    http.get('*/settings/torrents', () => (lacksSettings() ? forbidden() : HttpResponse.json(limits))),
+    http.put('*/settings/torrents', async ({ request }) => {
+      if (lacksSettings()) return forbidden();
+      const body = (await request.json()) as TorrentSettings;
+      if (body.seedRatioLimit !== undefined && body.seedRatioLimit > 1000) {
+        return problem({
+          title: 'Check the limits.',
+          status: 400,
+          code: 'bad_request',
+          action: 'Fix the marked fields, then save.',
+          errors: { seedRatioLimit: ['Enter a ratio of at most 1000.'] },
+        });
+      }
+      limits = body;
+      return HttpResponse.json(limits);
+    }),
     http.get('*/downloads', () => HttpResponse.json({ items: downloads })),
     http.post('*/downloads', async ({ request }) => {
       const body = (await request.json()) as CreateDownloadRequest;

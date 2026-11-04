@@ -1,20 +1,6 @@
 import { useGetVpnStatus } from '../api/mediaman';
-import type { VpnStatus, VpnStatusReason, VpnStatusState } from '../api/mediaman.schemas';
-
-const labels: Record<VpnStatusState, string> = {
-  healthy: 'VPN protected',
-  checking: 'Checking VPN…',
-  blocked: 'VPN down: torrents paused',
-  unconfigured: 'VPN not set up',
-  unprotected: 'No VPN',
-};
-
-const reasons: Record<VpnStatusReason, string> = {
-  interface: 'The VPN connection is missing or down.',
-  leak: 'Torrent traffic was leaving outside the VPN.',
-  probe: "MediaMan couldn't check the address torrents leave from.",
-  engine: "The torrent engine couldn't start on the VPN.",
-};
+import type { VpnStatus, VpnStatusState } from '../api/mediaman.schemas';
+import { vpnLabels, vpnReasons } from '../lib/vpnLabels';
 
 const dotClass: Record<VpnStatusState, string> = {
   healthy: 'bg-avatar-green',
@@ -31,7 +17,7 @@ export function VpnBadge() {
   return (
     <span role="status" className="flex items-center gap-2 whitespace-nowrap rounded-card bg-bg px-3 py-1 text-sm text-fg-muted">
       <span aria-hidden="true" className={`size-2 rounded-full ${dotClass[state]}`} />
-      {labels[state]}
+      {vpnLabels[state]}
     </span>
   );
 }
@@ -43,7 +29,7 @@ export function VpnBanner() {
   return (
     <div role="alert" className="bg-danger px-8 py-2 text-fg">
       <strong>Torrents are paused: the VPN isn't protecting them.</strong>{' '}
-      {status.reason === undefined ? '' : `${reasons[status.reason]} `}
+      {status.reason === undefined ? '' : `${vpnReasons[status.reason]} `}
       Check that your VPN is connected. Torrents resume on their own once it's back.
     </div>
   );

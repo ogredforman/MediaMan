@@ -125,6 +125,10 @@ export function createSettingsStore() {
     requirePasswordChange() {
       mustChangePassword = true;
     },
+    /** The signed-in account, for other stores' permission checks. */
+    get account() {
+      return account;
+    },
     get passwordChangeRequired() {
       return mustChangePassword;
     },

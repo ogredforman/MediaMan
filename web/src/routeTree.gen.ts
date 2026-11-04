@@ -29,6 +29,7 @@ import { Route as AppSettingsMetadataRouteImport } from './routes/_app/settings.
 import { Route as AppSettingsPlaybackRouteImport } from './routes/_app/settings.playback'
 import { Route as AppSettingsSecurityRouteImport } from './routes/_app/settings.security'
 import { Route as AppSettingsServerRouteImport } from './routes/_app/settings.server'
+import { Route as AppSettingsTorrentsRouteImport } from './routes/_app/settings.torrents'
 import { Route as AppTitlesTitleIdRouteImport } from './routes/_app/titles.$titleId'
 
 const AppRoute = AppRouteImport.update({
@@ -130,6 +131,11 @@ const AppSettingsServerRoute = AppSettingsServerRouteImport.update({
   path: '/server',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsTorrentsRoute = AppSettingsTorrentsRouteImport.update({
+  id: '/torrents',
+  path: '/torrents',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppTitlesTitleIdRoute = AppTitlesTitleIdRouteImport.update({
   id: '/titles/$titleId',
   path: '/titles/$titleId',
@@ -155,6 +161,7 @@ export interface FileRoutesByFullPath {
   '/settings/playback': typeof AppSettingsPlaybackRoute
   '/settings/security': typeof AppSettingsSecurityRoute
   '/settings/server': typeof AppSettingsServerRoute
+  '/settings/torrents': typeof AppSettingsTorrentsRoute
   '/titles/$titleId': typeof AppTitlesTitleIdRoute
   '/settings/': typeof AppSettingsIndexRoute
 }
@@ -176,6 +183,7 @@ export interface FileRoutesByTo {
   '/settings/playback': typeof AppSettingsPlaybackRoute
   '/settings/security': typeof AppSettingsSecurityRoute
   '/settings/server': typeof AppSettingsServerRoute
+  '/settings/torrents': typeof AppSettingsTorrentsRoute
   '/titles/$titleId': typeof AppTitlesTitleIdRoute
   '/settings': typeof AppSettingsIndexRoute
 }
@@ -200,6 +208,7 @@ export interface FileRoutesById {
   '/_app/settings/playback': typeof AppSettingsPlaybackRoute
   '/_app/settings/security': typeof AppSettingsSecurityRoute
   '/_app/settings/server': typeof AppSettingsServerRoute
+  '/_app/settings/torrents': typeof AppSettingsTorrentsRoute
   '/_app/titles/$titleId': typeof AppTitlesTitleIdRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
 }
@@ -224,6 +233,7 @@ export interface FileRouteTypes {
     | '/settings/playback'
     | '/settings/security'
     | '/settings/server'
+    | '/settings/torrents'
     | '/titles/$titleId'
     | '/settings/'
   fileRoutesByTo: FileRoutesByTo
@@ -245,6 +255,7 @@ export interface FileRouteTypes {
     | '/settings/playback'
     | '/settings/security'
     | '/settings/server'
+    | '/settings/torrents'
     | '/titles/$titleId'
     | '/settings'
   id:
@@ -268,6 +279,7 @@ export interface FileRouteTypes {
     | '/_app/settings/playback'
     | '/_app/settings/security'
     | '/_app/settings/server'
+    | '/_app/settings/torrents'
     | '/_app/titles/$titleId'
     | '/_app/settings/'
   fileRoutesById: FileRoutesById
@@ -423,6 +435,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsServerRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/torrents': {
+      id: '/_app/settings/torrents'
+      path: '/torrents'
+      fullPath: '/settings/torrents'
+      preLoaderRoute: typeof AppSettingsTorrentsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/titles/$titleId': {
       id: '/_app/titles/$titleId'
       path: '/titles/$titleId'
@@ -440,6 +459,7 @@ interface AppSettingsRouteChildren {
   AppSettingsPlaybackRoute: typeof AppSettingsPlaybackRoute
   AppSettingsSecurityRoute: typeof AppSettingsSecurityRoute
   AppSettingsServerRoute: typeof AppSettingsServerRoute
+  AppSettingsTorrentsRoute: typeof AppSettingsTorrentsRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
 }
 
@@ -450,6 +470,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsPlaybackRoute: AppSettingsPlaybackRoute,
   AppSettingsSecurityRoute: AppSettingsSecurityRoute,
   AppSettingsServerRoute: AppSettingsServerRoute,
+  AppSettingsTorrentsRoute: AppSettingsTorrentsRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
 }
 

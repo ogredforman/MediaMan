@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { SetupRequest } from '../api/mediaman.schemas';
+import type { SetupRequest, VpnSettingsRequest } from '../api/mediaman.schemas';
 import { mockTokens } from '../mocks/handlers';
 import { server } from '../mocks/node';
 import { mockProfiles } from '../mocks/profiles';
@@ -93,16 +93,20 @@ describe('setup wizard', () => {
     const user = userEvent.setup();
     const { router } = renderApp('/setup');
 
-    expect(await screen.findByText('Step 1 of 3')).toBeInTheDocument();
+    expect(await screen.findByText('Step 1 of 4')).toBeInTheDocument();
     await fillAccount(user);
-    expect(await screen.findByText('Step 2 of 3')).toBeInTheDocument();
+    expect(await screen.findByText('Step 2 of 4')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /This computer only/ })).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
-    expect(await screen.findByText('Step 3 of 3')).toBeInTheDocument();
+    expect(await screen.findByText('Step 3 of 4')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Folder path'), '/mnt/media/movies');
     await user.selectOptions(screen.getByLabelText('Contains'), 'movies');
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
+
+    expect(await screen.findByText('Step 4 of 4')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Protect torrents with a VPN' })).toHaveFocus();
+    await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
 
     expect(await screen.findByRole('heading', { name: "Who's watching?" })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'owner' }));
@@ -116,6 +120,28 @@ describe('setup wizard', () => {
       mode: 'local',
       library: { path: '/mnt/media/movies', contentType: 'movies' },
     });
+  });
+
+  it('saves a VPN interface on the optional last step, then goes on', async () => {
+    let sent: VpnSettingsRequest | undefined;
+    server.use(
+      http.put('*/settings/vpn', async ({ request }) => {
+        sent = (await request.clone().json()) as VpnSettingsRequest;
+        return undefined; // On to the store's handler.
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/setup');
+    await fillAccount(user);
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.type(await screen.findByLabelText('Folder path'), '/mnt/media');
+    await user.click(screen.getByRole('button', { name: 'Finish setup' }));
+
+    await user.selectOptions(await screen.findByLabelText('Network interface'), 'Mullvad WireGuard (10.64.12.7)');
+    await user.click(screen.getByRole('button', { name: 'Save VPN path' }));
+
+    expect(await screen.findByRole('heading', { name: "Who's watching?" })).toBeInTheDocument();
+    expect(sent).toEqual({ mode: 'interface', interfaceId: 'mullvad' });
   });
 
   it("checks the account step before moving on", async () => {
@@ -138,7 +164,7 @@ describe('setup wizard', () => {
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
     expect(screen.getByText("The passwords don't match. Type the same password twice.")).toBeInTheDocument();
-    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 4')).toBeInTheDocument();
   });
 
   it('sends a sign-in on an un-set-up server to the wizard before anything is typed', async () => {
@@ -166,6 +192,7 @@ describe('setup wizard', () => {
     await user.click(await screen.findByRole('button', { name: 'Next' }));
     await user.type(await screen.findByLabelText('Folder path'), '/mnt/media');
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
+    await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
 
     expect(await screen.findByRole('heading', { name: "Who's watching?" })).toBeInTheDocument();
     expect(sent).toEqual({
@@ -222,7 +249,7 @@ describe('setup wizard', () => {
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
 
     expect(await screen.findByText("MediaMan can't read that folder. Check the path and its permissions.")).toBeInTheDocument();
-    expect(screen.getByText('Step 3 of 3')).toBeInTheDocument();
+    expect(screen.getByText('Step 3 of 4')).toBeInTheDocument();
     expect(storedTokens()).toBeUndefined();
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
@@ -248,7 +275,7 @@ describe('setup wizard', () => {
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
 
     expect(await screen.findByText('Enter a username of 1 to 64 characters.')).toBeInTheDocument();
-    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 4')).toBeInTheDocument();
   });
 
   it('says when setup already ran and links to sign-in', async () => {

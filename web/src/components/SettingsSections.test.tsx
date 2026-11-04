@@ -23,6 +23,7 @@ describe('Settings sections', () => {
     expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Libraries',
       'Playback',
+      'Torrents and VPN',
       'Metadata',
       'Server',
       'Security',
