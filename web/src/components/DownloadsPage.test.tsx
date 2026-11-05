@@ -1,11 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { getGetAccountQueryKey } from '../api/mediaman';
 import type { CreateDownloadRequest } from '../api/mediaman.schemas';
 import { mockDownloadList, mockDownloads } from '../mocks/downloads';
 import { createEventStream } from '../mocks/handlers';
+import { mockLibraries, mockLibrary } from '../mocks/libraries';
 import { server } from '../mocks/node';
 import { mockSettings } from '../mocks/settings';
 import { renderApp } from '../test/renderApp';
@@ -38,6 +39,17 @@ function recordRemoves() {
 }
 
 describe('DownloadsPage', () => {
+  beforeEach(() => {
+    mockLibraries.add({
+      ...mockLibrary,
+      id: '01920000-0000-7000-8000-0000000000aa',
+      name: 'Managed',
+      kind: 'managed',
+      rootPaths: ['/srv/library'],
+      downloadPath: '/srv/torrents',
+    });
+  });
+
   it('opens from the nav and groups downloads into active, seeding and completed', async () => {
     const user = userEvent.setup();
     renderApp();
@@ -176,5 +188,63 @@ describe('DownloadsPage', () => {
     await waitFor(() => { expect(queryClient.getQueryData(getGetAccountQueryKey())).toBeDefined(); });
     expect(screen.getByRole('link', { name: 'Movies' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Downloads' })).not.toBeInTheDocument();
+  });
+});
+
+describe('DownloadsPage without a Managed library', () => {
+  const setup = () => screen.findByRole('region', { name: 'Set up where downloads go' });
+
+  it('sets one up in place of the add form, then offers the add form', async () => {
+    const user = userEvent.setup();
+    renderApp('/downloads');
+
+    const panel = await setup();
+    expect(within(panel).getByText(/Downloads need a Managed library/)).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Add a download' })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('combobox', { name: 'Type' })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+
+    await user.type(within(panel).getByRole('textbox', { name: 'Folder 1' }), '/srv/library');
+    await user.type(within(panel).getByRole('textbox', { name: 'Download folder' }), '/srv/torrents');
+    await user.click(within(panel).getByRole('button', { name: 'Add library' }));
+
+    expect(await screen.findByRole('form', { name: 'Add a download' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Set up where downloads go' })).not.toBeInTheDocument();
+  });
+
+  it("shows the server's answer on the field it concerns", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post('*/libraries', () =>
+        HttpResponse.json(
+          {
+            title: 'Some library details need fixing.',
+            status: 400,
+            code: 'library.invalid',
+            action: 'Fix the highlighted fields, then save.',
+            errors: { downloadPath: ["The download folder can't be inside a library's folder."] },
+          },
+          { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    renderApp('/downloads');
+
+    const panel = await setup();
+    await user.type(within(panel).getByRole('textbox', { name: 'Folder 1' }), '/srv/library');
+    await user.type(within(panel).getByRole('textbox', { name: 'Download folder' }), '/srv/library/dl');
+    await user.click(within(panel).getByRole('button', { name: 'Add library' }));
+
+    expect(await within(panel).findByText("The download folder can't be inside a library's folder.")).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Add a download' })).not.toBeInTheDocument();
+  });
+
+  it('asks for an admin without library.manage', async () => {
+    mockSettings.setPermissions(['downloads.create']);
+    renderApp('/downloads');
+
+    const panel = await setup();
+    expect(within(panel).getByRole('status')).toHaveTextContent('Ask an admin to add a Managed library');
+    expect(within(panel).queryByRole('textbox')).not.toBeInTheDocument();
   });
 });

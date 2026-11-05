@@ -231,11 +231,22 @@ function withoutRoot(errors: FieldErrors, removed: number): FieldErrors {
 
 const sameRoots = (a: string[], b: string[]) => a.length === b.length && a.every((root, i) => root === b[i]);
 
-/** Adds a library (`library` undefined) or edits one; edits send only what changed. */
-function LibraryForm({ library, onDone }: { library: Library | undefined; onDone: () => void }) {
+/**
+ * Adds a library (`library` undefined) or edits one; edits send only what changed. `managedOnly` adds a Managed
+ * library with no Type choice and no Cancel, for the Downloads page's setup panel.
+ */
+export function LibraryForm({
+  library,
+  onDone,
+  managedOnly = false,
+}: {
+  library: Library | undefined;
+  onDone: () => void;
+  managedOnly?: boolean;
+}) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(library?.name ?? '');
-  const [kind, setKind] = useState<LibraryKind>(library?.kind ?? 'external');
+  const [kind, setKind] = useState<LibraryKind>(library?.kind ?? (managedOnly ? 'managed' : 'external'));
   const [downloadPath, setDownloadPath] = useState(library?.downloadPath ?? '');
   const [contentType, setContentType] = useState<ContentType>(library?.contentType ?? 'mixed');
   const initialPaths = library?.rootPaths ?? [''];
@@ -245,11 +256,11 @@ function LibraryForm({ library, onDone }: { library: Library | undefined; onDone
   const [interval, setScanInterval] = useState(library?.scanIntervalMinutes ?? defaultScanIntervalMinutes);
   const [errors, setErrors] = useState<FieldErrors>({});
 
-  // The form replaces the list, so focus moves to its heading.
+  // The form replaces the list, so focus moves to its heading; the setup panel is just part of its page.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    heading.current?.focus();
-  }, []);
+    if (!managedOnly) heading.current?.focus();
+  }, [managedOnly]);
 
   const done = () => {
     void queryClient.invalidateQueries({ queryKey: getListLibrariesQueryKey() });
@@ -345,10 +356,10 @@ function LibraryForm({ library, onDone }: { library: Library | undefined; onDone
       className="flex max-w-2xl flex-col gap-4 rounded-card bg-surface p-6 shadow-soft"
     >
       <h2 id="library-form-heading" ref={heading} tabIndex={-1} className="text-xl font-semibold focus:outline-none">
-        {library === undefined ? 'Add a library' : `Edit ${library.name}`}
+        {managedOnly ? 'Set up a Managed library' : library === undefined ? 'Add a library' : `Edit ${library.name}`}
       </h2>
 
-      {library === undefined && (
+      {library === undefined && !managedOnly && (
         <Field label="Type" field="kind" errors={errors}>
           <select
             name="kind"
@@ -506,9 +517,11 @@ function LibraryForm({ library, onDone }: { library: Library | undefined; onDone
       )}
 
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onDone} className={`${buttonClass} bg-bg text-fg`}>
-          Cancel
-        </button>
+        {!managedOnly && (
+          <button type="button" onClick={onDone} className={`${buttonClass} bg-bg text-fg`}>
+            Cancel
+          </button>
+        )}
         <button type="submit" disabled={busy} className={`${buttonClass} bg-highlight text-bg`}>
           {busy ? 'Saving…' : library === undefined ? 'Add library' : 'Save'}
         </button>

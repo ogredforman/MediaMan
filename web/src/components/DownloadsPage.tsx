@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type SubmitEvent } from 'react';
-import { useCreateDownload, useListDownloads, useRemoveDownload } from '../api/mediaman';
+import { useCreateDownload, useListDownloads, useListLibraries, useRemoveDownload } from '../api/mediaman';
 import type { Download, DownloadState } from '../api/mediaman.schemas';
 import { hasPermission, useAccount } from '../lib/account';
 import { formatDuration, formatSize } from '../lib/mediaFormat';
 import { applyDownloadRemoved, applyDownloadUpdate } from '../lib/useLiveEvents';
 import { Modal, ProblemAlert } from './FixMatchDialog';
 import { buttonClass, inputClass } from './formClasses';
+import { LibraryForm } from './LibrarySettings';
 
 const stateLabels: Record<DownloadState, string> = {
   queued: 'Queued',
@@ -187,19 +188,43 @@ function RemoveDialog({ download, onClose }: { download: Download; onClose: () =
   );
 }
 
+/**
+ * Shown instead of the add form while no Managed library exists: downloads would otherwise land in the data folder
+ * and never be imported (SPEC §7.7).
+ */
+function ManagedLibrarySetup({ canSetUp }: { canSetUp: boolean }) {
+  return (
+    <section aria-label="Set up where downloads go" className="flex flex-col gap-3">
+      <p className="max-w-2xl text-fg-muted">
+        Downloads need a Managed library: a folder MediaMan files finished downloads into, so they appear in your
+        library. Put the library folder and the download folder on the same drive, so finished files show up right
+        away instead of after seeding ends.
+      </p>
+      {canSetUp ? (
+        <LibraryForm library={undefined} managedOnly onDone={() => undefined} />
+      ) : (
+        <p role="status">Ask an admin to add a Managed library before you download anything.</p>
+      )}
+    </section>
+  );
+}
+
 /** Downloads (SPEC §11): add by magnet or .torrent, then active, seeding and completed lists, kept live by events. */
 export function DownloadsPage() {
   const downloads = useListDownloads();
+  const libraries = useListLibraries();
   const account = useAccount().data;
   const canCreate = hasPermission(account, 'downloads.create');
   const canManage = hasPermission(account, 'downloads.manage');
+  const noManaged = libraries.data !== undefined && !libraries.data.items.some((l) => l.kind === 'managed');
   const [removing, setRemoving] = useState<Download>();
   const listId = useId();
 
   return (
     <div className="flex flex-col gap-6 px-8 py-6">
       <h1 className="text-2xl font-semibold">Downloads</h1>
-      {canCreate && <AddDownload />}
+      {canCreate &&
+        (noManaged ? <ManagedLibrarySetup canSetUp={hasPermission(account, 'library.manage')} /> : <AddDownload />)}
       {downloads.isPending && <p role="status">Loading downloads…</p>}
       {downloads.isError && <ProblemAlert error={downloads.error} />}
       {downloads.data !== undefined &&

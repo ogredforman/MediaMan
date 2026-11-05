@@ -202,6 +202,10 @@ export function createLibraryStore() {
     handlers,
     reset,
     get: (libraryId: string) => libraries.find((l) => l.id === libraryId),
+    /** Adds a library as it is, e.g. a Managed one so downloads have somewhere to go. */
+    add: (library: Library) => {
+      libraries = [...libraries, library];
+    },
     /** Sets a library's scan state, as the scan worker would. */
     setScan: (libraryId: string, scan: ScanState) => {
       libraries = libraries.map((l) => (l.id === libraryId ? { ...l, scan } : l));
