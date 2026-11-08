@@ -281,7 +281,11 @@ export function DownloadsPage() {
     <div className="flex flex-col gap-6 px-8 py-6">
       <h1 className="text-2xl font-semibold">Downloads</h1>
       {canCreate &&
-        (noManaged ? (
+        (libraries.isPending ? (
+          <p role="status">Checking your libraries…</p>
+        ) : libraries.isError ? (
+          <ProblemAlert error={libraries.error} />
+        ) : noManaged ? (
           <ManagedLibrarySetup
             canSetUp={hasPermission(account, 'library.manage')}
             onCreated={() => {

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getGetAccountQueryKey } from '../api/mediaman';
 import type { CreateDownloadRequest } from '../api/mediaman.schemas';
@@ -188,6 +188,23 @@ describe('DownloadsPage', () => {
     await waitFor(() => { expect(queryClient.getQueryData(getGetAccountQueryKey())).toBeDefined(); });
     expect(screen.getByRole('link', { name: 'Movies' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Downloads' })).not.toBeInTheDocument();
+  });
+
+  it('waits for the libraries before offering the add form or the setup panel', async () => {
+    server.use(http.get('*/libraries', () => delay('infinite')));
+    renderApp('/downloads');
+
+    expect(await screen.findByText('Checking your libraries…')).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Add a download' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Set up where downloads go' })).not.toBeInTheDocument();
+  });
+
+  it('says why the libraries could not load and what to do', async () => {
+    server.use(http.get('*/libraries', () => new HttpResponse(null, { status: 500 })));
+    renderApp('/downloads');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again. If it keeps happening, check the server logs.');
+    expect(screen.queryByRole('form', { name: 'Add a download' })).not.toBeInTheDocument();
   });
 });
 
