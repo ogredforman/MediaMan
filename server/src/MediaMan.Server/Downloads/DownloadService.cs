@@ -24,6 +24,11 @@ public enum DownloadFailure
 
     /// <summary>The download folder can't be created or written, e.g. its drive is disconnected.</summary>
     SaveFolderUnavailable,
+
+    LibraryNotFound,
+
+    /// <summary>Downloads can be adopted only by a Managed library.</summary>
+    LibraryNotManaged,
 }
 
 /// <summary>The contract's <c>Download</c>; also the data of a <c>download.updated</c> event.</summary>
@@ -344,6 +349,39 @@ public sealed class DownloadService(
         await db.SaveChangesAsync(ct);
         events.Publish(RemovedEventType, new DownloadRemovedEvent(id), Permissions.DownloadsCreate);
         return DownloadFailure.None;
+    }
+
+    /// <summary>
+    /// Ties the downloads saved to the data folder, while no Managed library existed, to <paramref name="libraryId"/>
+    /// and imports the finished ones now (SPEC §7.7). The torrents keep seeding from the data folder.
+    /// </summary>
+    public async Task<(int Adopted, DownloadFailure Failure)> AdoptAsync(Guid libraryId, DownloadImporter importer, CancellationToken ct)
+    {
+        var kind = await db.Libraries.Where(l => l.Id == libraryId).Select(l => (LibraryKind?)l.Kind).SingleOrDefaultAsync(ct);
+        if (kind is null)
+        {
+            return (0, DownloadFailure.LibraryNotFound);
+        }
+
+        if (kind != LibraryKind.Managed)
+        {
+            return (0, DownloadFailure.LibraryNotManaged);
+        }
+
+        var folder = options.Value.DownloadDirectory;
+        var rows = await db.Downloads.Where(d => d.SavePath == folder && d.LibraryId == null).ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            row.LibraryId = libraryId;
+        }
+
+        await db.SaveChangesAsync(ct);
+        foreach (var row in rows)
+        {
+            await importer.ProcessAsync(row, Live(row)?.State ?? row.State, ct);
+        }
+
+        return (rows.Count, DownloadFailure.None);
     }
 
     private async Task<(DownloadDto? Download, DownloadFailure Failure)> ChangeAsync(

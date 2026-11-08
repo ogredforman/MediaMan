@@ -26,9 +26,15 @@ public sealed record DownloadImportedEvent(Guid Id, Guid LibraryId, int Files);
 /// matches them as in §7.2.
 /// </summary>
 public sealed partial class DownloadImporter(
-    MediaManDbContext db, ITorrentEngine engine, ScanCoordinator scans, EventBroadcaster events, FileLinker link, IClock clock, ILogger<DownloadImporter> logger)
+    MediaManDbContext db, ITorrentEngine engine, ScanCoordinator scans, EventBroadcaster events, FileLinker link, IClock clock, DownloadImporter.Gate gate, ILogger<DownloadImporter> logger)
 {
     public const string ImportedEventType = "download.imported";
+
+    /// <summary>One per host: imports run one at a time across the scoped importers.</summary>
+    public sealed class Gate
+    {
+        internal SemaphoreSlim Semaphore { get; } = new(1, 1);
+    }
 
     private int _placed;
 
@@ -37,6 +43,20 @@ public sealed partial class DownloadImporter(
     /// and its waiting files are moved once <paramref name="state"/> is <see cref="DownloadState.Completed"/>.
     /// </summary>
     public async Task ProcessAsync(Download row, DownloadState state, CancellationToken ct)
+    {
+        // One import at a time: the adopt request and the event relay can reach the same download together.
+        await gate.Semaphore.WaitAsync(ct);
+        try
+        {
+            await ProcessOneAsync(row, state, ct);
+        }
+        finally
+        {
+            gate.Semaphore.Release();
+        }
+    }
+
+    private async Task ProcessOneAsync(Download row, DownloadState state, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(row);
         if (state is not (DownloadState.Seeding or DownloadState.Completed))
@@ -79,11 +99,16 @@ public sealed partial class DownloadImporter(
     }
 
     /// <summary>
-    /// The Managed library the download was saved for: of those using its download folder, the one fitting the target
+    /// The Managed library that adopted the download, else the one it was saved for: of those using its download folder, the one fitting the target
     /// title, else the oldest, as <see cref="DownloadService"/> chose the folder.
     /// </summary>
     private async Task<Core.Domain.Library?> LibraryOfAsync(Download row, CancellationToken ct)
     {
+        if (row.LibraryId is { } adoptedBy)
+        {
+            return await db.Libraries.AsNoTracking().SingleOrDefaultAsync(l => l.Id == adoptedBy && l.Kind == LibraryKind.Managed, ct);
+        }
+
         var libraries = await db.Libraries.AsNoTracking()
             .Where(l => l.Kind == LibraryKind.Managed && l.DownloadPath == row.SavePath)
             .OrderBy(l => l.Id)

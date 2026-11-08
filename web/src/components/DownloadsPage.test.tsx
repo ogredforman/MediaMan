@@ -212,6 +212,71 @@ describe('DownloadsPage without a Managed library', () => {
     expect(screen.queryByRole('region', { name: 'Set up where downloads go' })).not.toBeInTheDocument();
   });
 
+  const createManaged = async (user: ReturnType<typeof userEvent.setup>) => {
+    const panel = await setup();
+    await user.type(within(panel).getByRole('textbox', { name: 'Folder 1' }), '/srv/library');
+    await user.type(within(panel).getByRole('textbox', { name: 'Download folder' }), '/srv/torrents');
+    await user.click(within(panel).getByRole('button', { name: 'Add library' }));
+    return screen.findByRole('region', { name: 'Import earlier downloads' });
+  };
+
+  it('offers to import the downloads added before the library, once', async () => {
+    const user = userEvent.setup();
+    renderApp('/downloads');
+
+    const offer = await createManaged(user);
+    expect(offer).toHaveTextContent(`${String(mockDownloadList.length)} downloads were added before`);
+    await user.click(within(offer).getByRole('button', { name: 'Import' }));
+
+    expect(await screen.findByText(new RegExp(`^${String(mockDownloadList.length)} downloads go into`))).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('region', { name: 'Import earlier downloads' })).not.toBeInTheDocument();
+  });
+
+  it('leaves the downloads where they are on Not now', async () => {
+    const user = userEvent.setup();
+    renderApp('/downloads');
+
+    const offer = await createManaged(user);
+    await user.click(within(offer).getByRole('button', { name: 'Not now' }));
+    expect(screen.queryByRole('region', { name: 'Import earlier downloads' })).not.toBeInTheDocument();
+  });
+
+  it('says why the import failed and what to do', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post('*/libraries/:libraryId/adopt-downloads', () =>
+        HttpResponse.json(
+          {
+            title: 'Not a Managed library.',
+            status: 409,
+            code: 'library.not_managed',
+            action: 'Pick a Managed library, or add one in Settings → Libraries.',
+          },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    renderApp('/downloads');
+
+    const offer = await createManaged(user);
+    await user.click(within(offer).getByRole('button', { name: 'Import' }));
+    expect(await within(offer).findByText(/Pick a Managed library/)).toBeInTheDocument();
+  });
+
+  it('offers nothing when there are no downloads yet', async () => {
+    const user = userEvent.setup();
+    server.use(http.get('*/downloads', () => HttpResponse.json({ items: [] })));
+    renderApp('/downloads');
+
+    const panel = await setup();
+    await user.type(within(panel).getByRole('textbox', { name: 'Folder 1' }), '/srv/library');
+    await user.type(within(panel).getByRole('textbox', { name: 'Download folder' }), '/srv/torrents');
+    await user.click(within(panel).getByRole('button', { name: 'Add library' }));
+
+    expect(await screen.findByRole('form', { name: 'Add a download' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Import earlier downloads' })).not.toBeInTheDocument();
+  });
+
   it("shows the server's answer on the field it concerns", async () => {
     const user = userEvent.setup();
     server.use(

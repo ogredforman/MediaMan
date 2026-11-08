@@ -248,6 +248,70 @@ public sealed class DownloadImportTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Finished_downloads_in_the_data_folder_are_hardlinked_into_a_library_that_adopts_them()
+    {
+        await StartAsync(managed: false);
+        Engine.Declare(_alien, "Alien (1979)", [new FakeTorrentFile("Alien (1979)/Alien.1979.mkv", 1000)]);
+        using var events = await OpenEventsAsync();
+        var id = await AddAsync(_alien, null);
+        Engine.Complete(InfoHash.Parse(_alien.Uri[^40..]));
+        await events.NextAsync("download.updated", d => d.GetProperty("state").GetString() == "seeding");
+        var libraryId = await AddManagedAsync("Library", "mixed", Downloads);
+
+        (await AdoptAsync(libraryId)).Should().Be(1);
+        (await events.NextAsync("download.imported")).GetProperty("id").GetString().Should().Be(id);
+        File.Exists(Path.Combine(Library, "Movies", "Alien (1979)", "Alien.1979.mkv")).Should().BeTrue();
+        File.Exists(Path.Combine(_factory.DataDirectory, "downloads", "Alien (1979)", "Alien.1979.mkv")).Should().BeTrue("it keeps seeding from the data folder");
+        (await AdoptAsync(libraryId)).Should().Be(0, "only downloads not adopted yet are adopted");
+    }
+
+    [Fact]
+    public async Task An_adopted_download_still_running_is_imported_when_it_finishes_and_moved_after_seeding_off_volume()
+    {
+        await StartAsync(services => services.AddSingleton<FileLinker>((_, _) => false), managed: false);
+        Engine.Declare(_alien, "Alien", [new FakeTorrentFile("Alien.1979.mkv", 1000)]);
+        using var events = await OpenEventsAsync();
+        await AddAsync(_alien, null);
+        var hash = InfoHash.Parse(_alien.Uri[^40..]);
+        (await AdoptAsync(await AddManagedAsync("Library", "mixed", Downloads))).Should().Be(1);
+        var placed = Path.Combine(Library, "Movies", "Alien (1979)", "Alien.1979.mkv");
+
+        Engine.Complete(hash);
+        await events.NextAsync("download.updated", d => d.GetProperty("state").GetString() == "seeding");
+        File.Exists(placed).Should().BeFalse("on another volume it stays put while seeding");
+
+        Engine.FinishSeeding(hash);
+        (await events.NextAsync("download.imported")).GetProperty("files").GetInt32().Should().Be(1);
+        File.Exists(placed).Should().BeTrue();
+        File.Exists(Path.Combine(_factory.DataDirectory, "downloads", "Alien.1979.mkv")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Only_an_existing_Managed_library_adopts_downloads()
+    {
+        await StartAsync(managed: false);
+        Directory.CreateDirectory(Path.Combine(_root, "External"));
+        using var external = await _client.PostAsJsonAsync("/libraries", new
+        {
+            name = "External",
+            kind = "external",
+            contentType = "mixed",
+            rootPaths = new[] { Path.Combine(_root, "External") },
+        }, Ct);
+        external.StatusCode.Should().Be(HttpStatusCode.Created, await external.Content.ReadAsStringAsync(Ct));
+        var externalId = (await external.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+
+        using var notManaged = await _client.PostAsync(new Uri($"/libraries/{externalId}/adopt-downloads", UriKind.Relative), null, Ct);
+        notManaged.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await notManaged.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().Should().Be("library.not_managed");
+        await ContractDocument.Instance.AssertConformsAsync(notManaged, Ct);
+
+        using var missing = await _client.PostAsync(new Uri($"/libraries/{Guid.CreateVersion7()}/adopt-downloads", UriKind.Relative), null, Ct);
+        missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await ContractDocument.Instance.AssertConformsAsync(missing, Ct);
+    }
+
+    [Fact]
     public void A_hardlink_is_the_same_file_under_a_second_name()
     {
         Directory.CreateDirectory(_root);
@@ -278,7 +342,7 @@ public sealed class DownloadImportTests : IAsyncLifetime
         gate.IsOpen.Should().BeTrue();
     }
 
-    private async Task AddManagedAsync(string name, string contentType, string downloads)
+    private async Task<Guid> AddManagedAsync(string name, string contentType, string downloads)
     {
         using var response = await _client.PostAsJsonAsync("/libraries", new
         {
@@ -289,6 +353,7 @@ public sealed class DownloadImportTests : IAsyncLifetime
             downloadPath = downloads,
         }, Ct);
         response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
     }
 
     private async Task<Guid> AddTitleAsync(TitleKind kind, string name, int year, string tmdb)
@@ -306,6 +371,14 @@ public sealed class DownloadImportTests : IAsyncLifetime
         using var added = await _client.PostAsJsonAsync("/downloads", new { magnet = magnet.Uri, targetTitleId }, Ct);
         added.StatusCode.Should().Be(HttpStatusCode.Created);
         return JsonDocument.Parse(await added.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("id").GetString()!;
+    }
+
+    private async Task<int> AdoptAsync(Guid libraryId)
+    {
+        using var response = await _client.PostAsync(new Uri($"/libraries/{libraryId}/adopt-downloads", UriKind.Relative), null, Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("adopted").GetInt32();
     }
 
     /// <summary>What the startup sweep does, run in the test so its effect can be checked right after.</summary>

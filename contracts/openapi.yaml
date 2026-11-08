@@ -1150,6 +1150,38 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
 
+  /libraries/{libraryId}/adopt-downloads:
+    post:
+      operationId: adoptDownloads
+      summary: Imports the downloads saved to the data folder into this Managed library.
+      description: |
+        Downloads added while no Managed library existed are saved to the data folder's `downloads` folder and aren't
+        imported (SPEC §7.7). This ties every such download not adopted yet to the library. The torrents keep seeding
+        from where they are: finished files are hardlinked into the library's layout at once on the same volume, else
+        moved there once seeding ends; unfinished downloads are imported when they finish. Each import arrives on
+        `GET /events` as `download.imported`. Asking again adopts only downloads added since.
+      tags: [library]
+      x-permission: library.manage
+      parameters:
+        - $ref: '#/components/parameters/LibraryId'
+      responses:
+        '200':
+          description: The downloads were adopted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdoptDownloadsResult'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: The library isn't a Managed library (`library.not_managed`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
   /libraries/{libraryId}/attention:
     get:
       operationId: listAttentionFiles
@@ -2993,6 +3025,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Download'
+
+    AdoptDownloadsResult:
+      type: object
+      required: [adopted]
+      additionalProperties: false
+      properties:
+        adopted:
+          type: integer
+          minimum: 0
+          description: How many downloads were adopted by this request.
 
     DownloadRemovedEvent:
       type: object

@@ -21,6 +21,7 @@ internal static class DownloadsModel
             b.Property(d => d.InfoHash).HasConversion(v => v.Hex, v => InfoHash.Parse(v));
             b.HasIndex(d => d.InfoHash).IsUnique();
             b.HasOne<Title>().WithMany().HasForeignKey(d => d.TargetTitleId).OnDelete(DeleteBehavior.SetNull);
+            b.HasOne<Library>().WithMany().HasForeignKey(d => d.LibraryId).OnDelete(DeleteBehavior.SetNull);
             b.HasOne<User>().WithMany().HasForeignKey(d => d.RequestedBy).OnDelete(DeleteBehavior.Restrict);
         });
 

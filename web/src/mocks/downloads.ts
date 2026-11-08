@@ -98,6 +98,7 @@ export function createDownloadsStore() {
   let next = 100;
   let vpnSettings: VpnSettings & { socksPassword?: string } = defaultVpnSettings;
   let limits: TorrentSettings = defaultLimits;
+  let adopted = new Set<string>();
 
   const reset = () => {
     downloads = [...mockDownloadList];
@@ -105,6 +106,7 @@ export function createDownloadsStore() {
     next = 100;
     vpnSettings = defaultVpnSettings;
     limits = defaultLimits;
+    adopted = new Set();
   };
   const publicVpnSettings = (): VpnSettings => {
     const { socksPassword, ...shown } = vpnSettings;
@@ -214,6 +216,12 @@ export function createDownloadsStore() {
       });
       downloads = [added, ...downloads];
       return HttpResponse.json(added, { status: 201 });
+    }),
+    // Every mock download counts as saved to the data folder; each is adopted once.
+    http.post('*/libraries/:libraryId/adopt-downloads', () => {
+      const fresh = downloads.filter((d) => !adopted.has(d.id));
+      fresh.forEach((d) => adopted.add(d.id));
+      return HttpResponse.json({ adopted: fresh.length });
     }),
     http.delete('*/downloads/:downloadId', ({ params }) => {
       const before = downloads.length;

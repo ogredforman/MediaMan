@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type SubmitEvent } from 'react';
-import { useCreateDownload, useListDownloads, useListLibraries, useRemoveDownload } from '../api/mediaman';
-import type { Download, DownloadState } from '../api/mediaman.schemas';
+import { useAdoptDownloads, useCreateDownload, useListDownloads, useListLibraries, useRemoveDownload } from '../api/mediaman';
+import type { Download, DownloadState, Library } from '../api/mediaman.schemas';
 import { hasPermission, useAccount } from '../lib/account';
 import { formatDuration, formatSize } from '../lib/mediaFormat';
 import { applyDownloadRemoved, applyDownloadUpdate } from '../lib/useLiveEvents';
@@ -192,7 +192,7 @@ function RemoveDialog({ download, onClose }: { download: Download; onClose: () =
  * Shown instead of the add form while no Managed library exists: downloads would otherwise land in the data folder
  * and never be imported (SPEC §7.7).
  */
-function ManagedLibrarySetup({ canSetUp }: { canSetUp: boolean }) {
+function ManagedLibrarySetup({ canSetUp, onCreated }: { canSetUp: boolean; onCreated: () => void }) {
   return (
     <section aria-label="Set up where downloads go" className="flex flex-col gap-3">
       <p className="max-w-2xl text-fg-muted">
@@ -201,10 +201,64 @@ function ManagedLibrarySetup({ canSetUp }: { canSetUp: boolean }) {
         away instead of after seeding ends.
       </p>
       {canSetUp ? (
-        <LibraryForm library={undefined} managedOnly onDone={() => undefined} />
+        <LibraryForm library={undefined} managedOnly onDone={onCreated} />
       ) : (
         <p role="status">Ask an admin to add a Managed library before you download anything.</p>
       )}
+    </section>
+  );
+}
+
+/**
+ * Offered once a Managed library is set up on this page: downloads added before it sit in the data folder and are
+ * imported only when adopted (SPEC §7.7).
+ */
+function AdoptOffer({ library, count }: { library: Library; count: number }) {
+  const adopt = useAdoptDownloads();
+  const [dismissed, setDismissed] = useState(false);
+  if (dismissed) {
+    return null;
+  }
+  if (adopt.data !== undefined) {
+    const { adopted } = adopt.data;
+    return (
+      <p role="status">
+        {adopted === 0
+          ? 'None of these downloads were in the data folder, so there was nothing to import.'
+          : `${String(adopted)} ${adopted === 1 ? 'download goes' : 'downloads go'} into ${library.name}. Finished files appear once its scan ends; the rest follow when they finish.`}
+      </p>
+    );
+  }
+  const one = count === 1;
+  return (
+    <section aria-label="Import earlier downloads" className="flex max-w-2xl flex-col gap-3">
+      <p className="text-fg-muted">
+        {one ? 'A download was' : `${String(count)} downloads were`} added before {library.name} existed, so{' '}
+        {one ? 'it sits' : 'they sit'} in the data folder and won't appear in your library. Import {one ? 'it' : 'them'}{' '}
+        into {library.name}? {one ? 'It keeps' : 'They keep'} seeding where {one ? 'it is' : 'they are'}.
+      </p>
+      {adopt.isError && <ProblemAlert error={adopt.error} />}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={adopt.isPending}
+          onClick={() => {
+            adopt.mutate({ libraryId: library.id });
+          }}
+          className={`${buttonClass} bg-accent text-fg focus-visible:outline-2 focus-visible:outline-highlight`}
+        >
+          {adopt.isPending ? 'Importing…' : 'Import'}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setDismissed(true);
+          }}
+          className={`${buttonClass} bg-bg text-fg focus-visible:outline-2 focus-visible:outline-highlight`}
+        >
+          Not now
+        </button>
+      </div>
     </section>
   );
 }
@@ -217,6 +271,9 @@ export function DownloadsPage() {
   const canCreate = hasPermission(account, 'downloads.create');
   const canManage = hasPermission(account, 'downloads.manage');
   const noManaged = libraries.data !== undefined && !libraries.data.items.some((l) => l.kind === 'managed');
+  const [createdHere, setCreatedHere] = useState(false);
+  const adoptInto = createdHere ? libraries.data?.items.find((l) => l.kind === 'managed') : undefined;
+  const earlier = downloads.data?.items.length ?? 0;
   const [removing, setRemoving] = useState<Download>();
   const listId = useId();
 
@@ -224,7 +281,17 @@ export function DownloadsPage() {
     <div className="flex flex-col gap-6 px-8 py-6">
       <h1 className="text-2xl font-semibold">Downloads</h1>
       {canCreate &&
-        (noManaged ? <ManagedLibrarySetup canSetUp={hasPermission(account, 'library.manage')} /> : <AddDownload />)}
+        (noManaged ? (
+          <ManagedLibrarySetup
+            canSetUp={hasPermission(account, 'library.manage')}
+            onCreated={() => {
+              setCreatedHere(true);
+            }}
+          />
+        ) : (
+          <AddDownload />
+        ))}
+      {adoptInto !== undefined && earlier > 0 && <AdoptOffer library={adoptInto} count={earlier} />}
       {downloads.isPending && <p role="status">Loading downloads…</p>}
       {downloads.isError && <ProblemAlert error={downloads.error} />}
       {downloads.data !== undefined &&

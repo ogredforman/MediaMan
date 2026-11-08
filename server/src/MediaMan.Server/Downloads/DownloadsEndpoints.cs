@@ -77,6 +77,13 @@ public static class DownloadsEndpoints
             .RequiresPermission(Permissions.DownloadsManage);
         app.MapPut("/downloads/{downloadId}/files/{index}", SetFilePriorityAsync).RequiresPermission(Permissions.DownloadsManage);
         app.MapPut("/downloads/{downloadId}/limits", SetLimitsAsync).RequiresPermission(Permissions.DownloadsManage);
+        app.MapPost("/libraries/{libraryId}/adopt-downloads", async Task<IResult> (
+                Guid libraryId, DownloadService downloads, DownloadImporter importer, CancellationToken ct) =>
+            {
+                var (adopted, failure) = await downloads.AdoptAsync(libraryId, importer, ct);
+                return failure == DownloadFailure.None ? TypedResults.Ok(new { adopted }) : Problem(failure);
+            })
+            .RequiresPermission(Permissions.LibraryManage);
         return app;
     }
 
@@ -142,6 +149,10 @@ public static class DownloadsEndpoints
             "The file could run a program if opened, so MediaMan never downloads it.", "Leave it skipped; choose another file or release if you need it."),
         DownloadFailure.SaveFolderUnavailable => Problems.Result(StatusCodes.Status409Conflict, "downloads.folder_unavailable", "The download folder can't be used.",
             "MediaMan can't create or write to the Managed library's download folder.", "Reconnect its drive, or pick another download folder in Settings → Libraries."),
+        DownloadFailure.LibraryNotFound => Problems.Result(StatusCodes.Status404NotFound, "library.not_found", "Library not found.",
+            "This library doesn't exist. It may have been removed.", "Go back to the library list and pick it again."),
+        DownloadFailure.LibraryNotManaged => Problems.Result(StatusCodes.Status409Conflict, "library.not_managed", "Not a Managed library.",
+            "Downloads can go only into a Managed library; MediaMan never writes into an External one.", "Pick a Managed library, or add one in Settings → Libraries."),
         _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, "Not a failure."),
     };
 }

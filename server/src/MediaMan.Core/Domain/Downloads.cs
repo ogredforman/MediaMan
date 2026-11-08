@@ -43,6 +43,12 @@ public class Download
     public double Progress { get; set; }
     public required string SavePath { get; set; }
     public Guid? TargetTitleId { get; set; }
+
+    /// <summary>
+    /// The Managed library this download was adopted into after it was saved to the data folder (SPEC §7.7); null for
+    /// a download saved to a Managed library's download folder, which belongs to that library.
+    /// </summary>
+    public Guid? LibraryId { get; set; }
     public Guid RequestedBy { get; set; }
     public double? SeedRatioLimit { get; set; }
     public TimeSpan? SeedTimeLimit { get; set; }

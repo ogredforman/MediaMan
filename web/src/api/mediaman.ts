@@ -67,6 +67,7 @@ import type {
 
 import type {
   Account,
+  AdoptDownloadsResult,
   AttentionFilePage,
   AuthTokens,
   CatalogSearchResult,
@@ -4018,6 +4019,85 @@ export const useStartLibraryScan = <TError = ErrorType<ProblemResponse | Problem
         TContext
       > => {
       return useMutation(getStartLibraryScanMutationOptions(options), queryClient);
+    }
+
+export const getAdoptDownloadsUrl = (libraryId: string,) => {
+
+
+
+
+  return `/libraries/${libraryId}/adopt-downloads`
+}
+
+/**
+ * Downloads added while no Managed library existed are saved to the data folder's `downloads` folder and aren't
+ * imported (SPEC §7.7). This ties every such download not adopted yet to the library. The torrents keep seeding
+ * from where they are: finished files are hardlinked into the library's layout at once on the same volume, else
+ * moved there once seeding ends; unfinished downloads are imported when they finish. Each import arrives on
+ * `GET /events` as `download.imported`. Asking again adopts only downloads added since.
+ * @summary Imports the downloads saved to the data folder into this Managed library.
+ */
+export const adoptDownloads = async (libraryId: string, options?: Parameters<typeof apiFetch>[1]): Promise<AdoptDownloadsResult> => {
+
+  return apiFetch<AdoptDownloadsResult>(getAdoptDownloadsUrl(libraryId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdoptDownloadsMutationKey = () => ['adoptDownloads'] as const;
+
+export const getAdoptDownloadsMutationOptions = <TError = ErrorType<ProblemResponse | Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adoptDownloads>>, TError,AdoptDownloadsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adoptDownloads>>, TError,AdoptDownloadsMutationVariables, TContext> => {
+
+const mutationKey = getAdoptDownloadsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adoptDownloads>>, AdoptDownloadsMutationVariables> = (props) => {
+          const {libraryId} = props ?? {};
+
+          return  adoptDownloads(libraryId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdoptDownloadsMutationResult = NonNullable<Awaited<ReturnType<typeof adoptDownloads>>>
+
+    export type AdoptDownloadsMutationError = ErrorType<ProblemResponse | Problem>
+    export type AdoptDownloadsMutationVariables = {libraryId: string}
+
+    /**
+ * @summary Imports the downloads saved to the data folder into this Managed library.
+ */
+export const useAdoptDownloads = <TError = ErrorType<ProblemResponse | Problem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adoptDownloads>>, TError,AdoptDownloadsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adoptDownloads>>,
+        TError,
+        AdoptDownloadsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdoptDownloadsMutationOptions(options), queryClient);
     }
 
 export const getListAttentionFilesUrl = (libraryId: string,

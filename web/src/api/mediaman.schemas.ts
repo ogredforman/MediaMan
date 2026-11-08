@@ -935,6 +935,14 @@ export interface DownloadList {
   items: Download[];
 }
 
+export interface AdoptDownloadsResult {
+  /**
+     * How many downloads were adopted by this request.
+     * @minimum 0
+     */
+  adopted: number;
+}
+
 /**
  * The `data` of a `download.removed` event.
  */

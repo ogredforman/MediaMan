@@ -96,6 +96,9 @@ namespace MediaMan.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("LibraryId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -130,6 +133,8 @@ namespace MediaMan.Data.Migrations
 
                     b.HasIndex("InfoHash")
                         .IsUnique();
+
+                    b.HasIndex("LibraryId");
 
                     b.HasIndex("RequestedBy");
 
@@ -961,6 +966,11 @@ namespace MediaMan.Data.Migrations
 
             modelBuilder.Entity("MediaMan.Core.Domain.Download", b =>
                 {
+                    b.HasOne("MediaMan.Core.Domain.Library", null)
+                        .WithMany()
+                        .HasForeignKey("LibraryId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("MediaMan.Core.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("RequestedBy")

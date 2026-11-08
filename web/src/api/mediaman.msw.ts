@@ -55,6 +55,7 @@ import type {
 } from 'msw';
 
 import {
+  getAdoptDownloadsResponseMock,
   getCompleteSetupResponseMock,
   getCreateDownloadResponseMock,
   getCreateLibraryResponseMock,
@@ -109,6 +110,7 @@ import {
 
 import type {
   Account,
+  AdoptDownloadsResult,
   AttentionFilePage,
   AuthTokens,
   CatalogSearchResult,
@@ -138,7 +140,7 @@ import type {
   WatchProgress
 } from './mediaman.schemas';
 
-export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetVpnSettingsResponseMock, getSetVpnSettingsResponseMock, getOptOutOfVpnResponseMock, getListNetworkInterfacesResponseMock, getGetTorrentSettingsResponseMock, getSetTorrentSettingsResponseMock, getGetVpnStatusResponseMock, getRunVpnLeakCheckResponseMock, getListDownloadsResponseMock, getCreateDownloadResponseMock, getGetDownloadResponseMock, getPauseDownloadResponseMock, getResumeDownloadResponseMock, getSetDownloadFilePriorityResponseMock, getSetDownloadLimitsResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
+export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetVpnSettingsResponseMock, getSetVpnSettingsResponseMock, getOptOutOfVpnResponseMock, getListNetworkInterfacesResponseMock, getGetTorrentSettingsResponseMock, getSetTorrentSettingsResponseMock, getGetVpnStatusResponseMock, getRunVpnLeakCheckResponseMock, getListDownloadsResponseMock, getCreateDownloadResponseMock, getGetDownloadResponseMock, getPauseDownloadResponseMock, getResumeDownloadResponseMock, getSetDownloadFilePriorityResponseMock, getSetDownloadLimitsResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getAdoptDownloadsResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -635,6 +637,18 @@ export const getStartLibraryScanMockHandler = (overrideResponse?: Library | ((in
   }, options)
 }
 
+export const getAdoptDownloadsMockHandler = (overrideResponse?: AdoptDownloadsResult | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<AdoptDownloadsResult> | AdoptDownloadsResult), options?: RequestHandlerOptions) => {
+  return http.post('*/libraries/:libraryId/adopt-downloads', async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getAdoptDownloadsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getListAttentionFilesMockHandler = (overrideResponse?: AttentionFilePage | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<AttentionFilePage> | AttentionFilePage), options?: RequestHandlerOptions) => {
   return http.get('*/libraries/:libraryId/attention', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
 
@@ -886,6 +900,7 @@ export const getMediaManAPIMock = () => [
   getUpdateLibraryMockHandler(),
   getDeleteLibraryMockHandler(),
   getStartLibraryScanMockHandler(),
+  getAdoptDownloadsMockHandler(),
   getListAttentionFilesMockHandler(),
   getSearchCatalogMockHandler(),
   getRelinkMediaFileMockHandler(),
