@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -205,6 +205,27 @@ describe('DownloadsPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Try again. If it keeps happening, check the server logs.');
     expect(screen.queryByRole('form', { name: 'Add a download' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the add form when a later libraries refetch fails', async () => {
+    const { queryClient } = renderApp('/downloads');
+    expect(await screen.findByRole('form', { name: 'Add a download' })).toBeInTheDocument();
+
+    let failed = false;
+    server.use(
+      http.get('*/libraries', () => {
+        failed = true;
+        return new HttpResponse(null, { status: 500 });
+      }),
+    );
+    await act(async () => {
+      await queryClient.refetchQueries();
+      await new Promise((resolve) => setTimeout(resolve, 0)); // TanStack Query notifies observers on a timer tick
+    });
+
+    expect(failed).toBe(true);
+    expect(screen.getByRole('form', { name: 'Add a download' })).toBeInTheDocument();
+    expect(screen.queryByText('Try again. If it keeps happening, check the server logs.')).not.toBeInTheDocument();
   });
 });
 

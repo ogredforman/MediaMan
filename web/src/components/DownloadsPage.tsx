@@ -283,7 +283,7 @@ export function DownloadsPage() {
       {canCreate &&
         (libraries.isPending ? (
           <p role="status">Checking your libraries…</p>
-        ) : libraries.isError ? (
+        ) : libraries.isError && libraries.data === undefined ? (
           <ProblemAlert error={libraries.error} />
         ) : noManaged ? (
           <ManagedLibrarySetup
