@@ -1,6 +1,6 @@
 {
   "description": "ReleaseParser corpus (SPEC §12). 'path' uses '/' between parent folders and the file name. Accuracy (cases where every expected field matches) must stay at or above baseline. Only the fields present in 'expected' are checked; null means the parser must not report a value.",
-  "baseline": 0.986,
+  "baseline": 0.9864,
   "cases": [
     { "path": "The.Matrix.1999.1080p.BluRay.x264-GRP.mkv", "expected": { "title": "The Matrix", "year": 1999, "season": null, "episodes": [], "resolution": "P1080", "source": "BluRay", "codec": "H.264", "hdrFormat": null, "audio": null, "group": "GRP", "absoluteEpisode": null } },
     { "path": "The Matrix (1999).mkv", "expected": { "title": "The Matrix", "year": 1999, "season": null } },
@@ -449,6 +449,10 @@
     { "path": "Downloads/Torrent Downloaded From ExtraTorrent.cc.txt", "expected": { "year": null, "season": null } },
     { "path": "NCIS.mkv", "expected": { "title": "NCIS", "season": null } },
     { "path": "clip-2019-05-04.mp4", "expected": { "season": null, "episodes": [] } },
-    { "path": "recording_1080p.mp4", "expected": { "season": null, "resolution": "P1080" } }
+    { "path": "recording_1080p.mp4", "expected": { "season": null, "resolution": "P1080" } },
+    { "path": "(1973) - That'll Be The Day/(1973) - That'll Be The Day.mp4", "expected": { "title": "That'll Be The Day", "year": 1973, "season": null, "episodes": [] } },
+    { "path": "(1999) The Matrix.mkv", "expected": { "title": "The Matrix", "year": 1999, "season": null } },
+    { "path": "(2019) - Parasite.1080p.mkv", "expected": { "title": "Parasite", "year": 2019, "resolution": "P1080" } },
+    { "path": "1917.2019.1080p.mkv", "expected": { "title": "1917", "year": 2019 } }
   ]
 }

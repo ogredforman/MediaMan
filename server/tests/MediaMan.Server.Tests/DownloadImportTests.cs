@@ -312,6 +312,33 @@ public sealed class DownloadImportTests : IAsyncLifetime
         missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
         await ContractDocument.Instance.AssertConformsAsync(missing, Ct);
     }
+    [Fact]
+    public async Task A_bare_magnet_named_year_first_is_listed_after_its_import_with_no_manual_scan()
+    {
+        // PLAN 3.5.1: "(1973) - Title" parsed as the title "1973) - Title" with no year, so it never matched.
+        await StartAsync(s =>
+        {
+            s.AddSingleton<IMetadataProvider>(new FakeMetadataProvider());
+            s.AddSingleton<IMediaProbe>(new FakeMediaProbe());
+        });
+        var matrix = new MagnetLink("magnet:?xt=urn:btih:" + new string('c', 40));
+        Engine.Declare(matrix, "(1999) - The Matrix", [new FakeTorrentFile("(1999) - The Matrix/(1999) - The Matrix.mkv", 1000)]);
+        using var events = await OpenEventsAsync();
+        await AddAsync(matrix, null);
+
+        Engine.Complete(InfoHash.Parse(matrix.Uri[^40..]));
+        var libraryId = (await events.NextAsync("download.imported")).GetProperty("libraryId").GetString();
+        var scanned = await events.NextAsync("scan.progress", d => d.GetProperty("libraryId").GetString() == libraryId
+            && d.GetProperty("scan").GetProperty("state").GetString() == "idle"
+            && d.GetProperty("scan").GetProperty("lastScan").GetProperty("counts").GetProperty("added").GetInt32() > 0);
+
+        scanned.GetProperty("scan").GetProperty("lastScan").GetProperty("counts").GetProperty("linked").GetInt32().Should().Be(1);
+        File.Exists(Path.Combine(Library, "Movies", "The Matrix (1999)", "(1999) - The Matrix.mkv")).Should().BeTrue();
+        using var titles = await _client.GetAsync(new Uri("/titles", UriKind.Relative), Ct);
+        var items = (await titles.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items");
+        items.EnumerateArray().Select(t => (t.GetProperty("name").GetString(), t.GetProperty("year").GetInt32()))
+            .Should().Equal(("The Matrix", 1999));
+    }
 
     [Fact]
     public void A_hardlink_is_the_same_file_under_a_second_name()

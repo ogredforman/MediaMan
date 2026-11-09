@@ -211,13 +211,20 @@ public static partial class ReleaseParser
         }
 
         int? year = null;
+        var start = 0;
         if (yearMatch is not null)
         {
             year = ToInt(yearMatch.Groups["year"]);
             end = yearMatch.Index;
         }
+        else if (YearRegex().Match(s) is { Success: true, Index: 0 } leading && leading.Value is ['(', .., ')'] && leading.Length < end)
+        {
+            // "(1973) - That'll Be The Day": a bracketed year at the very start is the year, unlike a bare "1917".
+            year = ToInt(leading.Groups["year"]);
+            start = leading.Length;
+        }
 
-        return new NameParts(CleanTitle(s[..end]), year, season, episodes, absolute, ReadTags(s, end, leadingGroup), s);
+        return new NameParts(CleanTitle(s[start..end]), year, season, episodes, absolute, ReadTags(s, end, leadingGroup), s);
     }
 
     /// <summary>Strips site-name prefixes and a leading "[Group]" tag, and turns separators into spaces.</summary>
