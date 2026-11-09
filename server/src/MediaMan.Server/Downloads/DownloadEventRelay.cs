@@ -95,7 +95,8 @@ public sealed partial class DownloadEventRelay : BackgroundService
             await db.SaveChangesAsync(ct);
         }
 
-        _events.Publish(DownloadService.UpdatedEventType, DownloadDto.From(row, status, scope.ServiceProvider.GetRequiredService<IOptions<MediaManOptions>>().Value.DownloadDirectory), Permissions.DownloadsCreate);
+        var downloadDirectory = scope.ServiceProvider.GetRequiredService<IOptions<MediaManOptions>>().Value.DownloadDirectory;
+        _events.Publish(DownloadService.UpdatedEventType, DownloadDto.From(row, status, downloadDirectory), Permissions.DownloadsCreate);
         await scope.ServiceProvider.GetRequiredService<DownloadImporter>().ProcessAsync(row, status.State, ct);
     }
 
