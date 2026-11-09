@@ -3,13 +3,15 @@
 // Ctrl+C stops everything, so no vite is left holding the port.
 // MPV is whatever the desktop app already uses: the one picked in its settings, else MEDIAMAN_MPV_PATH, else mpv on PATH.
 //
-// The dev server gets its own port (8421) and data directory (MediaMan-dev beside the installed app's MediaMan), so it
-// never uses an installed app's server or migrates its database.
+// The dev server gets its own port (8421) and a fresh temporary data directory each run, so it starts un-set-up (the
+// setup wizard), never touches an installed app's server or database, and everything it stored or downloaded is deleted
+// when the app closes.
 //
-//   npm run dev:desktop   (MEDIAMAN_UI_PORT picks another Vite port; MEDIAMAN_SERVER_PORT and MediaMan__DataDirectory
-//                          override the dev server's port and data directory)
+//   npm run dev:desktop   (MEDIAMAN_UI_PORT picks another Vite port; MEDIAMAN_SERVER_PORT overrides the dev server's
+//                          port; MediaMan__DataDirectory uses that data directory instead and keeps it)
 
 import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { failer, root } from './lib/pinned.mjs';
@@ -20,13 +22,8 @@ const uiUrl = `http://localhost:${uiPort}`;
 const serverDll = path.join(root, 'server', 'src', 'MediaMan.Server', 'bin', 'Debug', 'net10.0', 'MediaMan.Server.dll');
 const isWindows = process.platform === 'win32';
 const serverPort = process.env.MEDIAMAN_SERVER_PORT?.trim() || '8421';
-// Where .NET's LocalApplicationData points on each platform, so MediaMan-dev sits beside the installed app's MediaMan.
-const localAppData = isWindows
-  ? process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
-  : process.platform === 'darwin'
-    ? path.join(os.homedir(), 'Library', 'Application Support')
-    : process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
-const dataDir = process.env.MediaMan__DataDirectory?.trim() || path.join(localAppData, 'MediaMan-dev');
+const keptDataDir = process.env.MediaMan__DataDirectory?.trim();
+const dataDir = keptDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'mediaman-dev-'));
 
 // Incremental, so it's quick when nothing changed, and the app never runs a stale server.
 const build = spawnSync('dotnet', ['build', path.join(root, 'server', 'src', 'MediaMan.Server'), '-c', 'Debug'], {
@@ -54,6 +51,14 @@ function stopAll(code) {
     if (child.exitCode !== null || child.pid === undefined) continue;
     if (isWindows) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' });
     else child.kill('SIGTERM');
+  }
+  // Retries because the killed server can hold the SQLite files open for a moment, which Windows refuses to delete.
+  if (!keptDataDir) {
+    try {
+      fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    } catch (error) {
+      console.error(`dev-desktop: couldn't delete the dev data in ${dataDir} (${error.message}). Delete it by hand once the server has stopped.`);
+    }
   }
   process.exit(code);
 }
