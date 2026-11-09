@@ -257,12 +257,14 @@ public sealed class DownloadImportTests : IAsyncLifetime
         Engine.Complete(InfoHash.Parse(_alien.Uri[^40..]));
         await events.NextAsync("download.updated", d => d.GetProperty("state").GetString() == "seeding");
         var libraryId = await AddManagedAsync("Library", "mixed", Downloads);
+        (await AwaitingLibraryAsync(id)).Should().BeTrue("it sits in the data folder with no library");
 
         (await AdoptAsync(libraryId)).Should().Be(1);
         (await events.NextAsync("download.imported")).GetProperty("id").GetString().Should().Be(id);
         File.Exists(Path.Combine(Library, "Movies", "Alien (1979)", "Alien.1979.mkv")).Should().BeTrue();
         File.Exists(Path.Combine(_factory.DataDirectory, "downloads", "Alien (1979)", "Alien.1979.mkv")).Should().BeTrue("it keeps seeding from the data folder");
         (await AdoptAsync(libraryId)).Should().Be(0, "only downloads not adopted yet are adopted");
+        (await AwaitingLibraryAsync(id)).Should().BeFalse("a library adopted it");
     }
 
     [Fact]
@@ -371,6 +373,14 @@ public sealed class DownloadImportTests : IAsyncLifetime
         using var added = await _client.PostAsJsonAsync("/downloads", new { magnet = magnet.Uri, targetTitleId }, Ct);
         added.StatusCode.Should().Be(HttpStatusCode.Created);
         return JsonDocument.Parse(await added.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("id").GetString()!;
+    }
+
+    private async Task<bool> AwaitingLibraryAsync(string id)
+    {
+        using var response = await _client.GetAsync(new Uri($"/downloads/{id}", UriKind.Relative), Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("awaitingLibrary").GetBoolean();
     }
 
     private async Task<int> AdoptAsync(Guid libraryId)

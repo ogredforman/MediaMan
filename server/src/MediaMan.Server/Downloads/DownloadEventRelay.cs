@@ -4,7 +4,9 @@ using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Data;
 using MediaMan.Server.Events;
+using MediaMan.Server.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace MediaMan.Server.Downloads;
 
@@ -93,7 +95,7 @@ public sealed partial class DownloadEventRelay : BackgroundService
             await db.SaveChangesAsync(ct);
         }
 
-        _events.Publish(DownloadService.UpdatedEventType, DownloadDto.From(row, status), Permissions.DownloadsCreate);
+        _events.Publish(DownloadService.UpdatedEventType, DownloadDto.From(row, status, scope.ServiceProvider.GetRequiredService<IOptions<MediaManOptions>>().Value.DownloadDirectory), Permissions.DownloadsCreate);
         await scope.ServiceProvider.GetRequiredService<DownloadImporter>().ProcessAsync(row, status.State, ct);
     }
 

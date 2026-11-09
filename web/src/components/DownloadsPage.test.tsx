@@ -199,6 +199,28 @@ describe('DownloadsPage', () => {
     expect(screen.queryByRole('region', { name: 'Set up where downloads go' })).not.toBeInTheDocument();
   });
 
+  it('offers the import whenever downloads await a library, not only after setting one up', async () => {
+    renderApp('/downloads');
+    const offer = await screen.findByRole('region', { name: 'Import earlier downloads' });
+    expect(offer).toHaveTextContent('into Managed?');
+    expect(screen.getByRole('form', { name: 'Add a download' })).toBeInTheDocument();
+  });
+
+  it('offers no import when no download awaits a library', async () => {
+    server.use(http.get('*/downloads', () => HttpResponse.json({ items: mockDownloadList.map((d) => ({ ...d, awaitingLibrary: false })) })));
+    renderApp('/downloads');
+    await row('Active', 'Dune.2021.2160p.WEB-DL');
+    expect(screen.queryByRole('region', { name: 'Import earlier downloads' })).not.toBeInTheDocument();
+  });
+
+  it('offers no import without library.manage', async () => {
+    mockSettings.setPermissions(['downloads.create']);
+    const { queryClient } = renderApp('/downloads');
+    await waitFor(() => { expect(queryClient.getQueryData(getGetAccountQueryKey())).toBeDefined(); });
+    await row('Active', 'Dune.2021.2160p.WEB-DL');
+    expect(screen.queryByRole('region', { name: 'Import earlier downloads' })).not.toBeInTheDocument();
+  });
+
   it('says why the libraries could not load and what to do', async () => {
     server.use(http.get('*/libraries', () => new HttpResponse(null, { status: 500 })));
     renderApp('/downloads');
@@ -258,15 +280,17 @@ describe('DownloadsPage without a Managed library', () => {
     return screen.findByRole('region', { name: 'Import earlier downloads' });
   };
 
-  it('offers to import the downloads added before the library, once', async () => {
+  it('offers to import only the downloads awaiting a library, once', async () => {
     const user = userEvent.setup();
     renderApp('/downloads');
+    const awaiting = mockDownloadList.filter((d) => d.awaitingLibrary).length;
+    expect(awaiting).toBeLessThan(mockDownloadList.length);
 
     const offer = await createManaged(user);
-    expect(offer).toHaveTextContent(`${String(mockDownloadList.length)} downloads were added before`);
+    expect(offer).toHaveTextContent(`${String(awaiting)} downloads sit in the data folder`);
     await user.click(within(offer).getByRole('button', { name: 'Import' }));
 
-    expect(await screen.findByText(new RegExp(`^${String(mockDownloadList.length)} downloads go into`))).toHaveAttribute('role', 'status');
+    expect(await screen.findByText(new RegExp(`^${String(awaiting)} downloads go into`))).toHaveAttribute('role', 'status');
     expect(screen.queryByRole('region', { name: 'Import earlier downloads' })).not.toBeInTheDocument();
   });
 

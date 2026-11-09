@@ -32,15 +32,20 @@ function download(n: number, overrides: Partial<Download>): Download {
     seeds: 0,
     ratio: 0,
     requestedBy: mockAccount.id,
+    awaitingLibrary: false,
     files: [],
     ...overrides,
   };
 }
 
-/** The downloads after every `reset`, newest first: one downloading, one seeding, one completed. */
+/**
+ * The downloads after every `reset`, newest first: one downloading, one seeding, one completed. The downloading and
+ * completed ones sit in the data folder, awaiting a library.
+ */
 export const mockDownloadList: Download[] = [
   download(1, {
     name: 'Dune.2021.2160p.WEB-DL',
+    awaitingLibrary: true,
     progress: 0.42,
     totalBytes: 20 * gb,
     downloadedBytes: 8.4 * gb,
@@ -61,7 +66,7 @@ export const mockDownloadList: Download[] = [
     peers: 3,
     ratio: 0.6,
   }),
-  download(3, { name: 'Arrival.2016.1080p.WEB-DL', state: 'completed', progress: 1, totalBytes: 4 * gb, downloadedBytes: 4 * gb, ratio: 1 }),
+  download(3, { name: 'Arrival.2016.1080p.WEB-DL', awaitingLibrary: true, state: 'completed', progress: 1, totalBytes: 4 * gb, downloadedBytes: 4 * gb, ratio: 1 }),
 ];
 
 /** The adapters `GET /settings/vpn/interfaces` lists: a connected VPN first. */
@@ -98,7 +103,6 @@ export function createDownloadsStore() {
   let next = 100;
   let vpnSettings: VpnSettings & { socksPassword?: string } = defaultVpnSettings;
   let limits: TorrentSettings = defaultLimits;
-  let adopted = new Set<string>();
 
   const reset = () => {
     downloads = [...mockDownloadList];
@@ -106,7 +110,6 @@ export function createDownloadsStore() {
     next = 100;
     vpnSettings = defaultVpnSettings;
     limits = defaultLimits;
-    adopted = new Set();
   };
   const publicVpnSettings = (): VpnSettings => {
     const { socksPassword, ...shown } = vpnSettings;
@@ -217,11 +220,10 @@ export function createDownloadsStore() {
       downloads = [added, ...downloads];
       return HttpResponse.json(added, { status: 201 });
     }),
-    // Every mock download counts as saved to the data folder; each is adopted once.
     http.post('*/libraries/:libraryId/adopt-downloads', () => {
-      const fresh = downloads.filter((d) => !adopted.has(d.id));
-      fresh.forEach((d) => adopted.add(d.id));
-      return HttpResponse.json({ adopted: fresh.length });
+      const fresh = downloads.filter((d) => d.awaitingLibrary).length;
+      downloads = downloads.map((d) => ({ ...d, awaitingLibrary: false }));
+      return HttpResponse.json({ adopted: fresh });
     }),
     http.delete('*/downloads/:downloadId', ({ params }) => {
       const before = downloads.length;

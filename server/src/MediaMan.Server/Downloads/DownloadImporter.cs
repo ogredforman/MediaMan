@@ -68,7 +68,10 @@ public sealed partial class DownloadImporter(
         var library = files.Count == 0 ? null : await LibraryOfAsync(row, ct);
         if (library is null)
         {
-            return; // no files known yet, or saved to the data folder with no Managed library to import into
+            // No files known yet, or saved to the data folder with no Managed library to import into. That includes a
+            // row the event relay loaded just before an adopt set its LibraryId: skipping it is harmless, because the
+            // adopt request then imports the same download itself, behind the same gate.
+            return;
         }
 
         _placed = 0;

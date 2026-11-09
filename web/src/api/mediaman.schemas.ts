@@ -895,6 +895,11 @@ export interface Download {
   targetTitleId?: string;
   /** The user who added it. */
   requestedBy: string;
+  /**
+     * True while it sits in the data folder, saved there when no Managed library existed, and no library has
+     * adopted it yet, so it won't be imported. `POST /libraries/{libraryId}/adopt-downloads` adopts it.
+     */
+  awaitingLibrary: boolean;
   /** @exclusiveMinimum 0 */
   seedRatioLimit?: number;
   /** @minimum 1 */

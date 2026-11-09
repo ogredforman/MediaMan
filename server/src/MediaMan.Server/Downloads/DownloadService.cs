@@ -49,14 +49,18 @@ public sealed record DownloadDto(
     string? Error,
     Guid? TargetTitleId,
     Guid RequestedBy,
+    bool AwaitingLibrary,
     double? SeedRatioLimit,
     int? SeedTimeLimitHours,
     long? DownloadLimitBytesPerSecond,
     long? UploadLimitBytesPerSecond,
     IReadOnlyList<DownloadFileDto> Files)
 {
-    /// <summary>The row with the engine's live status; without one (the engine isn't running) the live fields are zero.</summary>
-    public static DownloadDto From(Download row, TorrentStatus? live) => new(
+    /// <summary>
+    /// The row with the engine's live status; without one (the engine isn't running) the live fields are zero.
+    /// <paramref name="dataFolder"/> is where downloads go while no Managed library exists.
+    /// </summary>
+    public static DownloadDto From(Download row, TorrentStatus? live, string dataFolder) => new(
         row.Id,
         row.InfoHash.Hex,
         row.Name,
@@ -73,6 +77,7 @@ public sealed record DownloadDto(
         live?.Error,
         row.TargetTitleId,
         row.RequestedBy,
+        row.SavePath == dataFolder && row.LibraryId is null,
         row.SeedRatioLimit,
         row.SeedTimeLimit is { } time ? (int)time.TotalHours : null,
         live?.Limits.DownloadBytesPerSecond,
@@ -98,7 +103,7 @@ public sealed class DownloadService(
     {
         var rows = await db.Downloads.AsNoTracking().ToListAsync(ct);
         var live = engine.GetAll().ToDictionary(s => s.InfoHash);
-        return [.. rows.OrderByDescending(r => r.Id).Select(r => DownloadDto.From(r, live.GetValueOrDefault(r.InfoHash)))];
+        return [.. rows.OrderByDescending(r => r.Id).Select(r => DownloadDto.From(r, live.GetValueOrDefault(r.InfoHash), options.Value.DownloadDirectory))];
     }
 
     public async Task<DownloadDto?> GetAsync(Guid id, CancellationToken ct) =>
@@ -442,7 +447,7 @@ public sealed class DownloadService(
         _ => false,
     };
 
-    private DownloadDto Dto(Download row) => DownloadDto.From(row, Live(row));
+    private DownloadDto Dto(Download row) => DownloadDto.From(row, Live(row), options.Value.DownloadDirectory);
 
     private TorrentStatus? Live(Download row) => engine.GetAll().FirstOrDefault(s => s.InfoHash == row.InfoHash);
 }

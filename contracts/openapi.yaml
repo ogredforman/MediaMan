@@ -2908,7 +2908,7 @@ components:
         `PUT /downloads/{downloadId}/limits`; `downloadLimitBytesPerSecond` and `uploadLimitBytesPerSecond` are its own
         speed limits, on top of the global ones, and are absent while the engine isn't running. Absent means no limit.
       required: [id, infoHash, name, state, progress, totalBytes, downloadedBytes, downloadRateBytesPerSecond,
-        uploadRateBytesPerSecond, peers, seeds, ratio, requestedBy, files]
+        uploadRateBytesPerSecond, peers, seeds, ratio, requestedBy, awaitingLibrary, files]
       additionalProperties: false
       properties:
         id:
@@ -2965,6 +2965,11 @@ components:
           type: string
           format: uuid
           description: The user who added it.
+        awaitingLibrary:
+          type: boolean
+          description: |
+            True while it sits in the data folder, saved there when no Managed library existed, and no library has
+            adopted it yet, so it won't be imported. `POST /libraries/{libraryId}/adopt-downloads` adopts it.
         seedRatioLimit:
           type: number
           exclusiveMinimum: 0
