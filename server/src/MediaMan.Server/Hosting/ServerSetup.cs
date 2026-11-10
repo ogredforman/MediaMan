@@ -29,21 +29,41 @@ using MediaMan.Torrents.Network;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Serilog;
+using Serilog.Extensions.Logging;
 
 namespace MediaMan.Server.Hosting;
 
 /// <summary>DI and pipeline wiring for the server host.</summary>
 public static class ServerSetup
 {
+    public const string LogFileName = "mediaman.log";
+
+    /// <summary>
+    /// Every log entry at Information or above to <c>&lt;DataDirectory&gt;/logs/mediaman.log</c>, rolling at 10 MB and keeping
+    /// 5 files, so an installed server has a log to report problems with (SPEC §9). Never logging secrets is up to the callers.
+    /// </summary>
+    private static SerilogLoggerProvider CreateFileLogger(string directory) =>
+        new(new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .WriteTo.File(
+                Path.Combine(directory, LogFileName),
+                formatProvider: System.Globalization.CultureInfo.InvariantCulture,
+                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}",
+                fileSizeLimitBytes: 10 * 1024 * 1024,
+                rollOnFileSizeLimit: true,
+                retainedFileCountLimit: 5)
+            .CreateLogger(), dispose: true);
+
     public static IServiceCollection AddMediaManServer(
         this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         var section = configuration.GetSection(MediaManOptions.SectionName);
         services.AddOptions<MediaManOptions>().Bind(section);
         services.AddSingleton<IClock, SystemClock>();
-        services.AddSingleton<ILoggerProvider, FileLoggerProvider>();
+        services.AddSingleton<ILoggerProvider>(sp => CreateFileLogger(sp.GetRequiredService<IOptions<MediaManOptions>>().Value.LogDirectory));
         // Request logs carry the query string, and a signed URL's sig= stands in for a session token (SPEC §9: never log tokens).
-        services.AddLogging(b => b.AddFilter<FileLoggerProvider>("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning));
+        services.AddLogging(b => b.AddFilter<SerilogLoggerProvider>("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning));
 #if !DEBUG
         // Every SQL statement at Information drowns the log of an installed server; failures still show.
         services.AddLogging(b => b.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning));

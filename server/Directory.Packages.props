@@ -13,6 +13,9 @@
     <PackageVersion Include="StbImageSharp" Version="2.30.16" />
     <!-- BitTorrent engine, in-process, every network factory replaced (ADR 0012) -->
     <PackageVersion Include="MonoTorrent" Version="3.0.2" />
+    <!-- Rolling log file in the data directory (SPEC §9); Serilog's file sink instead of a hand-rolled one -->
+    <PackageVersion Include="Serilog.Extensions.Logging" Version="10.0.0" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <!-- Tests (SPEC §10.1, ADR 0001) -->
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
     <PackageVersion Include="JsonSchema.Net" Version="9.4.0" />
