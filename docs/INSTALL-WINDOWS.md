@@ -54,7 +54,7 @@ Your data is kept apart from the program, so updating or uninstalling MediaMan d
 
 | Folder | What's in it |
 | --- | --- |
-| `%LOCALAPPDATA%\MediaMan` | Your library, matches, accounts, profiles and watch progress: `mediaman.db` (the database), `mediaman.key` (this install's key; it signs sign-ins and encrypts stored secrets, and the database is no use without it), `cache\` (artwork and TMDB answers, rebuilt if lost) and `backups\` (copies of the database taken before each update). |
+| `%LOCALAPPDATA%\MediaMan` | Your library, matches, accounts, profiles and watch progress: `mediaman.db` (the database), `mediaman.key` (this install's key; it signs sign-ins and encrypts stored secrets, and the database is no use without it), `cache\` (artwork and TMDB answers, rebuilt if lost), `backups\` (copies of the database taken before each update) and `logs\` (the server's log: `mediaman.log` and up to four older ones; attach it when you report a problem). |
 | `%APPDATA%\MediaMan` | This app's own settings: your sign-in on this PC (encrypted for your Windows account) and the MPV you picked, if any. |
 | `%LOCALAPPDATA%\Programs\MediaMan` | The program itself. Replaced by every update; nothing of yours is in it. |
 

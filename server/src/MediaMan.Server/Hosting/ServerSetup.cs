@@ -41,6 +41,13 @@ public static class ServerSetup
         var section = configuration.GetSection(MediaManOptions.SectionName);
         services.AddOptions<MediaManOptions>().Bind(section);
         services.AddSingleton<IClock, SystemClock>();
+        services.AddSingleton<ILoggerProvider, FileLoggerProvider>();
+        // Request logs carry the query string, and a signed URL's sig= stands in for a session token (SPEC §9: never log tokens).
+        services.AddLogging(b => b.AddFilter<FileLoggerProvider>("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning));
+#if !DEBUG
+        // Every SQL statement at Information drowns the log of an installed server; failures still show.
+        services.AddLogging(b => b.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning));
+#endif
         services.AddSingleton<EventBroadcaster>();
         services.AddMediaManBinding();
         AddAccounts(services);

@@ -21,6 +21,9 @@ public sealed class MediaManOptions
     /// <summary>Copies of the database taken before an upgrade changes its schema (SPEC §9 resilience).</summary>
     public string BackupDirectory => Path.Combine(DataDirectory, "backups");
 
+    /// <summary>The server's rolling log files (<see cref="FileLoggerProvider"/>).</summary>
+    public string LogDirectory => Path.Combine(DataDirectory, "logs");
+
     /// <summary>Where torrents download to while no Managed library has a download folder for them (SPEC §7.7).</summary>
     public string DownloadDirectory => Path.Combine(DataDirectory, "downloads");
 
