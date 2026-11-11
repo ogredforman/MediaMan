@@ -24,7 +24,7 @@ export async function openExistingFolder(
   if (platform === 'darwin' && path.extname(value) !== '') {
     return {
       outcome: 'refused',
-      message: `MediaMan won't open ${value} itself: on a Mac, a folder with an extension in its name can be launched as an app instead of shown. Open it in Finder.`,
+      message: `MediaMan won't open ${value}: Finder may run a folder with an extension as an app. Go to ${path.dirname(value)} in Finder instead.`,
     };
   }
   const error = await open(value);
