@@ -132,6 +132,30 @@ public sealed class DownloadImportTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_hardlinked_file_the_user_deleted_is_not_moved_back_when_seeding_ends_or_on_restart()
+    {
+        await StartAsync();
+        var titleId = await AddTitleAsync(TitleKind.Movie, "Alien", 1979, "movie/348");
+        Engine.Declare(_alien, "Alien", [new FakeTorrentFile("Alien.mkv", 1000)]);
+        using var events = await OpenEventsAsync();
+        await AddAsync(_alien, titleId);
+        var hash = InfoHash.Parse(_alien.Uri[^40..]);
+        var placed = Path.Combine(Library, "Movies", "Alien (1979)", "Alien.mkv");
+        Engine.Complete(hash);
+        await events.NextAsync("download.imported");
+
+        File.Delete(placed);
+        Engine.FinishSeeding(hash);
+        await events.NextAsync("download.updated", d => d.GetProperty("state").GetString() == "completed");
+        await ProcessAllAsync(); // as the startup sweep does
+
+        File.Exists(placed).Should().BeFalse("the user deleted it from the library");
+        File.Exists(Path.Combine(Downloads, "Alien.mkv")).Should().BeTrue("the seed copy stays in the download folder");
+        await using var scope = _factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().DownloadFiles.SingleAsync(Ct)).AwaitingMove.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task A_failure_part_way_never_links_a_file_twice_and_the_rest_moves_after_seeding()
     {
         var calls = 0;

@@ -73,6 +73,12 @@ public class DownloadFile
     /// Null until then and for files that aren't imported; set with no file there yet, it waits to be moved after seeding.
     /// </summary>
     public string? ImportPath { get; set; }
+
+    /// <summary>
+    /// Placed at <see cref="ImportPath"/> but not hardlinked there yet, so it moves there once seeding ends. Cleared once
+    /// moved or found in place, so a library file the user deleted is never brought back from the seed copy.
+    /// </summary>
+    public bool AwaitingMove { get; set; }
 }
 
 /// <summary>A user asking for a download. The title may not be in the library yet, so it is an external ref.</summary>

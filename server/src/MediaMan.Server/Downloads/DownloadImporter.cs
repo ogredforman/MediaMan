@@ -83,7 +83,7 @@ public sealed partial class DownloadImporter(
                 await PlaceAsync(row, library, unplaced, ct);
             }
 
-            if (state == DownloadState.Completed && files.Any(f => f.ImportPath is { } path && !File.Exists(path)))
+            if (state == DownloadState.Completed && files.Any(f => f.AwaitingMove))
             {
                 await MoveWaitingAsync(row, files, ct);
             }
@@ -152,6 +152,7 @@ public sealed partial class DownloadImporter(
             }
 
             file.ImportPath = destination;
+            file.AwaitingMove = true;
             if (title?.ExternalIds.Tmdb is { } tmdb && (kind == TitleKind.Movie || parsed.Episodes.Count > 0 || parsed.AbsoluteEpisode is not null))
             {
                 if (!overrides.TryGetValue(destination, out var chosen))
@@ -172,6 +173,8 @@ public sealed partial class DownloadImporter(
             Directory.CreateDirectory(folder);
             if (link(Path.Combine([row.SavePath, .. segments]), destination))
             {
+                file.AwaitingMove = false;
+                await db.SaveChangesAsync(ct);
                 _placed++;
             }
             else
@@ -208,7 +211,7 @@ public sealed partial class DownloadImporter(
             return; // the engine isn't running; moving its files now could make it fetch them again when it starts
         }
 
-        foreach (var file in files)
+        foreach (var file in files.Where(f => f.AwaitingMove))
         {
             var source = Path.Combine([row.SavePath, .. file.Path.Split('/')]);
             if (file.ImportPath is { } destination && !File.Exists(destination) && File.Exists(source))
@@ -217,6 +220,10 @@ public sealed partial class DownloadImporter(
                 File.Move(source, destination);
                 _placed++;
             }
+
+            // Moved, already in place (linked before a crash), or gone from both: either way nothing waits any more.
+            file.AwaitingMove = false;
+            await db.SaveChangesAsync(ct);
         }
 
     }

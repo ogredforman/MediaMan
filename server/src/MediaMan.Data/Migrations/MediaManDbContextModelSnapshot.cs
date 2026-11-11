@@ -151,6 +151,9 @@ namespace MediaMan.Data.Migrations
                     b.Property<int>("Index")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("AwaitingMove")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("Dangerous")
                         .HasColumnType("INTEGER");
 
