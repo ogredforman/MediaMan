@@ -54,6 +54,33 @@ public class MigrationTests
     }
 
     [Fact]
+    public async Task Imported_files_from_before_awaiting_move_existed_wait_for_a_move()
+    {
+        await using var db = TempDatabase.CreateEmpty();
+        await using (var context = db.CreateContext())
+        {
+            await context.GetService<IMigrator>().MigrateAsync("AddDownloadLibraryId", Ct);
+            await context.Database.ExecuteSqlRawAsync(
+                """
+                INSERT INTO "Roles" ("Id", "Name", "Permissions", "IsPreset")
+                VALUES ('0199D0C0-0000-7000-8000-000000000001', 'Admin', '[]', 1);
+                INSERT INTO "Users" ("Id", "Username", "RoleId", "IsSuperadmin", "Disabled", "CreatedAt")
+                VALUES ('0199D0C0-0000-7000-8000-000000000002', 'owner', '0199D0C0-0000-7000-8000-000000000001', 1, 0, 1790856000000);
+                INSERT INTO "Downloads" ("Id", "InfoHash", "Name", "PrioritizeFirstEpisodes", "Progress", "RequestedBy", "SavePath", "State")
+                VALUES ('0199D0C0-0000-7000-8000-000000000003', 'abc', 'Show', 0, 1.0, '0199D0C0-0000-7000-8000-000000000002', 'dl', 'Seeding');
+                INSERT INTO "DownloadFiles" ("DownloadId", "Index", "Path", "SizeBytes", "Priority", "Skipped", "Dangerous", "ImportPath")
+                VALUES ('0199D0C0-0000-7000-8000-000000000003', 0, 'a.mkv', 1, 'Normal', 0, 0, 'lib/a.mkv'),
+                       ('0199D0C0-0000-7000-8000-000000000003', 1, 'b.mkv', 1, 'Normal', 0, 0, NULL);
+                """, Ct);
+            await context.Database.MigrateAsync(Ct);
+        }
+
+        await using var migrated = db.CreateContext();
+        var files = await migrated.DownloadFiles.OrderBy(f => f.Index).ToListAsync(Ct);
+        files.Select(f => f.AwaitingMove).Should().Equal(true, false);
+    }
+
+    [Fact]
     public async Task Database_file_is_in_wal_mode()
     {
         await using var db = await TempDatabase.CreateMigratedAsync(Ct);
