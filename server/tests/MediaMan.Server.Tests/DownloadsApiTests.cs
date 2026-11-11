@@ -492,17 +492,16 @@ public sealed class DownloadsApiTests : IAsyncLifetime
 
     private async Task<string> AddManagedAsync(string name, string contentType)
     {
-        var downloads = Path.Combine(_root, name + " downloads");
+        var root = Path.Combine(_root, name);
         using var response = await _client.PostAsJsonAsync("/libraries", new
         {
             name,
             kind = "managed",
             contentType,
-            rootPaths = new[] { Path.Combine(_root, name) },
-            downloadPath = downloads,
+            rootPaths = new[] { root },
         }, Ct);
         response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
-        return downloads;
+        return Path.Combine(root, ".downloads");
     }
 
     private async Task<string> SavePathOfAsync(string downloadId)

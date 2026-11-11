@@ -46,7 +46,7 @@ describe('DownloadsPage', () => {
       name: 'Managed',
       kind: 'managed',
       rootPaths: ['/srv/library'],
-      downloadPath: '/srv/torrents',
+      downloadPath: '/srv/library/.downloads',
     });
   });
 
@@ -265,7 +265,6 @@ describe('DownloadsPage without a Managed library', () => {
     expect(within(panel).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
 
     await user.type(within(panel).getByRole('textbox', { name: 'Folder 1' }), '/srv/library');
-    await user.type(within(panel).getByRole('textbox', { name: 'Download folder' }), '/srv/torrents');
     await user.click(within(panel).getByRole('button', { name: 'Add library' }));
 
     expect(await screen.findByRole('form', { name: 'Add a download' })).toBeInTheDocument();
@@ -275,7 +274,6 @@ describe('DownloadsPage without a Managed library', () => {
   const createManaged = async (user: ReturnType<typeof userEvent.setup>) => {
     const panel = await setup();
     await user.type(within(panel).getByRole('textbox', { name: 'Folder 1' }), '/srv/library');
-    await user.type(within(panel).getByRole('textbox', { name: 'Download folder' }), '/srv/torrents');
     await user.click(within(panel).getByRole('button', { name: 'Add library' }));
     return screen.findByRole('region', { name: 'Import earlier downloads' });
   };
@@ -332,7 +330,6 @@ describe('DownloadsPage without a Managed library', () => {
 
     const panel = await setup();
     await user.type(within(panel).getByRole('textbox', { name: 'Folder 1' }), '/srv/library');
-    await user.type(within(panel).getByRole('textbox', { name: 'Download folder' }), '/srv/torrents');
     await user.click(within(panel).getByRole('button', { name: 'Add library' }));
 
     expect(await screen.findByRole('form', { name: 'Add a download' })).toBeInTheDocument();
@@ -349,7 +346,7 @@ describe('DownloadsPage without a Managed library', () => {
             status: 400,
             code: 'library.invalid',
             action: 'Fix the highlighted fields, then save.',
-            errors: { downloadPath: ["The download folder can't be inside a library's folder."] },
+            errors: { 'rootPaths[0]': ["This folder overlaps the library 'Films'."] },
           },
           { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
         ),
@@ -359,10 +356,9 @@ describe('DownloadsPage without a Managed library', () => {
 
     const panel = await setup();
     await user.type(within(panel).getByRole('textbox', { name: 'Folder 1' }), '/srv/library');
-    await user.type(within(panel).getByRole('textbox', { name: 'Download folder' }), '/srv/library/dl');
     await user.click(within(panel).getByRole('button', { name: 'Add library' }));
 
-    expect(await within(panel).findByText("The download folder can't be inside a library's folder.")).toBeInTheDocument();
+    expect(await within(panel).findByText("This folder overlaps the library 'Films'.")).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Add a download' })).not.toBeInTheDocument();
   });
 

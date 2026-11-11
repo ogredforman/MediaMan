@@ -1001,8 +1001,8 @@ paths:
         directory. MediaMan only reads an External library (SPEC §5).
 
         A Managed library is where downloads are imported, as `Movies/Title (Year)/` and `Shows/Title (Year)/Season NN/`
-        under its single root (SPEC §7.7). It has exactly one root and a `downloadPath` where torrents download and
-        seed; both are created if missing and must be writable, and the download folder can't overlap any library's root.
+        under its single root (SPEC §7.7). It has exactly one root, created if missing and writable. MediaMan chooses its
+        download folder itself, `.downloads` inside the root (so imports hardlink), and reports it as `downloadPath`.
       tags: [library]
       x-permission: library.manage
       requestBody:
@@ -1026,7 +1026,7 @@ paths:
         '400':
           description: |
             Some fields are invalid (`library.invalid`). `errors` is keyed by field (`name`, `contentType`,
-            `rootPaths`, `rootPaths[N]` for the Nth root from 0, `scanIntervalMinutes`, `kind`, `downloadPath`) so each
+            `rootPaths`, `rootPaths[N]` for the Nth root from 0, `scanIntervalMinutes`, `kind`) so each
             message can be shown inline.
           content:
             application/problem+json:
@@ -1061,7 +1061,7 @@ paths:
         Fields left out stay as they are. `rootPaths` replaces the whole list and follows the same rules as creating a
         library. Files under a removed root leave the library at once; nothing on disk is touched (SPEC §5). Adding a
         root queues a scan. Roots can't change while the library's scan is running (`409` `library.scan_running`).
-        `downloadPath` applies to a Managed library only and affects new downloads.
+        A Managed library's download folder never changes, so downloads in progress still import.
       tags: [library]
       x-permission: library.manage
       parameters:
@@ -2514,7 +2514,10 @@ components:
           minimum: 0
         downloadPath:
           type: string
-          description: Where a Managed library's torrents download and seed (SPEC §7.7). Absent for an External library.
+          readOnly: true
+          description: |
+            Where a Managed library's torrents download and seed (SPEC §7.7), chosen by MediaMan when the library is
+            created. Absent for an External library.
         scan:
           $ref: '#/components/schemas/ScanState'
 
@@ -2530,10 +2533,6 @@ components:
         kind:
           $ref: '#/components/schemas/LibraryKind'
           description: Defaults to `external`.
-        downloadPath:
-          type: string
-          minLength: 1
-          description: Required for a Managed library and not allowed for an External one; a full path, e.g. `D:\Downloads`.
         contentType:
           $ref: '#/components/schemas/ContentType'
         rootPaths:
@@ -2567,10 +2566,6 @@ components:
             minLength: 1
         scanIntervalMinutes:
           type: integer
-        downloadPath:
-          type: string
-          minLength: 1
-          description: A Managed library's download folder; not allowed for an External library.
 
     LibraryPage:
       type: object

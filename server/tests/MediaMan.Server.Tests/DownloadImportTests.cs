@@ -34,7 +34,11 @@ public sealed class DownloadImportTests : IAsyncLifetime
 
     private string Library => Path.Combine(_root, "Library");
 
-    private string Downloads => Path.Combine(_root, "Library downloads");
+    private string Downloads => Path.Combine(Library, ".downloads");
+
+    /// <summary>The library's own files, without the seed copies in its download folder.</summary>
+    private string[] LibraryFiles() =>
+        [.. Directory.GetFiles(Library, "*", SearchOption.AllDirectories).Where(f => !f.StartsWith(Downloads + Path.DirectorySeparatorChar, StringComparison.Ordinal))];
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
@@ -70,7 +74,7 @@ public sealed class DownloadImportTests : IAsyncLifetime
         var placed = Path.Combine(Library, "Movies", "Alien (1979)", "Alien.1979.1080p.mkv");
         File.Exists(placed).Should().BeTrue();
         File.Exists(Path.Combine(Downloads, "Alien (1979)", "Alien.1979.1080p.mkv")).Should().BeTrue("it seeds from the download folder");
-        Directory.GetFiles(Library, "*", SearchOption.AllDirectories).Should().ContainSingle("only video files are imported");
+        LibraryFiles().Should().ContainSingle("only video files are imported");
 
         await using var scope = _factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
@@ -102,7 +106,7 @@ public sealed class DownloadImportTests : IAsyncLifetime
         Engine.Complete(InfoHash.Parse(_show.Uri[^40..]));
         (await events.NextAsync("download.imported")).GetProperty("files").GetInt32().Should().Be(1);
 
-        Directory.GetFiles(Library, "*", SearchOption.AllDirectories)
+        LibraryFiles()
             .Should().Equal(Path.Combine(Library, "Shows", "Show Name", "Season 01", "Show.Name.S01E01.1080p.mkv"));
         await using var scope = _factory.Services.CreateAsyncScope();
         (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().MatchOverrides.AnyAsync(Ct))
@@ -177,7 +181,7 @@ public sealed class DownloadImportTests : IAsyncLifetime
         (await events.NextAsync("download.imported")).GetProperty("files").GetInt32().Should().Be(1, "the second file is moved");
 
         var season = Path.Combine(Library, "Shows", "Show Name", "Season 01");
-        Directory.GetFiles(Library, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+        LibraryFiles().Order(StringComparer.Ordinal)
             .Should().Equal(Path.Combine(season, "Show.Name.S01E01.mkv"), Path.Combine(season, "Show.Name.S01E02.mkv"));
     }
 
@@ -186,8 +190,7 @@ public sealed class DownloadImportTests : IAsyncLifetime
     {
         await StartAsync(managed: false);
         var shared = Path.Combine(_root, "Shared downloads");
-        await AddManagedAsync("Movies", "movies", shared);
-        await AddManagedAsync("Shows", "shows", shared);
+        await ShareDownloadFolderAsync(shared, await AddManagedAsync("Movies", "movies"), await AddManagedAsync("Shows", "shows"));
         var titleId = await AddTitleAsync(TitleKind.Show, "Show Name", 2020, "tv/1");
         Engine.Declare(_show, "Show.Name.S01E01", [new FakeTorrentFile("Show.Name.S01E01.mkv", 1000)]);
         using var events = await OpenEventsAsync();
@@ -229,7 +232,7 @@ public sealed class DownloadImportTests : IAsyncLifetime
 
         await ProcessAllAsync();
         await ProcessAllAsync();
-        Directory.GetFiles(Library, "*", SearchOption.AllDirectories).Should().ContainSingle();
+        LibraryFiles().Should().ContainSingle();
         await using var scope = _factory.Services.CreateAsyncScope();
         (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().MatchOverrides.CountAsync(Ct)).Should().Be(1);
     }
@@ -280,7 +283,7 @@ public sealed class DownloadImportTests : IAsyncLifetime
         var id = await AddAsync(_alien, null);
         Engine.Complete(InfoHash.Parse(_alien.Uri[^40..]));
         await events.NextAsync("download.updated", d => d.GetProperty("state").GetString() == "seeding");
-        var libraryId = await AddManagedAsync("Library", "mixed", Downloads);
+        var libraryId = await AddManagedAsync("Library", "mixed");
         (await AwaitingLibraryAsync(id)).Should().BeTrue("it sits in the data folder with no library");
 
         (await AdoptAsync(libraryId)).Should().Be(1);
@@ -299,7 +302,7 @@ public sealed class DownloadImportTests : IAsyncLifetime
         using var events = await OpenEventsAsync();
         await AddAsync(_alien, null);
         var hash = InfoHash.Parse(_alien.Uri[^40..]);
-        (await AdoptAsync(await AddManagedAsync("Library", "mixed", Downloads))).Should().Be(1);
+        (await AdoptAsync(await AddManagedAsync("Library", "mixed"))).Should().Be(1);
         var placed = Path.Combine(Library, "Movies", "Alien (1979)", "Alien.1979.mkv");
 
         Engine.Complete(hash);
@@ -384,7 +387,7 @@ public sealed class DownloadImportTests : IAsyncLifetime
         _client = await _factory.CreateSignedInClientAsync(Ct);
         if (managed)
         {
-            await AddManagedAsync("Library", "mixed", Downloads);
+            await AddManagedAsync("Library", "mixed");
         }
 
         _factory.NetworkInterfaces.Set("wg0", "WireGuard", "10.64.0.2");
@@ -395,7 +398,16 @@ public sealed class DownloadImportTests : IAsyncLifetime
         gate.IsOpen.Should().BeTrue();
     }
 
-    private async Task<Guid> AddManagedAsync(string name, string contentType, string downloads)
+    /// <summary>Libraries made before MediaMan chose the download folder (PLAN 3.5.5) may share one.</summary>
+    private async Task ShareDownloadFolderAsync(string shared, params Guid[] libraryIds)
+    {
+        Directory.CreateDirectory(shared);
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+        await db.Libraries.Where(l => libraryIds.Contains(l.Id)).ExecuteUpdateAsync(u => u.SetProperty(l => l.DownloadPath, shared), Ct);
+    }
+
+    private async Task<Guid> AddManagedAsync(string name, string contentType)
     {
         using var response = await _client.PostAsJsonAsync("/libraries", new
         {
@@ -403,7 +415,6 @@ public sealed class DownloadImportTests : IAsyncLifetime
             kind = "managed",
             contentType,
             rootPaths = new[] { Path.Combine(_root, name) },
-            downloadPath = downloads,
         }, Ct);
         response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
         return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();

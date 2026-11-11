@@ -33,7 +33,10 @@ public class Library
     public List<string> RootPaths { get; set; } = [];
     public int ScanIntervalMinutes { get; set; }
 
-    /// <summary>Where a Managed library's torrents download and seed from (SPEC §7.7); null for an External library.</summary>
+    /// <summary>
+    /// Where a Managed library's torrents download and seed from (SPEC §7.7): <c>&lt;root&gt;/.downloads</c>, set at creation and never
+    /// moved; libraries made before PLAN 3.5.5 keep the folder they were given. Null for an External library.
+    /// </summary>
     public string? DownloadPath { get; set; }
 
     /// <summary>When the scan in progress started; still set at startup means the last scan was interrupted, so it resumes.</summary>

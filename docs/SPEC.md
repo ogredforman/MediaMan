@@ -98,7 +98,7 @@ The design must not preclude:
 
 | Entity | Purpose | Key fields |
 |---|---|---|
-| Library | A set of root folders scanned as one library | id, name, kind (External/Managed), contentType (Movies/Shows/Anime/Mixed), rootPaths[], scanIntervalMinutes, downloadPath? (Managed only: its single root holds the layout, and torrents download and seed here), scanStartedAt? (set while a scan runs; still set at startup means it was interrupted and resumes), lastScanFinishedAt? |
+| Library | A set of root folders scanned as one library | id, name, kind (External/Managed), contentType (Movies/Shows/Anime/Mixed), rootPaths[], scanIntervalMinutes, downloadPath? (Managed only: its single root holds the layout, and torrents download and seed here; MediaMan picks it, `<root>/.downloads`, when the library is created, and it never moves), scanStartedAt? (set while a scan runs; still set at startup means it was interrupted and resumes), lastScanFinishedAt? |
 | MediaFile | A video file found on disk | id, libraryId, path, sizeBytes, mtime, addedAt (when a scan first found it; Recently Added), probe (container, streams, duration, HDR format), parsed (ParsedRelease), status (Pending/Matched/NeedsAttention/Ignored/Missing), attentionReason (e.g. unreadable), missingSince |
 | Title | A movie or show | id, kind (Movie/Show), name, year, overview, genres[], rating, runtime, externalIds (tmdb, imdb, tvdb, anilist), artwork refs |
 | Season | A season of a show | id, titleId, number, name, overview, poster |
@@ -231,7 +231,8 @@ User 1─* SavedQualityProfile
 
 1. The Download starts only if the VPN gate is open (7.8). Dangerous files are skipped. For season packs the user may tick "prioritize first episodes".
 2. On completion, the files are probed and parsed, then linked to the target title if known (else matched as in 7.2).
-3. Files stay in the managed download folder while seeding. If the download folder and library are on the same volume,
+3. Files stay in the managed download folder while seeding. MediaMan puts that folder inside the library's root
+   (`.downloads`, never scanned), so no one chooses it and it shares the root's volume. If the download folder and library are on the same volume,
    files are hardlinked into the managed library layout (`Movies/Title (Year)/`, `Shows/Title (Year)/Season NN/`) right away. Otherwise
    they are moved into it once the seeding limits are met.
 4. The title appears in the library, and the user is notified in the UI.

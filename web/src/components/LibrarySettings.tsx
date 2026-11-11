@@ -209,7 +209,7 @@ interface Root {
 }
 
 /** The fields the form shows errors on, besides each folder's `rootPaths[N]`. */
-const formFields = ['name', 'kind', 'contentType', 'rootPaths', 'scanIntervalMinutes', 'downloadPath'];
+const formFields = ['name', 'kind', 'contentType', 'rootPaths', 'scanIntervalMinutes'];
 
 const rootKey = (index: number) => `rootPaths[${String(index)}]`;
 
@@ -247,7 +247,6 @@ export function LibraryForm({
   const queryClient = useQueryClient();
   const [name, setName] = useState(library?.name ?? '');
   const [kind, setKind] = useState<LibraryKind>(library?.kind ?? (managedOnly ? 'managed' : 'external'));
-  const [downloadPath, setDownloadPath] = useState(library?.downloadPath ?? '');
   const [contentType, setContentType] = useState<ContentType>(library?.contentType ?? 'mixed');
   const initialPaths = library?.rootPaths ?? [''];
   const [roots, setRoots] = useState<Root[]>(() => initialPaths.map((path, key) => ({ key, path })));
@@ -313,8 +312,6 @@ export function LibraryForm({
       if (path === '') found[rootKey(i)] = ['Enter the folder that holds your media.'];
     });
     if (library !== undefined && name.trim() === '') found.name = ['Enter a name for the library.'];
-    const download = downloadPath.trim();
-    if (kind === 'managed' && download === '') found.downloadPath = ['Enter the folder where torrents download and seed.'];
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
@@ -325,7 +322,7 @@ export function LibraryForm({
           rootPaths: paths,
           scanIntervalMinutes: interval,
           ...(name.trim() === '' ? {} : { name: name.trim() }),
-          ...(kind === 'managed' ? { kind, downloadPath: download } : {}),
+          ...(kind === 'managed' ? { kind } : {}),
         },
       });
       return;
@@ -335,7 +332,6 @@ export function LibraryForm({
       ...(contentType === library.contentType ? {} : { contentType }),
       ...(sameRoots(paths, library.rootPaths) ? {} : { rootPaths: paths }),
       ...(interval === library.scanIntervalMinutes ? {} : { scanIntervalMinutes: interval }),
-      ...(kind === 'managed' && download !== library.downloadPath ? { downloadPath: download } : {}),
     };
     if (Object.keys(changes).length === 0) {
       onDone();
@@ -428,27 +424,11 @@ export function LibraryForm({
       </fieldset>
 
       {kind === 'managed' && (
-        <Field
-          label="Download folder"
-          field="downloadPath"
-          errors={errors}
-          hint={
-            library === undefined
-              ? 'Torrents download and seed here. Use a folder outside every library; on the same drive as the library folder, files are hardlinked instead of copied.'
-              : 'Torrents download and seed here. A change applies to new downloads.'
-          }
-        >
-          <input
-            name="downloadPath"
-            value={downloadPath}
-            onChange={(e) => {
-              setDownloadPath(e.target.value);
-              clearError('downloadPath');
-            }}
-            placeholder="D:\Downloads or /mnt/downloads"
-            className={inputClass}
-          />
-        </Field>
+        <p className="text-xs text-fg-muted">
+          {library?.downloadPath === undefined
+            ? 'Torrents download and seed in a .downloads folder MediaMan makes inside this folder, so finished files show up in the library at once.'
+            : `Torrents download and seed in ${library.downloadPath}.`}
+        </p>
       )}
 
       <Field label="Contains" field="contentType" errors={errors}>

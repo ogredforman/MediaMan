@@ -44,7 +44,7 @@ public sealed class LibraryScanner(MediaManDbContext db, IMediaProbe probe, IClo
 
         foreach (var root in library.RootPaths)
         {
-            foreach (var found in Walk(root))
+            foreach (var found in Walk(root, library.DownloadPath))
             {
                 ct.ThrowIfCancellationRequested();
                 if (!seen.Add(found.Path))
@@ -169,11 +169,14 @@ public sealed class LibraryScanner(MediaManDbContext db, IMediaProbe probe, IClo
     private sealed record FoundFile(string Path, long SizeBytes, DateTimeOffset Mtime, IReadOnlyList<string> ParentDirs);
 
     /// <summary>
-    /// Video files under <paramref name="root"/>, skipping extras folders, samples and anything unreadable.
-    /// A root that doesn't exist or can't be read yields nothing, so its files are marked missing.
+    /// Video files under <paramref name="root"/>, skipping extras folders, samples, a Managed library's download folder
+    /// (unfinished and seeding files) and anything unreadable. A root that doesn't exist or can't be read yields nothing,
+    /// so its files are marked missing.
     /// </summary>
-    private static IEnumerable<FoundFile> Walk(string root)
+    private static IEnumerable<FoundFile> Walk(string root, string? downloadPath)
     {
+        var skip = downloadPath is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(downloadPath));
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var options = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = false };
         var pending = new Stack<(DirectoryInfo Dir, string[] ParentDirs)>();
         pending.Push((new DirectoryInfo(Path.GetFullPath(root)), []));
@@ -190,7 +193,7 @@ public sealed class LibraryScanner(MediaManDbContext db, IMediaProbe probe, IClo
             {
                 if (entry is DirectoryInfo sub)
                 {
-                    if (parents.Length < MaxDepth && !ScanRules.IsExtrasFolder(sub.Name))
+                    if (parents.Length < MaxDepth && !ScanRules.IsExtrasFolder(sub.Name) && !sub.FullName.Equals(skip, comparison))
                     {
                         pending.Push((sub, [.. parents, sub.Name]));
                     }

@@ -61,6 +61,18 @@ public sealed class ScanSchedulerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Changes_inside_a_Managed_librarys_download_folder_queue_no_scan()
+    {
+        await UpdateLibraryAsync(l => l.DownloadPath = Path.Combine(Path.GetFullPath(_root), ".downloads"));
+        await _scheduler.TickAsync(Ct);
+
+        Raise(".downloads/Dune (2021)/Dune.mkv.part");
+        _clock.Advance(ScanScheduler.Debounce);
+        await _scheduler.TickAsync(Ct);
+        State().Should().Be("idle", "torrents write there all the time and the scan skips it");
+    }
+
+    [Fact]
     public async Task Changes_during_a_running_scan_queue_another_once_it_finishes()
     {
         await _scheduler.TickAsync(Ct);

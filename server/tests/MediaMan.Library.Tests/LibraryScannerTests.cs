@@ -295,6 +295,21 @@ public sealed class LibraryScannerTests : IAsyncLifetime
         await act.Should().ThrowAsync<KeyNotFoundException>();
     }
 
+    [Fact]
+    public async Task A_Managed_librarys_download_folder_inside_its_root_is_never_scanned()
+    {
+        await using (var context = _db.CreateContext())
+        {
+            await context.Libraries.ExecuteUpdateAsync(u => u.SetProperty(l => l.DownloadPath, Path.Combine(_root, ".downloads")), Ct);
+        }
+
+        CreateFile(".downloads/Heat (1995)/Heat.1995.mkv");
+        CreateFile("Movies/Heat (1995)/Heat.1995.mkv");
+
+        (await ScanAsync()).Added.Should().Be(1, "unfinished and seeding files stay out of the library");
+        (await FilesAsync()).Single().Path.Should().Be(Path.Combine(_root, "Movies", "Heat (1995)", "Heat.1995.mkv"));
+    }
+
     private string CreateFile(string relativePath)
     {
         var path = Path.Combine([_root, .. relativePath.Split('/')]);

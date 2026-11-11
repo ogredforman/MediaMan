@@ -3592,8 +3592,8 @@ export const getCreateLibraryUrl = () => {
  * directory. MediaMan only reads an External library (SPEC §5).
  *
  * A Managed library is where downloads are imported, as `Movies/Title (Year)/` and `Shows/Title (Year)/Season NN/`
- * under its single root (SPEC §7.7). It has exactly one root and a `downloadPath` where torrents download and
- * seed; both are created if missing and must be writable, and the download folder can't overlap any library's root.
+ * under its single root (SPEC §7.7). It has exactly one root, created if missing and writable. MediaMan chooses its
+ * download folder itself, `.downloads` inside the root (so imports hardlink), and reports it as `downloadPath`.
  * @summary Adds an External or Managed library and queues its first scan (SPEC §8 libraries).
  */
 export const createLibrary = async (libraryCreateRequest: LibraryCreateRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Library> => {
@@ -3786,7 +3786,7 @@ export const getUpdateLibraryUrl = (libraryId: string,) => {
  * Fields left out stay as they are. `rootPaths` replaces the whole list and follows the same rules as creating a
  * library. Files under a removed root leave the library at once; nothing on disk is touched (SPEC §5). Adding a
  * root queues a scan. Roots can't change while the library's scan is running (`409` `library.scan_running`).
- * `downloadPath` applies to a Managed library only and affects new downloads.
+ * A Managed library's download folder never changes, so downloads in progress still import.
  * @summary Renames a library or changes its content type, roots, scan interval or download folder.
  */
 export const updateLibrary = async (libraryId: string,

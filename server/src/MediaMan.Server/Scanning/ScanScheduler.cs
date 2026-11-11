@@ -94,7 +94,7 @@ public sealed partial class ScanScheduler(
         await using (var scope = scopes.CreateAsyncScope())
         {
             libraries = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Libraries.AsNoTracking()
-                .Select(l => new Scheduled(l.Id, l.RootPaths, l.ScanIntervalMinutes, l.LastScanFinishedAt))
+                .Select(l => new Scheduled(l.Id, l.RootPaths, l.ScanIntervalMinutes, l.LastScanFinishedAt, l.DownloadPath))
                 .ToListAsync(ct);
         }
 
@@ -148,7 +148,16 @@ public sealed partial class ScanScheduler(
                 try
                 {
                     var libraryId = library.Id;
-                    watched.Handles[root] = watcher.Watch(root, _ => RecordChange(libraryId));
+                    var downloads = library.DownloadPath;
+
+                    // Torrents write into a Managed library's download folder all the time, and the scan skips it anyway.
+                    watched.Handles[root] = watcher.Watch(root, change =>
+                    {
+                        if (downloads is null || !LibraryRoots.IsUnder(change.Path, downloads))
+                        {
+                            RecordChange(libraryId);
+                        }
+                    });
                     _reportedFailures.Remove(root);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -190,7 +199,7 @@ public sealed partial class ScanScheduler(
         }
     }
 
-    private sealed record Scheduled(Guid Id, List<string> Roots, int IntervalMinutes, DateTimeOffset? LastFinishedAt);
+    private sealed record Scheduled(Guid Id, List<string> Roots, int IntervalMinutes, DateTimeOffset? LastFinishedAt, string? DownloadPath);
 
     /// <summary>One library's watches by root; a null handle is a root that couldn't be watched yet.</summary>
     private sealed class Watched(List<string> roots) : IDisposable

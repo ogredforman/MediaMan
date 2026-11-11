@@ -204,8 +204,7 @@ function ManagedLibrarySetup({ canSetUp }: { canSetUp: boolean }) {
     <section aria-label="Set up where downloads go" className="flex flex-col gap-3">
       <p className="max-w-2xl text-fg-muted">
         Downloads need a Managed library: a folder MediaMan files finished downloads into, so they appear in your
-        library. Put the library folder and the download folder on the same drive, so finished files show up right
-        away instead of after seeding ends.
+        library. Torrents download and seed inside it, so finished files show up right away.
       </p>
       {canSetUp ? (
         <LibraryForm library={undefined} managedOnly onDone={() => undefined} />

@@ -148,16 +148,15 @@ public sealed class ScanApiTests : IAsyncLifetime
 
         await ScanAndWaitAsync();
 
-        // A Managed library beside it: folders inside the External root are refused before anything is created, and
+        // A Managed library beside it: a root inside the External one is refused before anything is created, and
         // a download lands in the Managed download folder. Imports join this test with PLAN 3.9.
-        foreach (var (root, downloads) in new[] { (Path.Combine(_media, "Managed"), Path.Combine(_managed, "Downloads")), (Path.Combine(_managed, "Library"), Path.Combine(_media, "Downloads")) })
+        using (var refused = await _client.PostAsJsonAsync("/libraries", new { kind = "managed", contentType = "mixed", rootPaths = new[] { Path.Combine(_media, "Managed") } }, Ct))
         {
-            using var refused = await _client.PostAsJsonAsync("/libraries", new { kind = "managed", contentType = "mixed", rootPaths = new[] { root }, downloadPath = downloads }, Ct);
             refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         }
 
         using var managed = await _client.PostAsJsonAsync("/libraries",
-            new { kind = "managed", contentType = "mixed", rootPaths = new[] { Path.Combine(_managed, "Library") }, downloadPath = Path.Combine(_managed, "Downloads") }, Ct);
+            new { kind = "managed", contentType = "mixed", rootPaths = new[] { Path.Combine(_managed, "Library") } }, Ct);
         managed.StatusCode.Should().Be(HttpStatusCode.Created);
         _factory.NetworkInterfaces.Set("wg0", "WireGuard", "10.64.0.2");
         (await _client.PutAsJsonAsync("/settings/vpn", new { mode = "interface", interfaceId = "wg0" }, Ct)).Dispose();

@@ -251,42 +251,44 @@ public sealed class LibraryManagementApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_Managed_library_creates_its_one_folder_and_download_folder_beside_External_ones()
+    public async Task A_Managed_library_creates_its_one_folder_with_a_download_folder_MediaMan_picks_inside_it()
     {
         using var external = await CreateAsync(new { name = "Films", contentType = "movies", rootPaths = new[] { Movies } });
         var before = Snapshot();
         var managedRoot = Path.Combine(_root, "Managed");
-        var downloads = Path.Combine(_root, "Downloads", "Incoming");
+        var downloads = Path.Combine(managedRoot, ".downloads");
 
-        using var created = await CreateAsync(new { kind = "managed", contentType = "mixed", rootPaths = new[] { managedRoot }, downloadPath = downloads });
+        using var created = await CreateAsync(new { kind = "managed", contentType = "mixed", rootPaths = new[] { managedRoot } });
 
         var library = created.RootElement;
         library.GetProperty("kind").GetString().Should().Be("managed");
         library.GetProperty("name").GetString().Should().Be("Managed");
-        library.GetProperty("downloadPath").GetString().Should().Be(downloads);
-        Directory.Exists(managedRoot).Should().BeTrue();
+        library.GetProperty("downloadPath").GetString().Should().Be(downloads, "it sits on the root's volume, so imports hardlink (SPEC §7.7)");
         Directory.Exists(downloads).Should().BeTrue();
-        Directory.EnumerateFileSystemEntries(managedRoot).Should().BeEmpty("the write check cleans up after itself");
-        Snapshot().Except([managedRoot, Path.Combine(_root, "Downloads"), downloads]).Should().Equal(before);
+        Directory.EnumerateFileSystemEntries(managedRoot).Should().Equal([downloads], "the write check cleans up after itself");
+        Snapshot().Except([managedRoot, downloads]).Should().Equal(before);
         external.RootElement.TryGetProperty("downloadPath", out _).Should().BeFalse("an External library has none");
 
+        // The download folder stays put when the root moves, so downloads in progress still import.
         var id = library.GetProperty("id").GetString();
-        var moved = Path.Combine(_root, "Downloads", "Elsewhere");
-        using var update = await _client.PatchAsJsonAsync($"/libraries/{id}", new { downloadPath = moved }, Ct);
+        var moved = Path.Combine(_root, "Moved");
+        using var update = await _client.PatchAsJsonAsync($"/libraries/{id}", new { rootPaths = new[] { moved } }, Ct);
         update.StatusCode.Should().Be(HttpStatusCode.OK);
         await ContractDocument.Instance.AssertConformsAsync(update, Ct);
         using var updated = await JsonOf(update);
-        updated.RootElement.GetProperty("downloadPath").GetString().Should().Be(moved);
+        updated.RootElement.GetProperty("downloadPath").GetString().Should().Be(downloads);
         Directory.Exists(moved).Should().BeTrue();
+
+        using var inside = await _client.PatchAsJsonAsync($"/libraries/{id}", new { rootPaths = new[] { Path.Combine(downloads, "Library") } }, Ct);
+        (await MessageOfAsync(inside, "rootPaths[0]")).Should().Contain("download folder");
     }
 
     [Fact]
-    public async Task Managed_folders_inside_an_External_library_or_overlapping_their_own_root_are_refused_unwritten()
+    public async Task A_Managed_root_inside_an_External_library_or_with_more_than_one_folder_is_refused_unwritten()
     {
         using var external = await CreateAsync(new { name = "Films", contentType = "movies", rootPaths = new[] { Movies } });
         var before = Snapshot();
         var managedRoot = Path.Combine(_root, "Managed");
-        var downloads = Path.Combine(_root, "Downloads");
 
         async Task<string?> RefusedAsync(object request, string field)
         {
@@ -294,36 +296,28 @@ public sealed class LibraryManagementApiTests : IAsyncLifetime
             return await MessageOfAsync(response, field);
         }
 
-        (await RefusedAsync(new { kind = "managed", contentType = "movies", rootPaths = new[] { Path.Combine(Movies, "Managed") }, downloadPath = downloads }, "rootPaths[0]"))
+        (await RefusedAsync(new { kind = "managed", contentType = "movies", rootPaths = new[] { Path.Combine(Movies, "Managed") } }, "rootPaths[0]"))
             .Should().Contain("'Films'");
-        (await RefusedAsync(new { kind = "managed", contentType = "movies", rootPaths = new[] { managedRoot }, downloadPath = Path.Combine(Movies, "Downloads") }, "downloadPath"))
-            .Should().Contain("'Films'");
-        (await RefusedAsync(new { kind = "managed", contentType = "movies", rootPaths = new[] { managedRoot }, downloadPath = Path.Combine(managedRoot, "Downloads") }, "downloadPath"))
-            .Should().Contain("library's folder");
-        (await RefusedAsync(new { kind = "managed", contentType = "movies", rootPaths = new[] { managedRoot, Shows }, downloadPath = downloads }, "rootPaths"))
+        (await RefusedAsync(new { kind = "managed", contentType = "movies", rootPaths = new[] { managedRoot, Shows } }, "rootPaths"))
             .Should().Contain("one folder");
-        (await RefusedAsync(new { kind = "managed", contentType = "movies", rootPaths = new[] { managedRoot } }, "downloadPath"))
-            .Should().Contain("download");
-        (await RefusedAsync(new { contentType = "shows", rootPaths = new[] { Shows }, downloadPath = downloads }, "downloadPath"))
-            .Should().Contain("Only a Managed library");
-        (await RefusedAsync(new { kind = "managed", contentType = "movies", rootPaths = new[] { managedRoot }, downloadPath = _factory.DataDirectory }, "downloadPath"))
-            .Should().Contain("data folder");
         (await RefusedAsync(new { kind = "cloud", contentType = "shows", rootPaths = new[] { Shows } }, "kind"))
             .Should().Contain("Managed");
 
         Snapshot().Should().Equal(before, "nothing is created for a refused library, least of all inside an External one (SPEC §5)");
         (await LibraryCountAsync()).Should().Be(1);
-
-        var id = external.RootElement.GetProperty("id").GetString();
-        using var externalDownloads = await _client.PatchAsJsonAsync($"/libraries/{id}", new { downloadPath = downloads }, Ct);
-        (await ErrorsOfAsync(externalDownloads)).Should().Equal("downloadPath");
     }
 
     [Fact]
-    public async Task An_External_root_inside_a_Managed_download_folder_is_refused()
+    public async Task An_External_root_inside_a_download_folder_set_before_MediaMan_chose_it_is_refused()
     {
         var downloads = Path.Combine(Shows, "Downloads");
-        using var managed = await CreateAsync(new { name = "Managed", kind = "managed", contentType = "shows", rootPaths = new[] { Path.Combine(_root, "Managed") }, downloadPath = downloads });
+        Directory.CreateDirectory(downloads);
+        using var managed = await CreateAsync(new { name = "Managed", kind = "managed", contentType = "shows", rootPaths = new[] { Path.Combine(_root, "Managed") } });
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Libraries
+                .ExecuteUpdateAsync(u => u.SetProperty(l => l.DownloadPath, downloads), Ct);
+        }
 
         using var inside = await _client.PostAsJsonAsync("/libraries", new { contentType = "shows", rootPaths = new[] { downloads } }, Ct);
         using var around = await _client.PostAsJsonAsync("/libraries", new { contentType = "shows", rootPaths = new[] { Shows } }, Ct);
