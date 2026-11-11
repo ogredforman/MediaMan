@@ -1,6 +1,8 @@
-// The main-process side of the preload bridge (src/preload/index.cts): the current server, its tokens and the player.
+// The main-process side of the preload bridge (src/preload/index.cts): the current server, its tokens, the player and
+// opening folders.
 // Only the web UI's origin may call it, and it only ever acts on the current server.
 import type { MpvSetting } from './desktopSettings.js';
+import type { OpenFolderResult } from './openFolder.js';
 import type { EpisodeNeighbours, PlayerCommand, PlayOptions, StoredTrackChoice, SubtitleTrack, TrackMatch, UpNextChoice, UpNextOffer } from './player.js';
 import type { PlayerEvent, PlayerHost, PlayResult } from './playerHost.js';
 import { parseStoredTokens, type StoredTokens, type TokenStore } from './tokenStore.js';
@@ -22,6 +24,8 @@ export const bridgeChannels = {
   playerCommand: 'mediaman:player-command',
   /** Overlay only: an `OverlayAction` (Back, fullscreen, the window controls, Up next's answer, ready). */
   playerOverlay: 'mediaman:player-overlay',
+  /** Opens an existing folder in the OS file manager (`OpenFolderResult`). */
+  foldersOpen: 'mediaman:folders-open',
 } as const;
 
 /** Channels the main process sends on; the preload repeats these too. */
@@ -90,6 +94,8 @@ export interface BridgeOptions {
   mpvSetting: () => Promise<MpvSetting>;
   /** Forgets the picked MPV; resolves to the setting now in use. */
   useDefaultMpv: () => Promise<MpvSetting>;
+  /** Opens `value` in the OS file manager only if it is an existing directory (`openExistingFolder`). */
+  openFolder: (value: unknown) => Promise<OpenFolderResult>;
 }
 
 export function registerBridge(ipc: IpcMainLike, options: BridgeOptions): void {
@@ -195,6 +201,7 @@ export function registerBridge(ipc: IpcMainLike, options: BridgeOptions): void {
   ipc.handle(bridgeChannels.playerChooseMpv, guard(() => options.chooseMpv()));
   ipc.handle(bridgeChannels.playerMpvSetting, guard(() => options.mpvSetting()));
   ipc.handle(bridgeChannels.playerUseDefaultMpv, guard(() => options.useDefaultMpv()));
+  ipc.handle(bridgeChannels.foldersOpen, guard((_, value: unknown) => options.openFolder(value)));
 }
 
 /** The renderer's play request, checked: every URL must be on `serverOrigin`, so MPV never opens anything else. */

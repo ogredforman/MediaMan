@@ -8,6 +8,7 @@ import {
   useUpdateLibrary,
 } from '../api/mediaman';
 import type { ContentType, Library, LibraryKind, LibraryPage, LibraryUpdateRequest } from '../api/mediaman.schemas';
+import { desktopBridge } from '../lib/desktop';
 import type { ApiError } from '../lib/http';
 import { Field, FieldError, type FieldErrors } from './FormField';
 import { buttonClass, inputClass } from './formClasses';
@@ -111,6 +112,38 @@ export function LibrarySettings() {
   );
 }
 
+/** A Managed library's download folder, with "Open download folder" where the desktop app can open folders. */
+function DownloadFolder({ path }: { path: string }) {
+  const folders = desktopBridge()?.folders;
+  const [refusal, setRefusal] = useState<string>();
+  const open = async () => {
+    if (folders === undefined) return;
+    setRefusal(undefined);
+    const result = await folders.open(path).catch(() => ({ outcome: 'refused' as const, message: `MediaMan couldn't open ${path}. Open it in your file manager instead.` }));
+    if (result.outcome === 'refused') setRefusal(result.message);
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-sm text-fg-muted">
+          Downloads to <span className="font-mono text-fg">{path}</span>
+        </p>
+        {folders !== undefined && (
+          <button type="button" className={`${buttonClass} bg-bg text-fg`} onClick={() => void open()}>
+            Open download folder
+          </button>
+        )}
+      </div>
+      {refusal !== undefined && (
+        <p role="alert" className="text-sm">
+          {refusal}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function LibraryCard({ library, onEdit }: { library: Library; onEdit: () => void }) {
   const queryClient = useQueryClient();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -141,11 +174,7 @@ function LibraryCard({ library, onEdit }: { library: Library; onEdit: () => void
           <li key={root}>{root}</li>
         ))}
       </ul>
-      {library.downloadPath !== undefined && (
-        <p className="text-sm text-fg-muted">
-          Downloads to <span className="font-mono text-fg">{library.downloadPath}</span>
-        </p>
-      )}
+      {library.downloadPath !== undefined && <DownloadFolder path={library.downloadPath} />}
       <div className="flex flex-wrap items-center gap-3 text-sm text-fg-muted">
         <ScanStateText library={library} />
       </div>

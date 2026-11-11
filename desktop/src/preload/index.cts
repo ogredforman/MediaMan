@@ -19,6 +19,7 @@ const channels = {
   playerOverlay: 'mediaman:player-overlay',
   playerEvent: 'mediaman:player-event',
   playerState: 'mediaman:player-state',
+  foldersOpen: 'mediaman:folders-open',
 } as const;
 
 contextBridge.exposeInMainWorld('mediamanDesktop', {
@@ -33,6 +34,10 @@ contextBridge.exposeInMainWorld('mediamanDesktop', {
     get: (): Promise<unknown> => ipcRenderer.invoke(channels.tokensGet),
     set: (tokens: unknown): Promise<void> => ipcRenderer.invoke(channels.tokensSet, tokens) as Promise<void>,
     clear: (): Promise<void> => ipcRenderer.invoke(channels.tokensClear) as Promise<void>,
+  },
+  /** Opens an existing folder in the OS file manager: `{ outcome: 'opened' }` or `'refused'` with a message. */
+  folders: {
+    open: (path: string): Promise<unknown> => ipcRenderer.invoke(channels.foldersOpen, path),
   },
   /** MPV, one launch at a time. Events carry the `launchId` passed to `play`. */
   player: {

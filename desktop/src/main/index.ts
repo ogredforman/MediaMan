@@ -4,6 +4,7 @@
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, screen, shell } from 'electron';
 import { registerBridge, type MpvChoice } from './bridge.js';
+import { openExistingFolder } from './openFolder.js';
 import { bundledTools } from './bundled.js';
 import { DesktopSettings, executableOf, mpvPathFrom, mpvSettingFrom } from './desktopSettings.js';
 import { startLocalServer, stopServerOnQuit } from './localServer.js';
@@ -173,6 +174,7 @@ void app.whenReady().then(async () => {
       await settings.clearMpvPath();
       return mpvSettingFrom(await settings.get(), process.env, bundled?.mpvPath);
     },
+    openFolder: (value) => openExistingFolder(value, (folder) => shell.openPath(folder), process.platform),
   });
 
   try {

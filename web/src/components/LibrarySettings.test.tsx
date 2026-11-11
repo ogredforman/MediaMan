@@ -1,11 +1,13 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { LibraryCreateRequest, LibraryUpdateRequest } from '../api/mediaman.schemas';
+import type { DesktopOpenFolderResult, MediamanDesktop } from '../lib/desktop';
 import { mockLibrary } from '../mocks/handlers';
 import { mockLibraries } from '../mocks/libraries';
 import { server } from '../mocks/node';
+import { createFakeDesktopPlayer } from '../test/fakeDesktopPlayer';
 import { renderApp } from '../test/renderApp';
 
 function libraryList() {
@@ -187,6 +189,72 @@ describe('LibrarySettings', () => {
     await user.click(within(managed).getByRole('button', { name: 'Edit a' }));
     expect(screen.getByText('Torrents download and seed in /srv/a/.downloads.')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Download folder' })).not.toBeInTheDocument();
+  });
+
+  describe('Open download folder', () => {
+    afterEach(() => {
+      delete window.mediamanDesktop;
+    });
+
+    function installDesktop(answer: DesktopOpenFolderResult) {
+      const opened: string[] = [];
+      const bridge: MediamanDesktop = {
+        isDesktop: true,
+        platform: 'linux',
+        server: { baseUrl: () => Promise.resolve(null) },
+        tokens: { get: () => Promise.resolve(null), set: () => Promise.resolve(), clear: () => Promise.resolve() },
+        player: createFakeDesktopPlayer(),
+        folders: {
+          open: (path) => {
+            opened.push(path);
+            return Promise.resolve(answer);
+          },
+        },
+      };
+      window.mediamanDesktop = bridge;
+      return opened;
+    }
+
+    async function addManaged(user: ReturnType<typeof userEvent.setup>) {
+      renderApp('/settings/libraries');
+      await libraryList();
+      await user.click(screen.getByRole('button', { name: 'Add library' }));
+      await user.type(screen.getByRole('textbox', { name: 'Folder 1' }), '/srv/a');
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'Managed');
+      await user.click(screen.getByRole('button', { name: 'Add library' }));
+      return card('a');
+    }
+
+    it("opens a Managed library's download folder through the desktop app", async () => {
+      const user = userEvent.setup();
+      const opened = installDesktop({ outcome: 'opened' });
+      const managed = await addManaged(user);
+
+      await user.click(within(managed).getByRole('button', { name: 'Open download folder' }));
+
+      expect(opened).toEqual(['/srv/a/.downloads']);
+      expect(within(managed).queryByRole('alert')).not.toBeInTheDocument();
+      expect(within(await card('Media')).queryByRole('button', { name: 'Open download folder' })).not.toBeInTheDocument();
+    });
+
+    it("says what to do when the desktop app can't open it", async () => {
+      const user = userEvent.setup();
+      const message = "MediaMan can't open /srv/a/.downloads: it isn't a folder on this computer. If the server runs on another computer, open the folder there.";
+      installDesktop({ outcome: 'refused', message });
+      const managed = await addManaged(user);
+
+      await user.click(within(managed).getByRole('button', { name: 'Open download folder' }));
+
+      expect(await within(managed).findByRole('alert')).toHaveTextContent(message);
+    });
+
+    it('has no Open download folder button in a browser', async () => {
+      const user = userEvent.setup();
+      const managed = await addManaged(user);
+
+      expect(within(managed).getByText('/srv/a/.downloads')).toBeInTheDocument();
+      expect(within(managed).queryByRole('button', { name: 'Open download folder' })).not.toBeInTheDocument();
+    });
   });
 
   it("says what to do when a library's folders can't change during its scan", async () => {

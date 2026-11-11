@@ -152,6 +152,13 @@ export interface DesktopPlayerBridge {
   onState(callback: (state: DesktopOverlayState) => void): () => void;
 }
 
+export type DesktopOpenFolderResult = { outcome: 'opened' } | { outcome: 'refused'; message: string };
+
+export interface DesktopFoldersBridge {
+  /** Opens `path` in the OS file manager, only if it is an existing folder on this computer. */
+  open(path: string): Promise<DesktopOpenFolderResult>;
+}
+
 /** `window.mediamanDesktop`; keep in step with the preload. */
 export interface MediamanDesktop {
   isDesktop: true;
@@ -162,6 +169,8 @@ export interface MediamanDesktop {
   };
   tokens: DesktopTokenBridge;
   player: DesktopPlayerBridge;
+  /** Missing from desktop apps older than the UI the server serves. */
+  folders?: DesktopFoldersBridge;
 }
 
 declare global {
