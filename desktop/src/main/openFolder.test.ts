@@ -45,7 +45,10 @@ describe('openExistingFolder', () => {
     const bundle = path.join(dir, 'Setup.app');
     mkdirSync(bundle);
 
-    await expect(openExistingFolder(bundle, open, 'darwin')).resolves.toMatchObject({ outcome: 'refused' });
+    const result = await openExistingFolder(bundle, open, 'darwin');
+
+    expect(result).toMatchObject({ outcome: 'refused', message: expect.stringContaining('Open it in Finder') as unknown });
+    expect(result).not.toMatchObject({ message: expect.stringContaining("isn't a folder") as unknown });
     expect(opened).toEqual([]);
   });
 

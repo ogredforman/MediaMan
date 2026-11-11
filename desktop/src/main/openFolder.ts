@@ -21,7 +21,12 @@ export async function openExistingFolder(
   const info = await stat(value).catch(() => undefined);
   if (!info?.isDirectory()) return notAFolder;
   // Finder launches bundle directories (Foo.app) instead of showing them.
-  if (platform === 'darwin' && path.extname(value) !== '') return notAFolder;
+  if (platform === 'darwin' && path.extname(value) !== '') {
+    return {
+      outcome: 'refused',
+      message: `MediaMan won't open ${value} itself: on a Mac, a folder with an extension in its name can be launched as an app instead of shown. Open it in Finder.`,
+    };
+  }
   const error = await open(value);
   if (error !== '') return { outcome: 'refused', message: `MediaMan couldn't open ${value} (${error}). Open it in your file manager instead.` };
   return { outcome: 'opened' };
