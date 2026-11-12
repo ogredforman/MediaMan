@@ -167,7 +167,7 @@ public sealed class VpnSettingsService(
         if (before != (config.Mode, config.InterfaceId, config.SocksHost, config.SocksPort))
         {
             // Learned against the old path: on a new VPN, a former exit could otherwise block it for good.
-            db.Settings.RemoveRange(await db.Settings.Where(s => s.Key == VpnGate.ExposedIpsKey).ToListAsync(ct));
+            await RemoveExposedIpsAsync(ct);
         }
 
         Uri? newUrl = null;
@@ -220,7 +220,7 @@ public sealed class VpnSettingsService(
     /// <summary>Forgets the addresses learned as exposed (SPEC §7.8), so a wrongly learned VPN exit stops blocking. Audited with <paramref name="userId"/>.</summary>
     public async Task ForgetExposedAsync(Guid userId, CancellationToken ct)
     {
-        db.Settings.RemoveRange(await db.Settings.Where(s => s.Key == VpnGate.ExposedIpsKey).ToListAsync(ct));
+        await RemoveExposedIpsAsync(ct);
         db.AuditEvents.Add(new AuditEvent { Id = Ids.New(clock), UserId = userId, Action = "vpn.exposed_forgotten", Target = "vpn", At = clock.UtcNow });
         await db.SaveChangesAsync(ct);
     }
@@ -231,6 +231,9 @@ public sealed class VpnSettingsService(
         var stored = await db.Settings.AsNoTracking().Where(s => s.Key == LeakCheckUrlKey).Select(s => s.Value).SingleOrDefaultAsync(ct);
         leakCheck.Url = (stored is null ? null : ParseLeakCheckUrl(stored)) ?? HttpPublicIpProbe.DefaultEndpoint;
     }
+
+    private async Task RemoveExposedIpsAsync(CancellationToken ct) =>
+        db.Settings.RemoveRange(await db.Settings.Where(s => s.Key == VpnGate.ExposedIpsKey).ToListAsync(ct));
 
     private static Uri? ParseLeakCheckUrl(string value) =>
         value.Length <= 2000 && Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri)
