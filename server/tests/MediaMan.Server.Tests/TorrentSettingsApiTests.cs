@@ -164,6 +164,40 @@ public sealed class TorrentSettingsApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Only_the_superadmin_forgets_a_wrongly_learned_exposed_address_which_is_audited_and_unblocks_the_path()
+    {
+        await PutAsync("/settings/vpn", new { mode = "interface", interfaceId = Vpn });
+        // A full tunnel whose exit was once learned as exposed: the provider handed out the same address again.
+        _factory.IpProbe.DefaultRouteIp = _factory.IpProbe.TorrentPathIp;
+        await SetExposedAsync(_factory.IpProbe.TorrentPathIp.ToString());
+        await Gate.TickAsync(Ct);
+        Gate.Current.Reason.Should().Be("leak");
+
+        using (var refused = await _client.DeleteAsync(new Uri("/vpn/exposed-addresses", UriKind.Relative), Ct))
+        {
+            refused.StatusCode.Should().Be(HttpStatusCode.Forbidden, "a user with every permission still isn't the Superadmin");
+        }
+
+        (await ExposedAsync()).Should().NotBeNull();
+
+        using var owner = await SuperadminClientAsync();
+        using var response = await owner.DeleteAsync(new Uri("/vpn/exposed-addresses", UriKind.Relative), Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        (await ExposedAsync()).Should().BeNull();
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            var superadmin = await db.Users.Where(u => u.IsSuperadmin).Select(u => u.Id).SingleAsync(Ct);
+            (await db.AuditEvents.SingleAsync(e => e.Action == "vpn.exposed_forgotten", Ct)).UserId.Should().Be(superadmin);
+        }
+
+        await Gate.TickAsync(Ct);
+        Gate.Current.State.Should().Be("healthy", "the check runs at once instead of in a minute");
+    }
+
+    [Fact]
     public async Task A_new_path_forgets_the_exposed_addresses_but_a_new_interval_keeps_them()
     {
         await PutAsync("/settings/vpn", new { mode = "interface", interfaceId = Vpn });

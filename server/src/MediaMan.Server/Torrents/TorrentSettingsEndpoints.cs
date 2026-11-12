@@ -18,6 +18,14 @@ public static class TorrentSettingsEndpoints
                 return TypedResults.Accepted((string?)null, gate.Current);
             })
             .RequiresPermission(Permissions.SettingsManage);
+        app.MapDelete("/vpn/exposed-addresses", async (HttpContext http, VpnSettingsService vpn, VpnGate gate, CancellationToken ct) =>
+            {
+                var user = http.Features.Get<CurrentUser>() ?? throw new InvalidOperationException("Forgetting the exposed addresses needs the signed-in Superadmin.");
+                await vpn.ForgetExposedAsync(user.UserId, ct);
+                gate.RequestCheck();
+                return TypedResults.Accepted((string?)null, gate.Current);
+            })
+            .RequiresPermission(PermissionMetadata.Superadmin);
 
         app.MapGet("/settings/vpn", async (VpnSettingsService vpn, CancellationToken ct) => TypedResults.Ok(await vpn.GetAsync(ct)))
             .RequiresPermission(Permissions.SettingsManage);

@@ -1662,6 +1662,81 @@ export const useRunVpnLeakCheck = <TError = ErrorType<ProblemResponse>,
       return useMutation(getRunVpnLeakCheckMutationOptions(options), queryClient);
     }
 
+export const getForgetVpnExposedAddressesUrl = () => {
+
+
+
+
+  return `/vpn/exposed-addresses`
+}
+
+/**
+ * For a `leak` block caused by a VPN exit wrongly learned as exposed (a provider handing out a new exit per connection). The next check runs within a second and its result comes as a `vpn.status` event; until a split tunnel shows a different default-route address again, a torrent path exiting at the same address as the default route passes. Audited with the Superadmin's account.
+ * @summary Forgets the addresses learned as exposed and checks the path now (SPEC §7.8). Only the Superadmin can.
+ */
+export const forgetVpnExposedAddresses = async ( options?: Parameters<typeof apiFetch>[1]): Promise<VpnStatus> => {
+
+  return apiFetch<VpnStatus>(getForgetVpnExposedAddressesUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getForgetVpnExposedAddressesMutationKey = () => ['forgetVpnExposedAddresses'] as const;
+
+export const getForgetVpnExposedAddressesMutationOptions = <TError = ErrorType<ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof forgetVpnExposedAddresses>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof forgetVpnExposedAddresses>>, TError,void, TContext> => {
+
+const mutationKey = getForgetVpnExposedAddressesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof forgetVpnExposedAddresses>>, void> = () => {
+
+
+          return  forgetVpnExposedAddresses(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ForgetVpnExposedAddressesMutationResult = NonNullable<Awaited<ReturnType<typeof forgetVpnExposedAddresses>>>
+
+    export type ForgetVpnExposedAddressesMutationError = ErrorType<ProblemResponse>
+
+
+    /**
+ * @summary Forgets the addresses learned as exposed and checks the path now (SPEC §7.8). Only the Superadmin can.
+ */
+export const useForgetVpnExposedAddresses = <TError = ErrorType<ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof forgetVpnExposedAddresses>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof forgetVpnExposedAddresses>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getForgetVpnExposedAddressesMutationOptions(options), queryClient);
+    }
+
 export const getListDownloadsUrl = () => {
 
 

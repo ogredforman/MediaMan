@@ -122,6 +122,12 @@ export function createDownloadsStore() {
     http.post('*/vpn/leak-check', () => (lacksSettings() ? forbidden() : HttpResponse.json(vpn, { status: 202 }))),
     http.get('*/settings/vpn/interfaces', () => (lacksSettings() ? forbidden() : HttpResponse.json(mockInterfaces))),
     http.get('*/settings/vpn', () => (lacksSettings() ? forbidden() : HttpResponse.json(publicVpnSettings()))),
+    http.delete('*/vpn/exposed-addresses', () => {
+      if (!mockSettings.account.isSuperadmin) return forbidden('Only the Superadmin can do this.');
+      const before = vpn;
+      if (vpn.mode !== undefined) vpn = { state: 'checking', mode: vpn.mode };
+      return HttpResponse.json(before, { status: 202 });
+    }),
     http.put('*/settings/vpn/opt-out', () => {
       if (!mockSettings.account.isSuperadmin) return forbidden('Only the Superadmin can do this.');
       vpnSettings = { ...vpnSettings, mode: 'noneAccepted' };

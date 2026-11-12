@@ -6,6 +6,7 @@ import {
   getGetVpnStatusQueryKey,
   useGetTorrentSettings,
   useGetVpnSettings,
+  useForgetVpnExposedAddresses,
   useGetVpnStatus,
   useOptOutOfVpn,
   useRunVpnLeakCheck,
@@ -66,6 +67,7 @@ function VpnStatusCard() {
         <div className="flex flex-col gap-1">
           <p className="font-medium">{vpnLabels[data.state]}</p>
           {data.reason !== undefined && <p className="text-sm">{vpnReasons[data.reason]}</p>}
+          {data.reason === 'leak' && <ForgetExposed />}
           {data.state === 'unconfigured' && (
             <p className="text-sm text-fg-muted">Torrents stay off until you save a VPN path below.</p>
           )}
@@ -97,6 +99,73 @@ function VpnStatusCard() {
       {check.isError && (
         <p role="alert">
           {check.error.problem.title} {check.error.problem.action}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A VPN exit wrongly learned as exposed (a provider handing out a new exit per connection) would block a healthy VPN
+ * for good; the Superadmin can forget the learned addresses (SPEC §7.8). Hiding it from others is cosmetic.
+ */
+function ForgetExposed() {
+  const queryClient = useQueryClient();
+  const account = useAccount().data;
+  const forget = useForgetVpnExposedAddresses();
+  const [confirming, setConfirming] = useState(false);
+  const keep = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (confirming) keep.current?.focus();
+  }, [confirming]);
+
+  if (account?.isSuperadmin !== true) return null;
+
+  return (
+    <div className="flex flex-col gap-2">
+      {!confirming && (
+        <div>
+          <button type="button" onClick={() => { setConfirming(true); }} className={`${buttonClass} bg-bg`}>
+            Forget seen addresses…
+          </button>
+        </div>
+      )}
+      {confirming && (
+        <div role="alertdialog" aria-labelledby="forget-heading" aria-describedby="forget-detail" className="flex flex-col gap-2 rounded-card bg-bg p-3">
+          <p id="forget-heading" className="font-medium">
+            Forget the addresses seen outside the VPN?
+          </p>
+          <p id="forget-detail" className="text-sm">
+            Do this only if your VPN is connected and its exit address was wrongly taken for your real one. MediaMan
+            checks again at once, and until it sees your real address again it can&apos;t tell that address from the
+            VPN&apos;s.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={forget.isPending}
+              onClick={() => {
+                forget.mutate(undefined, {
+                  onSuccess: () => {
+                    void queryClient.invalidateQueries({ queryKey: getGetVpnStatusQueryKey() });
+                    setConfirming(false);
+                  },
+                });
+              }}
+              className={`${buttonClass} bg-danger text-fg`}
+            >
+              Forget and check now
+            </button>
+            <button ref={keep} type="button" onClick={() => { setConfirming(false); }} className={`${buttonClass} bg-surface`}>
+              Keep them
+            </button>
+          </div>
+        </div>
+      )}
+      {forget.isError && (
+        <p role="alert">
+          {forget.error.problem.title} {forget.error.problem.action}
         </p>
       )}
     </div>

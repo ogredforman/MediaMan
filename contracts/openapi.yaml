@@ -411,6 +411,27 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
 
+  /vpn/exposed-addresses:
+    delete:
+      operationId: forgetVpnExposedAddresses
+      summary: Forgets the addresses learned as exposed and checks the path now (SPEC §7.8). Only the Superadmin can.
+      description: >-
+        For a `leak` block caused by a VPN exit wrongly learned as exposed (a provider handing out a new exit per
+        connection). The next check runs within a second and its result comes as a `vpn.status` event; until a split
+        tunnel shows a different default-route address again, a torrent path exiting at the same address as the
+        default route passes. Audited with the Superadmin's account.
+      tags: [torrents]
+      x-permission: superadmin
+      responses:
+        '202':
+          description: The addresses are forgotten and the check is queued; the body is the VPN status before it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VpnStatus'
+        default:
+          $ref: '#/components/responses/Problem'
+
   /downloads:
     get:
       operationId: listDownloads

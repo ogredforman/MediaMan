@@ -6,6 +6,7 @@ import { getGetVpnStatusQueryKey } from '../api/mediaman';
 import { Permission, type TorrentSettings, type VpnSettingsRequest } from '../api/mediaman.schemas';
 import { mockDownloads } from '../mocks/downloads';
 import { server } from '../mocks/node';
+import { vpnReasons } from '../lib/vpnLabels';
 import { mockSettings } from '../mocks/settings';
 import { renderApp } from '../test/renderApp';
 
@@ -184,6 +185,41 @@ describe('Settings → Torrents and VPN', () => {
     expect(await screen.findByRole('heading', { name: 'Running without a VPN' })).toBeInTheDocument();
     expect(await screen.findByText('No VPN', { selector: 'p' })).toBeInTheDocument();
     expect(sent).toHaveLength(1);
+  });
+
+  it('lets the Superadmin forget the seen addresses behind a leak block after a warning, and checks again', async () => {
+    mockDownloads.setVpn({ state: 'blocked', reason: 'leak', mode: 'interface' });
+    let sent = 0;
+    server.use(
+      http.delete('*/vpn/exposed-addresses', () => {
+        sent += 1;
+        return undefined; // On to the store's handler.
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/torrents');
+
+    await user.click(await screen.findByRole('button', { name: 'Forget seen addresses…' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Forget the addresses seen outside the VPN?' });
+    expect(dialog).toHaveAccessibleDescription(/only if your VPN is connected/);
+    expect(within(dialog).getByRole('button', { name: 'Keep them' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(sent).toBe(0);
+
+    await user.click(screen.getByRole('button', { name: 'Forget seen addresses…' }));
+    await user.click(screen.getByRole('button', { name: 'Forget and check now' }));
+    const status = screen.getByRole('group', { name: 'VPN status' });
+    await waitFor(() => { expect(within(status).queryByRole('button', { name: 'Forget seen addresses…' })).not.toBeInTheDocument(); });
+    expect(sent).toBe(1);
+  });
+
+  it("offers forgetting the seen addresses only to the Superadmin", async () => {
+    mockDownloads.setVpn({ state: 'blocked', reason: 'leak', mode: 'interface' });
+    mockSettings.setPermissions(Object.values(Permission));
+    renderApp('/settings/torrents');
+
+    expect(await screen.findByText(vpnReasons.leak)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Forget seen addresses…' })).not.toBeInTheDocument();
   });
 
   it("hides the opt-out from an account that isn't the Superadmin, even with every permission", async () => {

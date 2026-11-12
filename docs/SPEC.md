@@ -249,7 +249,9 @@ User 1─* SavedQualityProfile
 4. A leak is the torrent path exiting from a known exposed IP: an address seen outside the VPN. The default-route IP is
    learned as exposed whenever it differs from the torrent-path IP (a split tunnel) and whenever it is fetched while the
    interface is missing (the VPN is off); the last 8 are kept. Equal IPs are not a leak: on a full-tunnel VPN both routes
-   exit at the VPN. Until an exposed IP is known, binding to the interface (failing closed) is the protection.
+   exit at the VPN. Until an exposed IP is known, binding to the interface (failing closed) is the protection. The
+   Superadmin can forget the learned IPs (audited `vpn.exposed_forgotten`), for a VPN exit wrongly learned as exposed;
+   the check then runs at once.
 5. If the interface is missing, the torrent path leaks, the torrent-path fetch fails, or the engine can't start on the path,
    every torrent pauses at once, a persistent red banner shows, an AuditEvent is logged and `vpn.status` is sent. Both
    fetches failing means the leak-check service is down, and the state is kept.

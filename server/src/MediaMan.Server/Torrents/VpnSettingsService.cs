@@ -217,6 +217,14 @@ public sealed class VpnSettingsService(
         return ToDto(config);
     }
 
+    /// <summary>Forgets the addresses learned as exposed (SPEC §7.8), so a wrongly learned VPN exit stops blocking. Audited with <paramref name="userId"/>.</summary>
+    public async Task ForgetExposedAsync(Guid userId, CancellationToken ct)
+    {
+        db.Settings.RemoveRange(await db.Settings.Where(s => s.Key == VpnGate.ExposedIpsKey).ToListAsync(ct));
+        db.AuditEvents.Add(new AuditEvent { Id = Ids.New(clock), UserId = userId, Action = "vpn.exposed_forgotten", Target = "vpn", At = clock.UtcNow });
+        await db.SaveChangesAsync(ct);
+    }
+
     /// <summary>Loads the saved leak-check URL into <see cref="LeakCheckEndpoint"/>.</summary>
     public async Task LoadAsync(CancellationToken ct)
     {
