@@ -53,12 +53,16 @@ let serverUrl: string | undefined;
 let player: PlayerHost | undefined;
 let mainWindow: BrowserWindow | undefined;
 let overlay: OverlayWindow | undefined;
-
-/** Parent for modal dialogs: the focused window, else the main window, so a dialog stays modal when focus is elsewhere. */
-function dialogParent(): BrowserWindow | undefined {
-  return BrowserWindow.getFocusedWindow() ?? (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined);
-}
 const preloadPath = path.join(import.meta.dirname, '..', 'preload', 'index.cjs');
+
+/**
+ * Parent for modal dialogs: the focused window, else the main window, so a dialog stays modal when focus is elsewhere.
+ * A focused child window (the player overlay) hands over to its parent, so the dialog sits on the main window.
+ */
+function dialogParent(): BrowserWindow | undefined {
+  const focused = BrowserWindow.getFocusedWindow();
+  return focused?.getParentWindow() ?? focused ?? (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined);
+}
 
 /** Keeps a window on the UI origin (other web links open in the system browser) and adds the dev shortcuts. */
 function guardContents(contents: Electron.WebContents): void {
