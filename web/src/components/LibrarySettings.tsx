@@ -10,6 +10,7 @@ import {
 import type { ContentType, Library, LibraryKind, LibraryPage, LibraryUpdateRequest } from '../api/mediaman.schemas';
 import { desktopBridge } from '../lib/desktop';
 import type { ApiError } from '../lib/http';
+import { BrowseButton } from './FolderPicker';
 import { CheckboxOption, Field, FieldError, type FieldErrors } from './FormField';
 import { buttonClass, inputClass } from './formClasses';
 import { ScanLibraryButton, ScanStateText } from './ScanStatus';
@@ -439,6 +440,11 @@ export function LibraryForm({
                 onChange={(e) => { editRoot(i, e.target.value); }}
                 placeholder="D:\Movies or /mnt/media/movies"
                 className={`${inputClass} flex-1`}
+              />
+              <BrowseButton
+                label={`Browse for folder ${String(i + 1)}`}
+                startPath={root.path}
+                onPick={(picked) => { editRoot(i, picked); }}
               />
               {roots.length > 1 && (
                 <button

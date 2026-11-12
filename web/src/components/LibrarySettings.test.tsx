@@ -8,6 +8,7 @@ import { mockLibrary } from '../mocks/handlers';
 import { mockLibraries } from '../mocks/libraries';
 import { server } from '../mocks/node';
 import { createFakeDesktopPlayer } from '../test/fakeDesktopPlayer';
+import { fakeFolders } from '../test/fakeFolders';
 import { renderApp } from '../test/renderApp';
 
 function libraryList() {
@@ -214,6 +215,31 @@ describe('LibrarySettings', () => {
     const managed = await card('Movies');
     expect(within(managed).getByText('/videos/MediaMan/Movies')).toBeInTheDocument();
     expect(sent).toEqual({ kind: 'managed', contentType: 'movies', scanIntervalMinutes: 360 });
+  });
+
+  it("browses the server's folders for one folder row, back to the start places from a folder it can't read", async () => {
+    server.use(fakeFolders);
+    const user = userEvent.setup();
+    renderApp('/settings/libraries');
+    await libraryList();
+    await user.click(screen.getByRole('button', { name: 'Add library' }));
+    await user.type(screen.getByRole('textbox', { name: 'Folder 1' }), '/mnt/films');
+    await user.click(screen.getByRole('button', { name: 'Add another folder' }));
+    await user.type(screen.getByRole('textbox', { name: 'Folder 2' }), '/nope');
+
+    await user.click(screen.getByRole('button', { name: 'Browse for folder 2' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Choose a folder' });
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent("MediaMan can't read that folder.");
+    await user.click(within(dialog).getByRole('button', { name: 'Back to the start places' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Home' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Videos' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Up' }));
+    await within(dialog).findByRole('button', { name: 'Videos' });
+    await user.click(within(dialog).getByRole('button', { name: 'Use this folder' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Folder 1' })).toHaveValue('/mnt/films');
+    expect(screen.getByRole('textbox', { name: 'Folder 2' })).toHaveValue('/home/owner');
   });
 
   describe('Open download folder', () => {

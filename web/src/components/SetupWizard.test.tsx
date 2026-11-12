@@ -1,12 +1,15 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { SetupRequest, VpnSettingsRequest } from '../api/mediaman.schemas';
+import type { MediamanDesktop } from '../lib/desktop';
 import { mockTokens } from '../mocks/handlers';
 import { server } from '../mocks/node';
 import { mockProfiles } from '../mocks/profiles';
 import { clearTokens, storedTokens, storeTokens } from '../lib/session';
+import { createFakeDesktopPlayer } from '../test/fakeDesktopPlayer';
+import { fakeFolders } from '../test/fakeFolders';
 import { renderApp } from '../test/renderApp';
 
 const problem = (body: Record<string, unknown> & { status: number }) =>
@@ -317,5 +320,60 @@ describe('setup wizard', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('MediaMan is already set up. Sign in instead.');
     expect(screen.getByRole('link', { name: 'Go to sign in' })).toHaveAttribute('href', '/sign-in');
+  });
+  describe('Browse…', () => {
+    afterEach(() => {
+      delete window.mediamanDesktop;
+    });
+
+    it("picks the library folder from the server's folders in a browser", async () => {
+      server.use(fakeFolders);
+      const user = userEvent.setup();
+      renderApp('/setup');
+      await reachLibraryStep(user);
+
+      await user.click(screen.getByRole('button', { name: 'Browse for the folder' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Choose a folder' });
+      expect(within(dialog).getByRole('button', { name: 'Use this folder' })).toBeDisabled();
+      await user.click(await within(dialog).findByRole('button', { name: 'Home' }));
+      await user.click(await within(dialog).findByRole('button', { name: 'Videos' }));
+      expect(await within(dialog).findByText('No folders in here.')).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Use this folder' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Folder path')).toHaveValue('/home/owner/Videos');
+    });
+
+    it("uses the desktop app's folder dialog, starting at the typed path, and keeps the path when cancelled", async () => {
+      const starts: (string | undefined)[] = [];
+      const answers = ['/mnt/picked', null];
+      const bridge: MediamanDesktop = {
+        isDesktop: true,
+        platform: 'linux',
+        server: { baseUrl: () => Promise.resolve(null) },
+        tokens: { get: () => Promise.resolve(null), set: () => Promise.resolve(), clear: () => Promise.resolve() },
+        player: createFakeDesktopPlayer(),
+        folders: {
+          open: () => Promise.resolve({ outcome: 'opened' }),
+          choose: (startPath) => {
+            starts.push(startPath);
+            return Promise.resolve(answers.shift() ?? null);
+          },
+        },
+      };
+      window.mediamanDesktop = bridge;
+      const user = userEvent.setup();
+      renderApp('/setup');
+      await reachLibraryStep(user);
+      await user.type(screen.getByLabelText('Folder path'), '/mnt');
+
+      await user.click(screen.getByRole('button', { name: 'Browse for the folder' }));
+      await waitFor(() => { expect(screen.getByLabelText('Folder path')).toHaveValue('/mnt/picked'); });
+      await user.click(screen.getByRole('button', { name: 'Browse for the folder' }));
+
+      await waitFor(() => { expect(starts).toEqual(['/mnt', '/mnt/picked']); });
+      expect(screen.getByLabelText('Folder path')).toHaveValue('/mnt/picked');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 });
