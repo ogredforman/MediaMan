@@ -5,7 +5,8 @@
  * Conventions shared by every operation:
  *
  * - **Auth:** every operation needs a bearer access token unless it overrides `security` with `[]`.
- *   Only setup, login (including token refresh), invite redemption and health are unauthenticated (SPEC §9).
+ *   Only setup, login (including token refresh), invite redemption and health are unauthenticated (SPEC §9);
+ *   setup also covers `GET /folders`, open only until setup is done.
  *   An operation whose `security` also lists `signedUrl` accepts a URL the server signed in place of a token, so
  *   `<img>` tags can load it; a signature that's invalid or expired counts as no token. An operation that lists
  *   `sessionUrl` accepts a URL signed for one session instead, so a player can load it; it counts as that
@@ -3488,8 +3489,9 @@ export const getListFoldersUrl = (params?: ListFoldersParams,) => {
 }
 
 /**
- * Without `path`, lists the places to start from: the home folder, the Videos folder when there is one, and
- * the drives on Windows or `/` elsewhere. With `path`, lists that folder's subfolders, sorted by name, leaving
+ * Without `path`, or with an empty one, lists the places to start from: the home folder, the Videos folder when
+ * there is one, and the drives on Windows or `/` elsewhere. A place that doesn't answer within a few seconds,
+ * such as a disconnected network drive, is left out. With `path`, lists that folder's subfolders, sorted by name, leaving
  * out hidden and system folders. Only reads; never creates or changes anything.
  *
  * Also answers before setup, without a token, so the setup wizard can offer it in a browser (SPEC §7.1); after

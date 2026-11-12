@@ -978,8 +978,9 @@ paths:
       operationId: listFolders
       summary: Lists folders on the server's computer, for the library folder picker (SPEC §7.1, §11).
       description: |
-        Without `path`, lists the places to start from: the home folder, the Videos folder when there is one, and
-        the drives on Windows or `/` elsewhere. With `path`, lists that folder's subfolders, sorted by name, leaving
+        Without `path`, or with an empty one, lists the places to start from: the home folder, the Videos folder when
+        there is one, and the drives on Windows or `/` elsewhere. A place that doesn't answer within a few seconds,
+        such as a disconnected network drive, is left out. With `path`, lists that folder's subfolders, sorted by name, leaving
         out hidden and system folders. Only reads; never creates or changes anything.
 
         Also answers before setup, without a token, so the setup wizard can offer it in a browser (SPEC §7.1); after
@@ -1017,6 +1018,7 @@ paths:
                 $ref: '#/components/schemas/Problem'
         default:
           $ref: '#/components/responses/Problem'
+
   /libraries:
     get:
       operationId: listLibraries

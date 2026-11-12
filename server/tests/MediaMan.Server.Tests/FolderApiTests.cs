@@ -51,13 +51,15 @@ public sealed class FolderApiTests : IDisposable
             new FolderEntry("Shows", Path.Combine(_root, "Shows")));
     }
 
-    [Fact]
-    public async Task Without_a_path_lists_the_places_to_start_from()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task Without_a_path_lists_the_places_to_start_from(string? path)
     {
         await using var factory = new MediaManFactory();
         using var client = await factory.CreateSignedInClientAsync(Ct);
 
-        using var response = await client.GetAsync(FoldersUri(null), Ct);
+        using var response = await client.GetAsync(FoldersUri(path), Ct);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         await ContractDocument.Instance.AssertConformsAsync(response, Ct);

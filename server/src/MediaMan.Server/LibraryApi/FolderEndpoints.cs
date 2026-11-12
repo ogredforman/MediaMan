@@ -18,15 +18,18 @@ public static class FolderEndpoints
 {
     public static IEndpointRouteBuilder MapFolderEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/folders", List).RequiresPermission(Permissions.LibraryManage).OpenBeforeSetup();
+        app.MapGet("/folders", ListAsync).RequiresPermission(Permissions.LibraryManage).OpenBeforeSetup();
         return app;
     }
 
-    private static Results<Ok<FolderListing>, ProblemHttpResult> List(string? path)
+    // A disconnected network drive can block an existence check for many seconds; the picker shouldn't wait on it.
+    private static readonly TimeSpan _probeTimeout = TimeSpan.FromSeconds(2);
+
+    private static async Task<Results<Ok<FolderListing>, ProblemHttpResult>> ListAsync(string? path, CancellationToken cancellationToken)
     {
-        if (path is null)
+        if (string.IsNullOrEmpty(path))
         {
-            return TypedResults.Ok(new FolderListing(null, null, StartPlaces()));
+            return TypedResults.Ok(new FolderListing(null, null, await StartPlacesAsync(cancellationToken)));
         }
 
         if (LibraryRoots.FullPathProblem(path, out var folder) is { } problem)
@@ -34,7 +37,7 @@ public static class FolderEndpoints
             return Invalid(problem);
         }
 
-        if (!Directory.Exists(folder))
+        if (!await ReachableAsync(folder, cancellationToken))
         {
             return Problems.Result(StatusCodes.Status404NotFound, "folders.not_found", "This folder isn't there.",
                 $"{folder} doesn't exist or can't be reached.", "Check that the drive is connected, or pick another folder.");
@@ -59,32 +62,42 @@ public static class FolderEndpoints
         Problems.Result(StatusCodes.Status400BadRequest, "folders.invalid", "This folder can't be listed.", detail,
             "Pick another folder, or type its full path.");
 
-    private static List<FolderEntry> StartPlaces()
+    private static async Task<List<FolderEntry>> StartPlacesAsync(CancellationToken cancellationToken)
     {
-        var places = new List<FolderEntry>();
-        void Add(string name, string folder)
+        var candidates = new List<FolderEntry>
         {
-            if (folder.Length > 0 && Directory.Exists(folder) && !places.Any(p => string.Equals(p.Path, folder, LibraryRoots.Comparison)))
-            {
-                places.Add(new FolderEntry(name, folder));
-            }
-        }
-
-        Add("Home", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        Add("Videos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos));
+            new("Home", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)),
+            new("Videos", Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)),
+        };
         if (OperatingSystem.IsWindows())
         {
-            foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady))
-            {
-                Add(drive.Name, drive.RootDirectory.FullName);
-            }
+            // A drive's name is its root; a drive that isn't ready has no root to find, so the probe covers IsReady.
+            candidates.AddRange(DriveInfo.GetDrives().Select(d => new FolderEntry(d.Name, d.Name)));
         }
         else
         {
             // Other mounts (/media, /mnt, /Volumes) are reached from here; GetDrives lists /proc, /sys and the like too.
-            Add("/", "/");
+            candidates.Add(new FolderEntry("/", "/"));
         }
 
-        return places;
+        candidates = candidates.Where(c => c.Path.Length > 0)
+            .DistinctBy(c => c.Path, StringComparer.FromComparison(LibraryRoots.Comparison))
+            .ToList();
+        var reachable = await Task.WhenAll(candidates.Select(c => ReachableAsync(c.Path, cancellationToken)));
+        return candidates.Where((_, i) => reachable[i]).ToList();
+    }
+
+    /// <summary>Whether <paramref name="folder"/> exists, giving up (as unreachable) after <see cref="_probeTimeout"/>.</summary>
+    private static async Task<bool> ReachableAsync(string folder, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // The blocked check keeps its pool thread until the OS gives up; the request doesn't wait for it.
+            return await Task.Run(() => Directory.Exists(folder), CancellationToken.None).WaitAsync(_probeTimeout, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
     }
 }

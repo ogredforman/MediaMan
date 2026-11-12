@@ -5,7 +5,8 @@
  * Conventions shared by every operation:
  *
  * - **Auth:** every operation needs a bearer access token unless it overrides `security` with `[]`.
- *   Only setup, login (including token refresh), invite redemption and health are unauthenticated (SPEC §9).
+ *   Only setup, login (including token refresh), invite redemption and health are unauthenticated (SPEC §9);
+ *   setup also covers `GET /folders`, open only until setup is done.
  *   An operation whose `security` also lists `signedUrl` accepts a URL the server signed in place of a token, so
  *   `<img>` tags can load it; a signature that's invalid or expired counts as no token. An operation that lists
  *   `sessionUrl` accepts a URL signed for one session instead, so a player can load it; it counts as that
