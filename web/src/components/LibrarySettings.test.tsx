@@ -246,6 +246,22 @@ describe('LibrarySettings', () => {
     expect(screen.getByRole('textbox', { name: 'Folder 2' })).toHaveValue('/home/owner');
   });
 
+  it('still says an unreadable folder browsed into can\'t be read when it is the typed path', async () => {
+    server.use(fakeFolders);
+    const user = userEvent.setup();
+    renderApp('/settings/libraries');
+    await libraryList();
+    await user.click(screen.getByRole('button', { name: 'Add library' }));
+    await user.type(screen.getByRole('textbox', { name: 'Folder 1' }), '/home/owner/Locked');
+
+    await user.click(screen.getByRole('button', { name: 'Browse for folder 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Choose a folder' });
+    await user.click(await within(dialog).findByRole('button', { name: 'Home' }));
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(await within(dialog).findByRole('button', { name: 'Locked' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent("MediaMan can't read that folder.");
+  });
+
   describe('Open download folder', () => {
     afterEach(() => {
       delete window.mediamanDesktop;

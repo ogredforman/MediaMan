@@ -51,12 +51,18 @@ export function BrowseButton({ label, startPath, onPick }: { label: string; star
 /** The server's folders, one at a time: the start places (no `path`), or a folder with its parent and subfolders. */
 function FolderBrowser({ startPath, onPick, onClose }: { startPath?: string; onPick: (path: string) => void; onClose: () => void }) {
   const [path, setPath] = useState(startPath);
+  // Only the typed start path falls back to the start places; a folder browsed into keeps its alert, even the same one.
+  const [tryingStart, setTryingStart] = useState(startPath !== undefined);
+  const go = (next: string | undefined) => {
+    setTryingStart(false);
+    setPath(next);
+  };
   const hintId = useId();
   // A folder that can't be read won't become readable by asking again.
   const listing = useListFolders(path === undefined ? undefined : { path }, { query: { retry: false } });
   const data = listing.data;
-  // A half-typed or missing start path opens at the start places, not on an error; folders browsed into still show it.
-  if (listing.isError && path !== undefined && path === startPath) setPath(undefined);
+  // A half-typed or missing start path opens at the start places, not on an error.
+  if (listing.isError && tryingStart) go(undefined);
 
   return (
     <Modal title="Choose a folder" onClose={onClose}>
@@ -65,7 +71,7 @@ function FolderBrowser({ startPath, onPick, onClose }: { startPath?: string; onP
         {listing.isError ? (
           <>
             <ProblemAlert error={listing.error} />
-            <button type="button" onClick={() => { setPath(undefined); }} className={`${buttonClass} self-start bg-bg text-fg`}>
+            <button type="button" onClick={() => { go(undefined); }} className={`${buttonClass} self-start bg-bg text-fg`}>
               Back to the start places
             </button>
           </>
@@ -77,7 +83,7 @@ function FolderBrowser({ startPath, onPick, onClose }: { startPath?: string; onP
               {path !== undefined && (
                 <button
                   type="button"
-                  onClick={() => { setPath(data.parent); }}
+                  onClick={() => { go(data.parent); }}
                   className={`${buttonClass} bg-bg text-fg`}
                 >
                   {data.parent === undefined ? 'Start places' : 'Up'}
@@ -90,7 +96,7 @@ function FolderBrowser({ startPath, onPick, onClose }: { startPath?: string; onP
               <ul aria-label="Folders" className="flex max-h-80 flex-col gap-1 overflow-y-auto">
                 {data.folders.map((folder) => (
                   <li key={folder.path}>
-                    <button type="button" onClick={() => { setPath(folder.path); }} className={rowClass}>
+                    <button type="button" onClick={() => { go(folder.path); }} className={rowClass}>
                       {folder.name}
                     </button>
                   </li>
