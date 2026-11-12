@@ -7,7 +7,8 @@ info:
     Conventions shared by every operation:
 
     - **Auth:** every operation needs a bearer access token unless it overrides `security` with `[]`.
-      Only setup, login (including token refresh), invite redemption and health are unauthenticated (SPEC §9).
+      Only setup, login (including token refresh), invite redemption and health are unauthenticated (SPEC §9);
+      setup also covers `GET /folders`, open only until setup is done.
       An operation whose `security` also lists `signedUrl` accepts a URL the server signed in place of a token, so
       `<img>` tags can load it; a signature that's invalid or expired counts as no token. An operation that lists
       `sessionUrl` accepts a URL signed for one session instead, so a player can load it; it counts as that
@@ -29,8 +30,8 @@ info:
       outside the local network (loopback, private LAN, link-local and Tailscale ranges) and any request carrying
       forwarding headers (`Forwarded`, `X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP`) with `403` code
       `remote_access.disabled`, before authentication (SPEC §7.12).
-    - **First run:** until setup has created the Superadmin, every operation except `GET /health` and
-      `POST /setup` returns `423` with code `setup.required`, before authentication (SPEC §7.1). Clients show the
+    - **First run:** until setup has created the Superadmin, every operation except `GET /health`,
+      `POST /setup` and `GET /folders` returns `423` with code `setup.required`, before authentication (SPEC §7.1). Clients show the
       setup wizard when they see it.
     - **Errors:** every non-2xx response is `application/problem+json` with the `Problem` schema.
       `code` is stable and machine-readable; `action` tells the user what to do next (SPEC §11).
@@ -972,6 +973,50 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
 
+  /folders:
+    get:
+      operationId: listFolders
+      summary: Lists folders on the server's computer, for the library folder picker (SPEC §7.1, §11).
+      description: |
+        Without `path`, lists the places to start from: the home folder, the Videos folder when there is one, and
+        the drives on Windows or `/` elsewhere. With `path`, lists that folder's subfolders, sorted by name, leaving
+        out hidden and system folders. Only reads; never creates or changes anything.
+
+        Also answers before setup, without a token, so the setup wizard can offer it in a browser (SPEC §7.1); after
+        setup it needs `library.manage` like any other operation.
+      tags: [library]
+      x-permission: library.manage
+      parameters:
+        - name: path
+          in: query
+          required: false
+          description: The full path of the folder to list.
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        '200':
+          description: The folder's subfolders, or the places to start from.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FolderListing'
+        '400':
+          description: |
+            `folders.invalid`: the path isn't a full path, or the folder can't be read.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: |
+            `folders.not_found`: the folder doesn't exist or can't be reached.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
   /libraries:
     get:
       operationId: listLibraries
@@ -2586,6 +2631,35 @@ components:
             $ref: '#/components/schemas/Library'
         pageInfo:
           $ref: '#/components/schemas/PageInfo'
+
+    FolderListing:
+      type: object
+      description: One folder's subfolders, or (without `path`) the places to start browsing from.
+      required: [folders]
+      additionalProperties: false
+      properties:
+        path:
+          type: string
+          description: The listed folder's full path; absent for the places to start from.
+        parent:
+          type: string
+          description: The listed folder's parent; absent at a drive or file-system root and for the places to start from.
+        folders:
+          type: array
+          items:
+            $ref: '#/components/schemas/FolderEntry'
+
+    FolderEntry:
+      type: object
+      required: [name, path]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: What to show, e.g. the folder's name, `Home` or a drive.
+        path:
+          type: string
+          description: The folder's full path, to list next or to use as a library root.
 
     ScanState:
       type: object

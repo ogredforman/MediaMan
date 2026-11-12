@@ -160,7 +160,7 @@ User 1─* SavedQualityProfile
    relies on the local-network guard (7.12 step 1), so a changing LAN address needs no reconfiguration.
    Remote access isn't offered here: it starts off, so either mode serves only the local network until it's turned
    on in Settings (7.12).
-4. The user adds a first library (path, content type). An unreadable path is shown inline and the step can't be completed until it's fixed. Or they choose "Create a folder for me": the first library is then a Managed library in a folder MediaMan creates, `MediaMan/<Movies|Shows|Anime|Media>` in the Videos folder (or `Media/` in the data directory without one), numbered past a name that's taken or already holds files.
+4. The user adds a first library (path, content type). "Browse…" beside the path picks the folder: a native folder dialog in the desktop app, or in a browser a folder browser over the server's folders (`GET /folders`, which answers before setup). An unreadable path is shown inline and the step can't be completed until it's fixed. Or they choose "Create a folder for me": the first library is then a Managed library in a folder MediaMan creates, `MediaMan/<Movies|Shows|Anime|Media>` in the Videos folder (or `Media/` in the data directory without one), numbered past a name that's taken or already holds files.
 5. Optional: configure the VPN path and import indexer definitions from a URL. These can be skipped; torrenting stays off.
 6. The wizard closes, the first scan starts, and the user lands on Home with scan progress visible.
 
@@ -437,7 +437,7 @@ Permissions: `library.view`, `library.manage`, `metadata.edit`, `downloads.reque
   - Passwords are hashed with Argon2id.
   - Tokens are signed with a per-install key.
   - Secrets the server must read back (TOTP secrets, SOCKS5 credentials) are encrypted at rest with the per-install key (ADR 0003).
-  - All endpoints are authenticated except setup, login (including token refresh and the sign-in options that list the accounts to pick while passwords are off), invite redemption and health.
+  - All endpoints are authenticated except setup, login (including token refresh and the sign-in options that list the accounts to pick while passwords are off), invite redemption and health. Setup includes the folder browser (`GET /folders`), which answers without a token only until setup is done (7.1 step 4) and needs `library.manage` after.
   - A few settings (the password policy, remote access) are the Superadmin's alone, whatever a role grants.
   - Rate limiting on authentication, and escalating IP bans while remote access is on (7.11).
   - Clients outside the local network are refused until the Superadmin turns on remote access (7.12).

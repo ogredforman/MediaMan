@@ -31,7 +31,7 @@ public sealed class SetupApiTests : IDisposable
     private string MoviesPath => Path.Combine(_root, "Movies");
 
     [Fact]
-    public async Task Before_setup_every_route_but_health_and_setup_returns_423()
+    public async Task Before_setup_every_route_but_health_setup_and_folders_returns_423()
     {
         await using var factory = new MediaManFactory { CompleteSetup = false };
         var routes = await ContractCoverageTests.MappedRoutesAsync(factory);
@@ -47,7 +47,7 @@ public sealed class SetupApiTests : IDisposable
             }
 
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Ct);
-            if (template is "/health" or "/setup")
+            if (template is "/health" or "/setup" or "/folders")
             {
                 response.StatusCode.Should().NotBe(HttpStatusCode.Locked, $"{method} {template} answers before setup");
                 continue;

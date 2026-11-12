@@ -30,6 +30,15 @@ public sealed class SetupState
 /// <summary>The route answers before setup is complete: health and setup only (SPEC §7.1 step 1).</summary>
 public sealed record AllowedBeforeSetupMetadata;
 
+/// <summary>
+/// The route answers anyone until setup is complete, then needs its declared permission: the folder browser, so the
+/// setup wizard can offer it in a browser (SPEC §7.1 step 4).
+/// </summary>
+public sealed record OpenBeforeSetupMetadata;
+
+/// <summary>Set on a request to an <see cref="OpenBeforeSetupMetadata"/> route before setup; skips the permission check.</summary>
+public sealed record SetupPendingFeature;
+
 /// <summary>Until setup is complete, refuses every route except health and setup with <c>423 setup.required</c>.</summary>
 public sealed class SetupGate(RequestDelegate next, SetupState state)
 {
@@ -40,6 +49,13 @@ public sealed class SetupGate(RequestDelegate next, SetupState state)
             || endpoint.Metadata.GetMetadata<AllowedBeforeSetupMetadata>() is not null
             || await state.IsCompleteAsync(http.RequestServices.GetRequiredService<MediaManDbContext>(), http.RequestAborted))
         {
+            await next(http);
+            return;
+        }
+
+        if (endpoint.Metadata.GetMetadata<OpenBeforeSetupMetadata>() is not null)
+        {
+            http.Features.Set(new SetupPendingFeature());
             await next(http);
             return;
         }
@@ -55,6 +71,10 @@ public static class SetupGateExtensions
     public static TBuilder AllowedBeforeSetup<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(new AllowedBeforeSetupMetadata());
+
+    public static TBuilder OpenBeforeSetup<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(new OpenBeforeSetupMetadata());
 
     /// <summary>Runs after the local-network guard and before authentication.</summary>
     public static WebApplication UseSetupGate(this WebApplication app)

@@ -27,8 +27,8 @@
  *   outside the local network (loopback, private LAN, link-local and Tailscale ranges) and any request carrying
  *   forwarding headers (`Forwarded`, `X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP`) with `403` code
  *   `remote_access.disabled`, before authentication (SPEC §7.12).
- * - **First run:** until setup has created the Superadmin, every operation except `GET /health` and
- *   `POST /setup` returns `423` with code `setup.required`, before authentication (SPEC §7.1). Clients show the
+ * - **First run:** until setup has created the Superadmin, every operation except `GET /health`,
+ *   `POST /setup` and `GET /folders` returns `423` with code `setup.required`, before authentication (SPEC §7.1). Clients show the
  *   setup wizard when they see it.
  * - **Errors:** every non-2xx response is `application/problem+json` with the `Problem` schema.
  *   `code` is stable and machine-readable; `action` tells the user what to do next (SPEC §11).
@@ -611,6 +611,24 @@ export interface LibraryUpdateRequest {
 export interface LibraryPage {
   items: Library[];
   pageInfo: PageInfo;
+}
+
+export interface FolderEntry {
+  /** What to show, e.g. the folder's name, `Home` or a drive. */
+  name: string;
+  /** The folder's full path, to list next or to use as a library root. */
+  path: string;
+}
+
+/**
+ * One folder's subfolders, or (without `path`) the places to start browsing from.
+ */
+export interface FolderListing {
+  /** The listed folder's full path; absent for the places to start from. */
+  path?: string;
+  /** The listed folder's parent; absent at a drive or file-system root and for the places to start from. */
+  parent?: string;
+  folders: FolderEntry[];
 }
 
 /**
@@ -1663,6 +1681,14 @@ export type CursorParameter = string;
 
 export type RemoveDownloadParams = {
 deleteData?: boolean;
+};
+
+export type ListFoldersParams = {
+/**
+ * The full path of the folder to list.
+ * @maxLength 4096
+ */
+path?: string;
 };
 
 export type ListLibrariesParams = {

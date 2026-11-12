@@ -36,7 +36,8 @@ public sealed class PermissionEnforcement(RequestDelegate next)
         }
 
         var permission = endpoint.Metadata.GetMetadata<PermissionMetadata>()?.Permission;
-        if (permission == PermissionMetadata.None)
+        // A route open before setup (SetupGate) needs no token until a Superadmin exists.
+        if (permission == PermissionMetadata.None || http.Features.Get<SetupPendingFeature>() is not null)
         {
             await next(http);
             return;

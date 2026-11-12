@@ -27,8 +27,8 @@
  *   outside the local network (loopback, private LAN, link-local and Tailscale ranges) and any request carrying
  *   forwarding headers (`Forwarded`, `X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP`) with `403` code
  *   `remote_access.disabled`, before authentication (SPEC §7.12).
- * - **First run:** until setup has created the Superadmin, every operation except `GET /health` and
- *   `POST /setup` returns `423` with code `setup.required`, before authentication (SPEC §7.1). Clients show the
+ * - **First run:** until setup has created the Superadmin, every operation except `GET /health`,
+ *   `POST /setup` and `GET /folders` returns `423` with code `setup.required`, before authentication (SPEC §7.1). Clients show the
  *   setup wizard when they see it.
  * - **Errors:** every non-2xx response is `application/problem+json` with the `Problem` schema.
  *   `code` is stable and machine-readable; `action` tells the user what to do next (SPEC §11).
@@ -79,6 +79,7 @@ import {
   getGetVpnStatusResponseMock,
   getListAttentionFilesResponseMock,
   getListDownloadsResponseMock,
+  getListFoldersResponseMock,
   getListGenresResponseMock,
   getListLibrariesResponseMock,
   getListNetworkInterfacesResponseMock,
@@ -117,6 +118,7 @@ import type {
   Download,
   DownloadList,
   EventEnvelope,
+  FolderListing,
   GenreList,
   Health,
   Home,
@@ -140,7 +142,7 @@ import type {
   WatchProgress
 } from './mediaman.schemas';
 
-export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetVpnSettingsResponseMock, getSetVpnSettingsResponseMock, getOptOutOfVpnResponseMock, getListNetworkInterfacesResponseMock, getGetTorrentSettingsResponseMock, getSetTorrentSettingsResponseMock, getGetVpnStatusResponseMock, getRunVpnLeakCheckResponseMock, getListDownloadsResponseMock, getCreateDownloadResponseMock, getGetDownloadResponseMock, getPauseDownloadResponseMock, getResumeDownloadResponseMock, getSetDownloadFilePriorityResponseMock, getSetDownloadLimitsResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getAdoptDownloadsResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
+export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetVpnSettingsResponseMock, getSetVpnSettingsResponseMock, getOptOutOfVpnResponseMock, getListNetworkInterfacesResponseMock, getGetTorrentSettingsResponseMock, getSetTorrentSettingsResponseMock, getGetVpnStatusResponseMock, getRunVpnLeakCheckResponseMock, getListDownloadsResponseMock, getCreateDownloadResponseMock, getGetDownloadResponseMock, getPauseDownloadResponseMock, getResumeDownloadResponseMock, getSetDownloadFilePriorityResponseMock, getSetDownloadLimitsResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListFoldersResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getAdoptDownloadsResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -567,6 +569,18 @@ export const getGetEventsMockHandler = (overrideResponse?: EventEnvelope | ((inf
   }, options)
 }
 
+export const getListFoldersMockHandler = (overrideResponse?: FolderListing | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<FolderListing> | FolderListing), options?: RequestHandlerOptions) => {
+  return http.get('*/folders', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListFoldersResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
 export const getListLibrariesMockHandler = (overrideResponse?: LibraryPage | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<LibraryPage> | LibraryPage), options?: RequestHandlerOptions) => {
   return http.get('*/libraries', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
 
@@ -894,6 +908,7 @@ export const getMediaManAPIMock = () => [
   getUpdateProfileMockHandler(),
   getDeleteProfileMockHandler(),
   getGetEventsMockHandler(),
+  getListFoldersMockHandler(),
   getListLibrariesMockHandler(),
   getCreateLibraryMockHandler(),
   getGetLibraryMockHandler(),

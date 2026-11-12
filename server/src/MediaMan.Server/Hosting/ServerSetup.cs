@@ -317,6 +317,7 @@ public static class ServerSetup
         app.MapProfileEndpoints();
         app.MapEventEndpoints();
         app.MapLibraryEndpoints();
+        app.MapFolderEndpoints();
         app.MapHomeEndpoints();
         app.MapMatchEndpoints();
         app.MapVersionPreferenceEndpoints();

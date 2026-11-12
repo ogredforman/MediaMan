@@ -27,8 +27,8 @@
  *   outside the local network (loopback, private LAN, link-local and Tailscale ranges) and any request carrying
  *   forwarding headers (`Forwarded`, `X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP`) with `403` code
  *   `remote_access.disabled`, before authentication (SPEC §7.12).
- * - **First run:** until setup has created the Superadmin, every operation except `GET /health` and
- *   `POST /setup` returns `423` with code `setup.required`, before authentication (SPEC §7.1). Clients show the
+ * - **First run:** until setup has created the Superadmin, every operation except `GET /health`,
+ *   `POST /setup` and `GET /folders` returns `423` with code `setup.required`, before authentication (SPEC §7.1). Clients show the
  *   setup wizard when they see it.
  * - **Errors:** every non-2xx response is `application/problem+json` with the `Problem` schema.
  *   `code` is stable and machine-readable; `action` tells the user what to do next (SPEC §11).
@@ -73,6 +73,7 @@ import type {
   Download,
   DownloadList,
   EventEnvelope,
+  FolderListing,
   GenreList,
   Health,
   Home,
@@ -160,6 +161,8 @@ export const getCreateProfileResponseMock = (overrideResponse: Partial<Extract<P
 export const getUpdateProfileResponseMock = (overrideResponse: Partial<Extract<Profile, object>> = {}): Profile => ({id: faker.string.uuid(), name: faker.string.alpha({length: {min: 1, max: 32}}), avatar: faker.helpers.arrayElement(Object.values(ProfileAvatar)), audioLanguages: faker.helpers.arrayElements(Object.values(LanguageCode)), subtitleLanguages: faker.helpers.arrayElements(Object.values(LanguageCode)), subtitlesOnByDefault: faker.datatype.boolean(), ...overrideResponse})
 
 export const getGetEventsResponseMock = (overrideResponse: Partial<Extract<EventEnvelope, object>> = {}): EventEnvelope => ({id: faker.string.alpha({length: {min: 10, max: 20}}), type: faker.helpers.fromRegExp("^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*)*$"), at: faker.date.past().toISOString().slice(0, 19) + 'Z', data: {}, ...overrideResponse})
+
+export const getListFoldersResponseMock = (overrideResponse: Partial<Extract<FolderListing, object>> = {}): FolderListing => ({path: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), parent: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), folders: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({name: faker.string.alpha({length: {min: 10, max: 20}}), path: faker.string.alpha({length: {min: 10, max: 20}})})), ...overrideResponse})
 
 export const getListLibrariesResponseMock = (overrideResponse: Partial<Extract<LibraryPage, object>> = {}): LibraryPage => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({id: faker.string.uuid(), name: faker.string.alpha({length: {min: 10, max: 20}}), kind: faker.helpers.arrayElement(Object.values(LibraryKind)), contentType: faker.helpers.arrayElement(Object.values(ContentType)), rootPaths: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), scanIntervalMinutes: faker.number.int({min: 0}), downloadPath: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), scan: {state: faker.helpers.arrayElement(['idle','queued','running'] as const), phase: faker.helpers.arrayElement([faker.helpers.arrayElement(['scanning','matching','importing','artwork'] as const), undefined]), startedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', undefined]), lastScan: faker.helpers.arrayElement([{startedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', finishedAt: faker.date.past().toISOString().slice(0, 19) + 'Z', outcome: faker.helpers.arrayElement(['succeeded','failed'] as const), counts: {added: faker.number.int({min: 0}), changed: faker.number.int({min: 0}), unchanged: faker.number.int({min: 0}), restored: faker.number.int({min: 0}), missing: faker.number.int({min: 0}), unreadable: faker.number.int({min: 0}), purged: faker.number.int({min: 0}), linked: faker.number.int({min: 0}), needsAttention: faker.number.int({min: 0}), deferred: faker.number.int({min: 0})}, error: faker.helpers.arrayElement([{code: faker.helpers.fromRegExp("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"), detail: faker.string.alpha({length: {min: 10, max: 20}})}, undefined])}, undefined])}})), pageInfo: {nextCursor: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined])}, ...overrideResponse})
 

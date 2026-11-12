@@ -27,8 +27,8 @@
  *   outside the local network (loopback, private LAN, link-local and Tailscale ranges) and any request carrying
  *   forwarding headers (`Forwarded`, `X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP`) with `403` code
  *   `remote_access.disabled`, before authentication (SPEC §7.12).
- * - **First run:** until setup has created the Superadmin, every operation except `GET /health` and
- *   `POST /setup` returns `423` with code `setup.required`, before authentication (SPEC §7.1). Clients show the
+ * - **First run:** until setup has created the Superadmin, every operation except `GET /health`,
+ *   `POST /setup` and `GET /folders` returns `423` with code `setup.required`, before authentication (SPEC §7.1). Clients show the
  *   setup wizard when they see it.
  * - **Errors:** every non-2xx response is `application/problem+json` with the `Problem` schema.
  *   `code` is stable and machine-readable; `action` tells the user what to do next (SPEC §11).
@@ -80,6 +80,7 @@ import type {
   DownloadList,
   DownloadNotFoundResponse,
   EventEnvelope,
+  FolderListing,
   GenreList,
   GetArtworkParams,
   GetSubtitleParams,
@@ -91,6 +92,7 @@ import type {
   LibrarySearchResults,
   LibraryUpdateRequest,
   ListAttentionFilesParams,
+  ListFoldersParams,
   ListGenresParams,
   ListLibrariesParams,
   ListTitlesParams,
@@ -3458,6 +3460,120 @@ export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>, TErr
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetEventsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListFoldersUrl = (params?: ListFoldersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/folders?${stringifiedParams}` : `/folders`
+}
+
+/**
+ * Without `path`, lists the places to start from: the home folder, the Videos folder when there is one, and
+ * the drives on Windows or `/` elsewhere. With `path`, lists that folder's subfolders, sorted by name, leaving
+ * out hidden and system folders. Only reads; never creates or changes anything.
+ *
+ * Also answers before setup, without a token, so the setup wizard can offer it in a browser (SPEC §7.1); after
+ * setup it needs `library.manage` like any other operation.
+ * @summary Lists folders on the server's computer, for the library folder picker (SPEC §7.1, §11).
+ */
+export const listFolders = async (params?: ListFoldersParams, options?: Parameters<typeof apiFetch>[1]): Promise<FolderListing> => {
+
+  return apiFetch<FolderListing>(getListFoldersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListFoldersQueryKey = (params?: ListFoldersParams,) => {
+    return [
+    `/folders`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListFoldersQueryOptions = <TData = Awaited<ReturnType<typeof listFolders>>, TError = ErrorType<Problem | ProblemResponse>>(params?: ListFoldersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListFoldersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listFolders>>> = ({ signal }) => listFolders(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListFoldersQueryResult = NonNullable<Awaited<ReturnType<typeof listFolders>>>
+export type ListFoldersQueryError = ErrorType<Problem | ProblemResponse>
+
+
+export function useListFolders<TData = Awaited<ReturnType<typeof listFolders>>, TError = ErrorType<Problem | ProblemResponse>>(
+ params: undefined |  ListFoldersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listFolders>>,
+          TError,
+          Awaited<ReturnType<typeof listFolders>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListFolders<TData = Awaited<ReturnType<typeof listFolders>>, TError = ErrorType<Problem | ProblemResponse>>(
+ params?: ListFoldersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listFolders>>,
+          TError,
+          Awaited<ReturnType<typeof listFolders>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListFolders<TData = Awaited<ReturnType<typeof listFolders>>, TError = ErrorType<Problem | ProblemResponse>>(
+ params?: ListFoldersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Lists folders on the server's computer, for the library folder picker (SPEC §7.1, §11).
+ */
+
+export function useListFolders<TData = Awaited<ReturnType<typeof listFolders>>, TError = ErrorType<Problem | ProblemResponse>>(
+ params?: ListFoldersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listFolders>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListFoldersQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
