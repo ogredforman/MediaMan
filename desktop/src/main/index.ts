@@ -53,6 +53,11 @@ let serverUrl: string | undefined;
 let player: PlayerHost | undefined;
 let mainWindow: BrowserWindow | undefined;
 let overlay: OverlayWindow | undefined;
+
+/** Parent for modal dialogs: the focused window, else the main window, so a dialog stays modal when focus is elsewhere. */
+function dialogParent(): BrowserWindow | undefined {
+  return BrowserWindow.getFocusedWindow() ?? (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined);
+}
 const preloadPath = path.join(import.meta.dirname, '..', 'preload', 'index.cjs');
 
 /** Keeps a window on the UI origin (other web links open in the system browser) and adds the dev shortcuts. */
@@ -124,7 +129,7 @@ async function chooseMpv(settings: DesktopSettings): Promise<MpvChoice> {
     properties: ['openFile'],
     ...(process.platform === 'win32' ? { filters: [{ name: 'Programs', extensions: ['exe'] }] } : {}),
   };
-  const parent = BrowserWindow.getFocusedWindow();
+  const parent = dialogParent();
   const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
   const picked = result.filePaths[0];
   if (result.canceled || picked === undefined) return { outcome: 'cancelled' };
@@ -176,7 +181,7 @@ void app.whenReady().then(async () => {
     },
     openFolder: (value) => openExistingFolder(value, (folder) => shell.openPath(folder), process.platform),
     chooseFolder: async (startPath) => {
-      const parent = BrowserWindow.getFocusedWindow();
+      const parent = dialogParent();
       const options = folderDialogOptions(startPath);
       return pickedFolder(parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options));
     },
