@@ -190,6 +190,24 @@ public sealed class SetupApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Concurrent_setups_without_a_folder_create_only_the_winners_folder()
+    {
+        await using var factory = new MediaManFactory { CompleteSetup = false };
+        using var client = factory.CreateClient();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(i =>
+            SetupAsync(client, new { username = $"owner{i}", password = Password, mode = "local", library = new { contentType = "shows" } })));
+
+        responses.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1);
+        foreach (var response in responses)
+        {
+            response.Dispose();
+        }
+
+        Directory.GetDirectories(Path.Combine(factory.DataDirectory, "media")).Should().Equal(Path.Combine(factory.DataDirectory, "media", "Shows"));
+    }
+
+    [Fact]
     public async Task The_recorded_mode_overrides_the_configured_one_after_a_restart()
     {
         var dataDirectory = Path.Combine(_root, "data");

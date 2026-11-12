@@ -427,7 +427,7 @@ export function LibraryForm({
               setErrors((all) => withoutRoot(all, 0));
             }}
             label="Create a folder for me"
-            description="MediaMan makes a new folder for this library in the Videos folder, so there's nothing to pick."
+            description="MediaMan makes a new folder for this library in a MediaMan folder in your Videos folder (or in its data folder if there's no Videos folder), so there's nothing to pick."
           />
         )}
         {!making && roots.map((root, i) => (

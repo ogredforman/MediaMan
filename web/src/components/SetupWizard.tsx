@@ -299,7 +299,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                 setErrors(({ 'library.path': _, ...rest }) => rest);
               }}
               label="Create a folder for me"
-              description="MediaMan makes a new folder in the Videos folder and organizes downloads into it, so there's nothing to pick."
+              description="MediaMan makes a new folder in a MediaMan folder in your Videos folder (or in its data folder if there's no Videos folder) and organizes downloads into it, so there's nothing to pick."
             />
             <p className="text-sm text-fg-muted">
               {createFolder

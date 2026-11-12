@@ -106,6 +106,10 @@ public static class LibraryRoots
         return null;
     }
 
+    /// <summary>The error when <see cref="DefaultManagedRoot"/> finds no free folder.</summary>
+    public static string NoFreeFolder(string mediaDirectory) =>
+        $"MediaMan couldn't find a free folder to create in {mediaDirectory}. Enter a folder for the library instead.";
+
     private static bool IsMissingOrEmpty(string folder)
     {
         try

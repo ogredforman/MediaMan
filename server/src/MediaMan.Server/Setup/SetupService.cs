@@ -71,6 +71,15 @@ public sealed class SetupService(
                 return _alreadyComplete;
             }
 
+            // Made only under the lock, so a setup that lost the race leaves no empty folders behind.
+            if (managed && (LibraryRoots.WriteProblem(rootPath) ?? LibraryRoots.WriteProblem(LibraryService.DownloadFolderOf(rootPath))) is { } writeProblem)
+            {
+                return new SetupOutcome(null, SetupFailure.Invalid, new Dictionary<string, string[]>(StringComparer.Ordinal)
+                {
+                    ["library.path"] = [$"{writeProblem} (MediaMan tried {rootPath}.)"],
+                });
+            }
+
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             User user;
             try
@@ -167,7 +176,7 @@ public sealed class SetupService(
             return errors;
         }
 
-        // "Create a folder for me" (PLAN 3.5.6): a Managed library, its folders made only once everything else is valid.
+        // "Create a folder for me" (PLAN 3.5.6): a Managed library; CompleteAsync makes its folders under the setup lock.
         if (errors.Count > 0)
         {
             return errors;
@@ -176,11 +185,7 @@ public sealed class SetupService(
         var mediaDirectory = options.DefaultMediaDirectory;
         if (LibraryRoots.DefaultManagedRoot(mediaDirectory, contentType, []) is not { } created)
         {
-            errors["library.path"] = [$"MediaMan couldn't find a free folder to create in {mediaDirectory}. Enter a folder for the library instead."];
-        }
-        else if ((LibraryRoots.WriteProblem(created) ?? LibraryRoots.WriteProblem(LibraryService.DownloadFolderOf(created))) is { } writeProblem)
-        {
-            errors["library.path"] = [$"{writeProblem} (MediaMan tried {created}.)"];
+            errors["library.path"] = [LibraryRoots.NoFreeFolder(mediaDirectory)];
         }
         else
         {

@@ -81,7 +81,7 @@ public sealed class LibraryService(
                 var taken = others.SelectMany(o => o.DownloadPath is { } d ? [.. o.RootPaths, d] : o.RootPaths).ToList();
                 if (LibraryRoots.DefaultManagedRoot(mediaDirectory, contentType, taken) is not { } created)
                 {
-                    errors["rootPaths"] = [$"MediaMan couldn't find a free folder to create in {mediaDirectory}. Enter a folder for the library instead."];
+                    errors["rootPaths"] = [LibraryRoots.NoFreeFolder(mediaDirectory)];
                     return new LibraryOutcome(null, LibraryFailure.Invalid, errors);
                 }
 
