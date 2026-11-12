@@ -284,6 +284,18 @@ public sealed class LibraryManagementApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_Managed_root_whose_download_folder_cant_be_made_says_it_is_the_download_folder()
+    {
+        var managedRoot = Path.Combine(_root, "Managed");
+        Directory.CreateDirectory(managedRoot);
+        await File.WriteAllBytesAsync(Path.Combine(managedRoot, ".downloads"), [], Ct); // a file where the folder goes
+
+        using var response = await _client.PostAsJsonAsync("/libraries", new { kind = "managed", contentType = "movies", rootPaths = new[] { managedRoot } }, Ct);
+
+        (await MessageOfAsync(response, "rootPaths[0]")).Should().Contain("download folder inside this library's folder");
+    }
+
+    [Fact]
     public async Task A_Managed_root_inside_an_External_library_or_with_more_than_one_folder_is_refused_unwritten()
     {
         using var external = await CreateAsync(new { name = "Films", contentType = "movies", rootPaths = new[] { Movies } });

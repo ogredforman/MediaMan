@@ -131,9 +131,9 @@ public sealed class LibraryService(
             var roots = request.RootPaths is null ? null : ReadRoots(request.RootPaths, library.Kind, others, errors);
 
             // The download folder never moves, so downloads in progress still import; a new root just can't sit inside it.
-            if (roots is not null && library.DownloadPath is { } downloads && roots.Any(r => LibraryRoots.IsUnder(r, downloads)))
+            if (roots is not null && library.DownloadPath is { } downloads && roots.FindIndex(r => LibraryRoots.IsUnder(r, downloads)) is var inside and >= 0)
             {
-                errors["rootPaths[0]"] = ["This folder is inside the library's download folder. Pick a folder outside it."];
+                errors.TryAdd($"rootPaths[{inside}]", ["This folder is inside the library's download folder. Pick a folder outside it."]);
             }
 
             if (errors.Count > 0)
@@ -341,9 +341,9 @@ public sealed class LibraryService(
             errors["rootPaths[0]"] = [rootProblem];
         }
 
-        if (LibraryRoots.WriteProblem(downloadPath) is { } downloadProblem)
+        if (LibraryRoots.WriteProblem(downloadPath) is not null)
         {
-            errors.TryAdd("rootPaths[0]", [downloadProblem]);
+            errors.TryAdd("rootPaths[0]", [$"MediaMan can't create or write to the download folder inside this library's folder ({downloadPath}). Give the account the server runs as permission to write there, or pick another folder."]);
         }
     }
 
