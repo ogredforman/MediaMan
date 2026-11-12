@@ -31,3 +31,19 @@ export async function openExistingFolder(
   if (error !== '') return { outcome: 'refused', message: `MediaMan couldn't open ${value} (${error}). Open it in your file manager instead.` };
   return { outcome: 'opened' };
 }
+
+/** The native folder dialog for "Browse…": starts at `startPath` only when it is an absolute path. */
+export function folderDialogOptions(startPath: unknown): Electron.OpenDialogOptions {
+  return {
+    title: 'Choose a folder',
+    buttonLabel: 'Use this folder',
+    properties: ['openDirectory', 'createDirectory'],
+    ...(typeof startPath === 'string' && path.isAbsolute(startPath) ? { defaultPath: startPath } : {}),
+  };
+}
+
+/** The folder the dialog picked, or null when it was cancelled or gave no absolute path. */
+export function pickedFolder(result: { canceled: boolean; filePaths: string[] }): string | null {
+  const picked = result.filePaths[0];
+  return result.canceled || picked === undefined || !path.isAbsolute(picked) ? null : picked;
+}

@@ -20,6 +20,7 @@ const channels = {
   playerEvent: 'mediaman:player-event',
   playerState: 'mediaman:player-state',
   foldersOpen: 'mediaman:folders-open',
+  foldersChoose: 'mediaman:folders-choose',
 } as const;
 
 contextBridge.exposeInMainWorld('mediamanDesktop', {
@@ -38,6 +39,8 @@ contextBridge.exposeInMainWorld('mediamanDesktop', {
   /** Opens an existing folder in the OS file manager: `{ outcome: 'opened' }` or `'refused'` with a message. */
   folders: {
     open: (path: string): Promise<unknown> => ipcRenderer.invoke(channels.foldersOpen, path),
+    /** The native folder dialog, at `startPath` if given: the picked absolute folder, or null when cancelled. */
+    choose: (startPath?: string): Promise<string | null> => ipcRenderer.invoke(channels.foldersChoose, startPath) as Promise<string | null>,
   },
   /** MPV, one launch at a time. Events carry the `launchId` passed to `play`. */
   player: {

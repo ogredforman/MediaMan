@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { openExistingFolder } from './openFolder.js';
+import { folderDialogOptions, openExistingFolder, pickedFolder } from './openFolder.js';
 
 describe('openExistingFolder', () => {
   let dir: string;
@@ -59,5 +59,29 @@ describe('openExistingFolder', () => {
       outcome: 'refused',
       message: `MediaMan couldn't open ${dir} (No file manager). Open it in your file manager instead.`,
     });
+  });
+});
+
+describe('folderDialogOptions', () => {
+  it('picks a folder, starting at an absolute start path only', () => {
+    const start = path.join(tmpdir(), 'Movies');
+    expect(folderDialogOptions(start)).toMatchObject({ properties: ['openDirectory', 'createDirectory'], defaultPath: start });
+    expect(folderDialogOptions('Movies')).not.toHaveProperty('defaultPath');
+    expect(folderDialogOptions(42)).not.toHaveProperty('defaultPath');
+    expect(folderDialogOptions(undefined)).not.toHaveProperty('defaultPath');
+  });
+});
+
+describe('pickedFolder', () => {
+  const folder = path.join(tmpdir(), 'Movies');
+
+  it('answers the picked absolute folder', () => {
+    expect(pickedFolder({ canceled: false, filePaths: [folder] })).toBe(folder);
+  });
+
+  it('answers null when cancelled, empty or not absolute', () => {
+    expect(pickedFolder({ canceled: true, filePaths: [folder] })).toBeNull();
+    expect(pickedFolder({ canceled: false, filePaths: [] })).toBeNull();
+    expect(pickedFolder({ canceled: false, filePaths: ['Movies'] })).toBeNull();
   });
 });

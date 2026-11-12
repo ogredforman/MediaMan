@@ -26,6 +26,8 @@ export const bridgeChannels = {
   playerOverlay: 'mediaman:player-overlay',
   /** Opens an existing folder in the OS file manager (`OpenFolderResult`). */
   foldersOpen: 'mediaman:folders-open',
+  /** The native folder dialog: the picked absolute folder, or null when cancelled. */
+  foldersChoose: 'mediaman:folders-choose',
 } as const;
 
 /** Channels the main process sends on; the preload repeats these too. */
@@ -96,6 +98,8 @@ export interface BridgeOptions {
   useDefaultMpv: () => Promise<MpvSetting>;
   /** Opens `value` in the OS file manager only if it is an existing directory (`openExistingFolder`). */
   openFolder: (value: unknown) => Promise<OpenFolderResult>;
+  /** Shows the native folder dialog (at `startPath` if absolute); the picked absolute folder, or null. */
+  chooseFolder: (startPath: unknown) => Promise<string | null>;
 }
 
 export function registerBridge(ipc: IpcMainLike, options: BridgeOptions): void {
@@ -202,6 +206,7 @@ export function registerBridge(ipc: IpcMainLike, options: BridgeOptions): void {
   ipc.handle(bridgeChannels.playerMpvSetting, guard(() => options.mpvSetting()));
   ipc.handle(bridgeChannels.playerUseDefaultMpv, guard(() => options.useDefaultMpv()));
   ipc.handle(bridgeChannels.foldersOpen, guard((_, value: unknown) => options.openFolder(value)));
+  ipc.handle(bridgeChannels.foldersChoose, guard((_, startPath: unknown) => options.chooseFolder(startPath)));
 }
 
 /** The renderer's play request, checked: every URL must be on `serverOrigin`, so MPV never opens anything else. */

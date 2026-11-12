@@ -157,6 +157,8 @@ export type DesktopOpenFolderResult = { outcome: 'opened' } | { outcome: 'refuse
 export interface DesktopFoldersBridge {
   /** Opens `path` in the OS file manager, only if it is an existing folder on this computer. */
   open(path: string): Promise<DesktopOpenFolderResult>;
+  /** The native folder dialog, at `startPath` if given: the picked absolute folder, or null when cancelled. Missing from older desktop apps. */
+  choose?(startPath?: string): Promise<string | null>;
 }
 
 /** `window.mediamanDesktop`; keep in step with the preload. */

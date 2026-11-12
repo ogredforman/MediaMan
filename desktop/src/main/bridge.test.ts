@@ -51,6 +51,7 @@ function setUp(serverUrl: string | undefined, overlay?: BridgeSender) {
     chooseMpv: () => Promise.resolve(chosen),
     mpvSetting: () => Promise.resolve(mpv),
     openFolder: (value) => Promise.resolve({ outcome: 'refused', message: `asked for ${String(value)}` }),
+    chooseFolder: (startPath) => Promise.resolve(typeof startPath === 'string' ? `${startPath}/picked` : null),
     useDefaultMpv: () => {
       mpv = { path: 'mpv', source: 'default' };
       return Promise.resolve(mpv);
@@ -208,6 +209,14 @@ describe('registerBridge', () => {
 
     await expect(call(bridgeChannels.foldersOpen, fromUi, '/srv/a/.downloads')).resolves.toEqual({ outcome: 'refused', message: 'asked for /srv/a/.downloads' });
     await expect(call(bridgeChannels.foldersOpen, { senderFrame: { url: 'https://evil.example/' } }, '/srv')).rejects.toThrow();
+  });
+
+  it('hands the start path to chooseFolder and answers its pick, from the UI only', async () => {
+    const { call } = setUp(undefined);
+
+    await expect(call(bridgeChannels.foldersChoose, fromUi, '/srv')).resolves.toBe('/srv/picked');
+    await expect(call(bridgeChannels.foldersChoose, fromUi)).resolves.toBeNull();
+    await expect(call(bridgeChannels.foldersChoose, { senderFrame: { url: 'https://evil.example/' } }, '/srv')).rejects.toThrow();
   });
 
   it('answers the MPV in use and goes back to the default', async () => {
