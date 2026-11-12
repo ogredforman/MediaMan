@@ -45,6 +45,28 @@ public sealed class FolderProbesTests : IDisposable
     }
 
     [Fact]
+    public void Concurrent_starts_on_distinct_paths_get_exactly_the_cap()
+    {
+        const int cap = 8;
+        const int callers = 64;
+        var probes = new FolderProbes(BlockingExists, maxInFlight: cap);
+        var results = new Task<bool>?[callers];
+        using var barrier = new Barrier(callers);
+
+        var threads = Enumerable.Range(0, callers).Select(i => new Thread(() =>
+        {
+            barrier.SignalAndWait(TimeSpan.FromSeconds(10));
+            results[i] = probes.Start($"/mnt/share{i}");
+        })).ToList();
+        threads.ForEach(t => t.Start());
+        threads.ForEach(t => Assert.True(t.Join(TimeSpan.FromSeconds(10))));
+
+        Assert.Equal(cap, results.Count(r => r is not null));
+        SpinWait.SpinUntil(() => Volatile.Read(ref _calls) >= cap, TimeSpan.FromSeconds(5));
+        Assert.Equal(cap, Volatile.Read(ref _calls));
+    }
+
+    [Fact]
     public async Task Finished_checks_free_their_slot_so_more_paths_than_the_cap_are_checked()
     {
         var probes = new FolderProbes(_ => true, maxInFlight: 2);
