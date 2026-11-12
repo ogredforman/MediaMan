@@ -26,7 +26,7 @@ public static class FolderEndpoints
     private static readonly TimeSpan _probeTimeout = TimeSpan.FromSeconds(2);
 
     // A blocked check keeps its pool thread until the OS gives up, so checks are shared per path and capped.
-    private static readonly FolderProbes _probes = new(Directory.Exists, maxInFlight: 16);
+    private static readonly FolderProbes _probes = new(Directory.Exists, maxInFlight: 64);
 
     private static async Task<Results<Ok<FolderListing>, ProblemHttpResult>> ListAsync(string? path, CancellationToken cancellationToken)
     {

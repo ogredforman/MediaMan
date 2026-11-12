@@ -45,10 +45,28 @@ public sealed class FolderProbesTests : IDisposable
     }
 
     [Fact]
-    public async Task A_finished_check_is_dropped_so_the_next_request_checks_again()
+    public async Task Finished_checks_free_their_slot_so_more_paths_than_the_cap_are_checked()
+    {
+        var probes = new FolderProbes(_ => true, maxInFlight: 2);
+
+        for (var i = 0; i < 5; i++)
+        {
+            var path = $"/mnt/drive{i}";
+            Task<bool>? probe = null;
+            // The slot frees right after the previous check completes; wait for that rather than assume it.
+            SpinWait.SpinUntil(() => (probe = probes.Start(path)) is not null, TimeSpan.FromSeconds(5));
+            Assert.NotNull(probe);
+            Assert.True(await probe!.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
+    public async Task A_check_finishing_after_its_waiter_timed_out_is_dropped_so_the_next_request_checks_again()
     {
         var probes = new FolderProbes(BlockingExists, maxInFlight: 1);
         var first = probes.Start("/mnt/one")!;
+        await Assert.ThrowsAsync<TimeoutException>(() =>
+            first.WaitAsync(TimeSpan.FromMilliseconds(20), TestContext.Current.CancellationToken));
 
         _release.Set();
         Assert.True(await first.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
