@@ -25,6 +25,9 @@ public static class FolderEndpoints
     // A disconnected network drive can block an existence check for many seconds; the picker shouldn't wait on it.
     private static readonly TimeSpan _probeTimeout = TimeSpan.FromSeconds(2);
 
+    // A blocked check keeps its pool thread until the OS gives up, so checks are shared per path and capped.
+    private static readonly FolderProbes _probes = new(Directory.Exists, maxInFlight: 16);
+
     private static async Task<Results<Ok<FolderListing>, ProblemHttpResult>> ListAsync(string? path, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(path))
@@ -87,13 +90,15 @@ public static class FolderEndpoints
         return candidates.Where((_, i) => reachable[i]).ToList();
     }
 
-    /// <summary>Whether <paramref name="folder"/> exists, giving up (as unreachable) after <see cref="_probeTimeout"/>.</summary>
+    /// <summary>
+    /// Whether <paramref name="folder"/> exists, giving up (as unreachable) after <see cref="_probeTimeout"/>,
+    /// or at once when too many checks are already hung.
+    /// </summary>
     private static async Task<bool> ReachableAsync(string folder, CancellationToken cancellationToken)
     {
         try
         {
-            // The blocked check keeps its pool thread until the OS gives up; the request doesn't wait for it.
-            return await Task.Run(() => Directory.Exists(folder), CancellationToken.None).WaitAsync(_probeTimeout, cancellationToken);
+            return _probes.Start(folder) is { } probe && await probe.WaitAsync(_probeTimeout, cancellationToken);
         }
         catch (TimeoutException)
         {
