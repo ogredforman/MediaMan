@@ -1,3 +1,5 @@
+using MediaMan.Core.Domain;
+
 namespace MediaMan.Server.LibraryApi;
 
 /// <summary>
@@ -74,6 +76,45 @@ public static class LibraryRoots
         catch (Exception e) when (e is UnauthorizedAccessException or IOException)
         {
             return "MediaMan can't create or write to this folder. Give the account the server runs as permission to write here, or pick another folder.";
+        }
+    }
+
+    /// <summary>
+    /// The folder "Create a folder for me" uses (PLAN 3.5.6): <c>Movies</c>, <c>Shows</c>, <c>Anime</c> or <c>Media</c>
+    /// in <paramref name="mediaDirectory"/>, numbered past any that overlaps a <paramref name="taken"/> folder or already
+    /// holds files, so it never adopts files nobody chose. Null when none of the first 100 is free.
+    /// </summary>
+    public static string? DefaultManagedRoot(string mediaDirectory, ContentType contentType, IReadOnlyCollection<string> taken)
+    {
+        var name = contentType switch
+        {
+            ContentType.Movies => "Movies",
+            ContentType.Shows => "Shows",
+            ContentType.Anime => "Anime",
+            _ => "Media",
+        };
+        var parent = Path.GetFullPath(mediaDirectory);
+        for (var n = 1; n <= 100; n++)
+        {
+            var root = Path.Combine(parent, n == 1 ? name : $"{name} {n}");
+            if (!taken.Any(t => Overlap(t, root)) && IsMissingOrEmpty(root))
+            {
+                return root;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsMissingOrEmpty(string folder)
+    {
+        try
+        {
+            return Directory.Exists(folder) ? !Directory.EnumerateFileSystemEntries(folder).Any() : !File.Exists(folder);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            return false;
         }
     }
 

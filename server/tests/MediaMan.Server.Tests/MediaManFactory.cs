@@ -125,6 +125,7 @@ public sealed class MediaManFactory(string environment = "Testing", IReadOnlyDic
         // Information logs every SQL command of every test to the console, which costs more than the tests; failures still log.
         builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Warning));
         builder.UseSetting("MediaMan:DataDirectory", DataDirectory);
+        builder.UseSetting("MediaMan:MediaDirectory", Path.Combine(DataDirectory, "media")); // "Create a folder for me" never reaches the real Videos folder
         foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
             builder.UseSetting(key, value);

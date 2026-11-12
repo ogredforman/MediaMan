@@ -41,6 +41,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [policy, setPolicy] = useState<PasswordPolicy>({ requirePasswords: true, strongPasswords: false });
   const [mode, setMode] = useState<ServerMode>('local');
   const [path, setPath] = useState('');
+  const [createFolder, setCreateFolder] = useState(false);
   const [contentType, setContentType] = useState<ContentType>('mixed');
   const [name, setName] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -104,7 +105,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
         found.confirmPassword = ["The passwords don't match. Type the same password twice."];
       }
     }
-    if (step === 'library' && path.trim() === '') found['library.path'] = ['Enter the full path to a media folder.'];
+    if (step === 'library' && !createFolder && path.trim() === '') found['library.path'] = ['Enter the full path to a media folder.'];
     return found;
   };
 
@@ -127,7 +128,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
         ...(password === '' ? {} : { password }),
         passwordPolicy: policy,
         mode,
-        library: { path: path.trim(), contentType, ...(name.trim() === '' ? {} : { name: name.trim() }) },
+        library: { ...(createFolder ? {} : { path: path.trim() }), contentType, ...(name.trim() === '' ? {} : { name: name.trim() }) },
       },
     });
   };
@@ -290,18 +291,34 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
 
         {step === 'library' && (
           <>
+            <CheckboxOption
+              name="createFolder"
+              checked={createFolder}
+              onChange={(e) => {
+                setCreateFolder(e.target.checked);
+                setErrors(({ 'library.path': _, ...rest }) => rest);
+              }}
+              label="Create a folder for me"
+              description="MediaMan makes a new folder in the Videos folder and organizes downloads into it, so there's nothing to pick."
+            />
             <p className="text-sm text-fg-muted">
-              MediaMan only reads this folder; it never renames, moves or deletes anything in it.
+              {createFolder
+                ? 'This is a Managed library: MediaMan adds, renames and moves files in it.'
+                : 'MediaMan only reads this folder; it never renames, moves or deletes anything in it.'}
             </p>
             <FieldError messages={errors.library} />
-            <Field label="Folder path" field="library.path" errors={errors} hint="For example D:\Movies or /mnt/media/movies.">
-              <input
-                name="path"
-                value={path}
-                onChange={edit('library.path', setPath)}
-                className={inputClass}
-              />
-            </Field>
+            {createFolder ? (
+              <FieldError messages={errors['library.path']} />
+            ) : (
+              <Field label="Folder path" field="library.path" errors={errors} hint="For example D:\Movies or /mnt/media/movies.">
+                <input
+                  name="path"
+                  value={path}
+                  onChange={edit('library.path', setPath)}
+                  className={inputClass}
+                />
+              </Field>
+            )}
             <Field label="Contains" field="library.contentType" errors={errors}>
               <select
                 name="contentType"

@@ -122,6 +122,30 @@ describe('setup wizard', () => {
     });
   });
 
+  it('creates a folder for the first library when asked, with no path to type', async () => {
+    let sent: SetupRequest | undefined;
+    server.use(
+      http.post('*/setup', async ({ request }) => {
+        sent = (await request.clone().json()) as SetupRequest;
+        return undefined; // On to the default handler.
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/setup');
+    await reachLibraryStep(user);
+
+    await user.click(screen.getByRole('button', { name: 'Finish setup' }));
+    expect(await screen.findByText('Enter the full path to a media folder.')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /Create a folder for me/ }));
+    expect(screen.queryByLabelText('Folder path')).not.toBeInTheDocument();
+    expect(screen.queryByText('Enter the full path to a media folder.')).not.toBeInTheDocument();
+    expect(screen.getByText(/This is a Managed library/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Finish setup' }));
+
+    expect(await screen.findByText('Step 4 of 4')).toBeInTheDocument();
+    expect(sent?.library).toEqual({ contentType: 'mixed' });
+  });
+
   it('saves a VPN interface on the optional last step, then goes on', async () => {
     let sent: VpnSettingsRequest | undefined;
     server.use(

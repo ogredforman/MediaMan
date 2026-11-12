@@ -122,6 +122,26 @@ public sealed class SetupApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Without_a_folder_setup_makes_the_first_library_Managed_in_a_folder_MediaMan_creates()
+    {
+        await using var factory = new MediaManFactory { CompleteSetup = false };
+        using var client = factory.CreateClient();
+
+        using var response = await SetupAsync(client, new { username = "owner", password = Password, mode = "local", library = new { contentType = "shows" } });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var library = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Libraries.SingleAsync(Ct);
+        var root = Path.Combine(factory.DataDirectory, "media", "Shows");
+        library.Kind.Should().Be(Core.Domain.LibraryKind.Managed);
+        library.Name.Should().Be("Shows");
+        library.RootPaths.Should().Equal(root);
+        library.DownloadPath.Should().Be(Path.Combine(root, ".downloads"));
+        Directory.Exists(library.DownloadPath).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task A_missing_folder_or_library_is_reported_inline()
     {
         await using var factory = new MediaManFactory { CompleteSetup = false };

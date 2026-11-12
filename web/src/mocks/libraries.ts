@@ -139,7 +139,10 @@ export function createLibraryStore() {
   const handlers = [
     http.get('*/libraries', () => HttpResponse.json({ items: sorted(), pageInfo: {} })),
     http.post('*/libraries', async ({ request }) => {
-      const body = (await request.json()) as LibraryCreateRequest;
+      const sent = (await request.json()) as LibraryCreateRequest;
+      // "Create a folder for me": the server makes a Managed library's folder when none is given.
+      const made = { movies: 'Movies', shows: 'Shows', anime: 'Anime', mixed: 'Media' }[sent.contentType];
+      const body = sent.kind === 'managed' && sent.rootPaths === undefined ? { ...sent, rootPaths: [`/videos/MediaMan/${made}`] } : sent;
       const checked = check(body, undefined, true);
       if ('invalid' in checked) return checked.invalid;
       const roots = checked.roots ?? [];

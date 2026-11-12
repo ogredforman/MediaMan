@@ -186,14 +186,16 @@ export const ContentType = {
 } as const;
 
 /**
- * The first library. It's an External library, so MediaMan only reads it (SPEC §5).
+ * The first library. With a `path` it's an External library, so MediaMan only reads it (SPEC §5). Without one
+ * it's a Managed library in a folder MediaMan creates, as for `LibraryCreateRequest.rootPaths`.
  */
 export interface SetupLibrary {
   /**
-     * A full path to a folder the server can read, e.g. `D:\Movies` or `/mnt/media/movies`.
+     * A full path to a folder the server can read, e.g. `D:\Movies` or `/mnt/media/movies`. Leave it out to have
+     * MediaMan create the folder.
      * @minLength 1
      */
-  path: string;
+  path?: string;
   contentType: ContentType;
   /** Defaults to the folder's name. */
   name?: string;
@@ -578,11 +580,14 @@ export interface LibraryCreateRequest {
   kind?: LibraryKind;
   contentType: ContentType;
   /**
+     * Required for an External library. Left out for a Managed library, MediaMan creates its folder ("Create a
+     * folder for me"): `Movies`, `Shows`, `Anime` or `Media` by content type, numbered when taken, under
+     * `MediaMan` in the user's Videos folder, or under `Media` in the data directory when there's none.
      * @minItems 1
      * @maxItems 20
      * @items.minLength 1
      */
-  rootPaths: string[];
+  rootPaths?: string[];
   /** Minutes between full scans, 15 to 10080 (a week), or 0 for none. Defaults to 360 (6 hours). */
   scanIntervalMinutes?: number;
 }

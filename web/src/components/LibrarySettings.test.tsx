@@ -191,6 +191,31 @@ describe('LibrarySettings', () => {
     expect(screen.queryByRole('textbox', { name: 'Download folder' })).not.toBeInTheDocument();
   });
 
+  it('creates a folder for a new Managed library when asked, with no path to type', async () => {
+    const user = userEvent.setup();
+    let sent: LibraryCreateRequest | undefined;
+    server.use(
+      http.post('*/libraries', async ({ request }) => {
+        sent = (await request.clone().json()) as LibraryCreateRequest;
+        return undefined; // On to the store's handler.
+      }),
+    );
+    renderApp('/settings/libraries');
+    await libraryList();
+
+    await user.click(screen.getByRole('button', { name: 'Add library' }));
+    expect(screen.queryByRole('checkbox', { name: /Create a folder for me/ })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Type' }), 'Managed');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Contains' }), 'Movies');
+    await user.click(screen.getByRole('checkbox', { name: /Create a folder for me/ }));
+    expect(screen.queryByRole('textbox', { name: 'Folder 1' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add library' }));
+
+    const managed = await card('Movies');
+    expect(within(managed).getByText('/videos/MediaMan/Movies')).toBeInTheDocument();
+    expect(sent).toEqual({ kind: 'managed', contentType: 'movies', scanIntervalMinutes: 360 });
+  });
+
   describe('Open download folder', () => {
     afterEach(() => {
       delete window.mediamanDesktop;

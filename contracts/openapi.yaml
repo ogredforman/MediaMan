@@ -2267,14 +2267,18 @@ components:
 
     SetupLibrary:
       type: object
-      description: The first library. It's an External library, so MediaMan only reads it (SPEC §5).
-      required: [path, contentType]
+      description: |
+        The first library. With a `path` it's an External library, so MediaMan only reads it (SPEC §5). Without one
+        it's a Managed library in a folder MediaMan creates, as for `LibraryCreateRequest.rootPaths`.
+      required: [contentType]
       additionalProperties: false
       properties:
         path:
           type: string
           minLength: 1
-          description: A full path to a folder the server can read, e.g. `D:\Movies` or `/mnt/media/movies`.
+          description: |
+            A full path to a folder the server can read, e.g. `D:\Movies` or `/mnt/media/movies`. Leave it out to have
+            MediaMan create the folder.
         contentType:
           $ref: '#/components/schemas/ContentType'
         name:
@@ -2523,7 +2527,7 @@ components:
 
     LibraryCreateRequest:
       type: object
-      required: [contentType, rootPaths]
+      required: [contentType]
       additionalProperties: false
       properties:
         name:
@@ -2539,6 +2543,10 @@ components:
           type: array
           minItems: 1
           maxItems: 20
+          description: |
+            Required for an External library. Left out for a Managed library, MediaMan creates its folder ("Create a
+            folder for me"): `Movies`, `Shows`, `Anime` or `Media` by content type, numbered when taken, under
+            `MediaMan` in the user's Videos folder, or under `Media` in the data directory when there's none.
           items:
             type: string
             minLength: 1

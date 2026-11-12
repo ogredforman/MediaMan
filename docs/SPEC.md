@@ -160,7 +160,7 @@ User 1─* SavedQualityProfile
    relies on the local-network guard (7.12 step 1), so a changing LAN address needs no reconfiguration.
    Remote access isn't offered here: it starts off, so either mode serves only the local network until it's turned
    on in Settings (7.12).
-4. The user adds a first library (path, content type). An unreadable path is shown inline and the step can't be completed until it's fixed.
+4. The user adds a first library (path, content type). An unreadable path is shown inline and the step can't be completed until it's fixed. Or they choose "Create a folder for me": the first library is then a Managed library in a folder MediaMan creates, `MediaMan/<Movies|Shows|Anime|Media>` in the Videos folder (or `Media/` in the data directory without one), numbered past a name that's taken or already holds files.
 5. Optional: configure the VPN path and import indexer definitions from a URL. These can be skipped; torrenting stays off.
 6. The wizard closes, the first scan starts, and the user lands on Home with scan progress visible.
 
@@ -329,7 +329,7 @@ User 1─* SavedQualityProfile
 - [M] Multiple libraries, each with several root paths and a content type.
 - [M] File watcher plus periodic full scan.
 - [M] External libraries are never written to (enforced by a test that scans a read-only temp folder).
-- [M] Managed libraries with the hardlink/move layout (7.7 step 3).
+- [M] Managed libraries with the hardlink/move layout (7.7 step 3). Wherever one is added, "Create a folder for me" lets MediaMan create its folder (7.1 step 4), so no path is typed.
 
 **Parsing and matching**
 - [P] `ReleaseParser` extracts title, year, season, episode(s), absolute episode, resolution, source, codec,

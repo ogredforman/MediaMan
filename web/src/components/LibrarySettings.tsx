@@ -10,7 +10,7 @@ import {
 import type { ContentType, Library, LibraryKind, LibraryPage, LibraryUpdateRequest } from '../api/mediaman.schemas';
 import { desktopBridge } from '../lib/desktop';
 import type { ApiError } from '../lib/http';
-import { Field, FieldError, type FieldErrors } from './FormField';
+import { CheckboxOption, Field, FieldError, type FieldErrors } from './FormField';
 import { buttonClass, inputClass } from './formClasses';
 import { ScanLibraryButton, ScanStateText } from './ScanStatus';
 
@@ -283,6 +283,9 @@ export function LibraryForm({
   const nextKey = useRef(initialPaths.length);
   const [interval, setScanInterval] = useState(library?.scanIntervalMinutes ?? defaultScanIntervalMinutes);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [createFolder, setCreateFolder] = useState(false);
+  // "Create a folder for me" (PLAN 3.5.6): only for a new Managed library, since an External one is only read.
+  const making = library === undefined && kind === 'managed' && createFolder;
 
   // The form replaces the list, so focus moves to its heading; the setup panel is just part of its page.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -305,7 +308,7 @@ export function LibraryForm({
   // a validation problem with no field to show it on, so Save never goes unanswered.
   const shown = (field: string) => {
     const root = /^rootPaths\[(\d+)\]$/.exec(field);
-    return root === null ? formFields.includes(field) : Number(root[1]) < roots.length;
+    return root === null ? formFields.includes(field) : !making && Number(root[1]) < roots.length;
   };
   const unshown =
     mutation.isError &&
@@ -338,7 +341,7 @@ export function LibraryForm({
     const paths = roots.map((root) => root.path.trim());
     const found: FieldErrors = {};
     paths.forEach((path, i) => {
-      if (path === '') found[rootKey(i)] = ['Enter the folder that holds your media.'];
+      if (!making && path === '') found[rootKey(i)] = ['Enter the folder that holds your media.'];
     });
     if (library !== undefined && name.trim() === '') found.name = ['Enter a name for the library.'];
     setErrors(found);
@@ -348,7 +351,7 @@ export function LibraryForm({
       create.mutate({
         data: {
           contentType,
-          rootPaths: paths,
+          ...(making ? {} : { rootPaths: paths }),
           scanIntervalMinutes: interval,
           ...(name.trim() === '' ? {} : { name: name.trim() }),
           ...(kind === 'managed' ? { kind } : {}),
@@ -415,7 +418,19 @@ export function LibraryForm({
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm text-fg-muted">{kind === 'managed' ? 'Library folder' : 'Folders'}</legend>
-        {roots.map((root, i) => (
+        {library === undefined && kind === 'managed' && (
+          <CheckboxOption
+            name="createFolder"
+            checked={createFolder}
+            onChange={(e) => {
+              setCreateFolder(e.target.checked);
+              setErrors((all) => withoutRoot(all, 0));
+            }}
+            label="Create a folder for me"
+            description="MediaMan makes a new folder for this library in the Videos folder, so there's nothing to pick."
+          />
+        )}
+        {!making && roots.map((root, i) => (
           <div key={root.key} className="flex flex-col gap-1">
             <div className="flex gap-2">
               <input
@@ -446,7 +461,9 @@ export function LibraryForm({
           </button>
         )}
         <p className="text-xs text-fg-muted">
-          {library === undefined
+          {making
+            ? 'Settings → Libraries shows where it is once the library is added.'
+            : library === undefined
             ? 'Enter the full path to each folder.'
             : 'Removing a folder takes its titles out of MediaMan; the files stay on disk. Adding one starts a scan.'}
         </p>

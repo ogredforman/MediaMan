@@ -73,7 +73,22 @@ public sealed class LibraryService(
         try
         {
             var others = await OthersAsync(libraryId: null, ct);
-            var roots = ReadRoots(request.RootPaths, kind, others, errors);
+            var paths = request.RootPaths;
+            if (paths is null && kind == LibraryKind.Managed)
+            {
+                // "Create a folder for me" (PLAN 3.5.6); ReadRoots still checks the folder like a typed one.
+                var mediaDirectory = options.Value.DefaultMediaDirectory;
+                var taken = others.SelectMany(o => o.DownloadPath is { } d ? [.. o.RootPaths, d] : o.RootPaths).ToList();
+                if (LibraryRoots.DefaultManagedRoot(mediaDirectory, contentType, taken) is not { } created)
+                {
+                    errors["rootPaths"] = [$"MediaMan couldn't find a free folder to create in {mediaDirectory}. Enter a folder for the library instead."];
+                    return new LibraryOutcome(null, LibraryFailure.Invalid, errors);
+                }
+
+                paths = [created];
+            }
+
+            var roots = ReadRoots(paths, kind, others, errors);
             var downloadPath = errors.Count == 0 && kind == LibraryKind.Managed ? DownloadFolderOf(roots[0]) : null;
             if (downloadPath is not null)
             {

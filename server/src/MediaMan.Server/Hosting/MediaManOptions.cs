@@ -27,6 +27,16 @@ public sealed class MediaManOptions
     /// <summary>Where torrents download to while no Managed library has a download folder for them (SPEC §7.7).</summary>
     public string DownloadDirectory => Path.Combine(DataDirectory, "downloads");
 
+    /// <summary>Where "Create a folder for me" makes library folders (PLAN 3.5.6); unset means <see cref="DefaultMediaDirectory"/>.</summary>
+    public string? MediaDirectory { get; set; }
+
+    /// <summary><see cref="MediaDirectory"/>, else <c>MediaMan</c> in the user's Videos folder, else <c>Media</c> in the data directory.</summary>
+    public string DefaultMediaDirectory =>
+        !string.IsNullOrWhiteSpace(MediaDirectory) ? MediaDirectory
+        : Environment.GetFolderPath(Environment.SpecialFolder.MyVideos) is { Length: > 0 } videos && Directory.Exists(videos)
+            ? Path.Combine(videos, "MediaMan")
+            : Path.Combine(DataDirectory, "Media");
+
     /// <summary>Dev configuration (SPEC §8 setup [P]); honoured only in the Development environment of a Debug build.</summary>
     public DevOptions Dev { get; set; } = new();
 

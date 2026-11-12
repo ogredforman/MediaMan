@@ -31,7 +31,8 @@ public sealed record SetupOutcome(AuthTokens? Tokens, SetupFailure? Failure, IDi
 
 /// <summary>
 /// First-run setup (SPEC §7.1): creates the Superadmin, records the mode and adds the first library as one transaction,
-/// then signs the Superadmin in and queues the first scan. The library folder is only read, never written (SPEC §5).
+/// then signs the Superadmin in and queues the first scan. A typed library folder is only read, never written (SPEC §5);
+/// without one, the first library is Managed, in a folder MediaMan creates (PLAN 3.5.6).
 /// </summary>
 public sealed class SetupService(
     MediaManDbContext db,
@@ -55,7 +56,8 @@ public sealed class SetupService(
         var policy = new PasswordPolicy(
             request.PasswordPolicy?.RequirePasswords ?? PasswordPolicy.Default.RequirePasswords,
             request.PasswordPolicy?.StrongPasswords ?? PasswordPolicy.Default.StrongPasswords);
-        var errors = Validate(request, policy, options.Value.DataDirectory, out var mode, out var contentType, out var rootPath);
+        var errors = Validate(request, policy, options.Value, out var mode, out var contentType, out var rootPath);
+        var managed = request.Library?.Path is null;
         if (errors.Count > 0)
         {
             return new SetupOutcome(null, SetupFailure.Invalid, errors);
@@ -87,10 +89,11 @@ public sealed class SetupService(
             {
                 Id = Ids.New(clock),
                 Name = string.IsNullOrEmpty(name) ? LibraryRoots.NameOf(rootPath) : name,
-                Kind = LibraryKind.External,
+                Kind = managed ? LibraryKind.Managed : LibraryKind.External,
                 ContentType = contentType,
                 RootPaths = [rootPath],
                 ScanIntervalMinutes = LibraryService.DefaultScanIntervalMinutes,
+                DownloadPath = managed ? LibraryService.DownloadFolderOf(rootPath) : null,
             };
             db.Libraries.Add(library);
             await db.SaveChangesAsync(cancellationToken);
@@ -114,7 +117,7 @@ public sealed class SetupService(
 
     /// <summary>Every invalid field at once, keyed as the contract names them, so the wizard can show each inline.</summary>
     private static Dictionary<string, string[]> Validate(
-        SetupRequest request, PasswordPolicy policy, string dataDirectory, out ServerMode mode, out ContentType contentType, out string rootPath)
+        SetupRequest request, PasswordPolicy policy, MediaManOptions options, out ServerMode mode, out ContentType contentType, out string rootPath)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         contentType = default;
@@ -154,9 +157,34 @@ public sealed class SetupService(
             errors["library.contentType"] = ["Choose what the folder contains: movies, shows, anime or mixed."];
         }
 
-        if ((LibraryRoots.PathProblem(library.Path, out rootPath) ?? LibraryRoots.DataDirectoryProblem(rootPath, dataDirectory)) is { } problem)
+        if (library.Path is not null)
         {
-            errors["library.path"] = [problem];
+            if ((LibraryRoots.PathProblem(library.Path, out rootPath) ?? LibraryRoots.DataDirectoryProblem(rootPath, options.DataDirectory)) is { } problem)
+            {
+                errors["library.path"] = [problem];
+            }
+
+            return errors;
+        }
+
+        // "Create a folder for me" (PLAN 3.5.6): a Managed library, its folders made only once everything else is valid.
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        var mediaDirectory = options.DefaultMediaDirectory;
+        if (LibraryRoots.DefaultManagedRoot(mediaDirectory, contentType, []) is not { } created)
+        {
+            errors["library.path"] = [$"MediaMan couldn't find a free folder to create in {mediaDirectory}. Enter a folder for the library instead."];
+        }
+        else if ((LibraryRoots.WriteProblem(created) ?? LibraryRoots.WriteProblem(LibraryService.DownloadFolderOf(created))) is { } writeProblem)
+        {
+            errors["library.path"] = [$"{writeProblem} (MediaMan tried {created}.)"];
+        }
+        else
+        {
+            rootPath = created;
         }
 
         return errors;

@@ -284,6 +284,28 @@ public sealed class LibraryManagementApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Create_a_folder_for_me_makes_a_Managed_library_in_a_free_folder_and_never_adopts_files()
+    {
+        var media = Path.Combine(_factory.DataDirectory, "media");
+        Directory.CreateDirectory(Path.Combine(media, "Movies"));
+        await File.WriteAllTextAsync(Path.Combine(media, "Movies", "Someone.Elses.mkv"), "placeholder", Ct);
+
+        using var first = await CreateAsync(new { kind = "managed", contentType = "movies" });
+        using var second = await CreateAsync(new { kind = "managed", contentType = "movies" });
+        using var external = await _client.PostAsJsonAsync("/libraries", new { contentType = "movies" }, Ct);
+
+        var root = Path.Combine(media, "Movies 2");
+        var library = first.RootElement;
+        library.GetProperty("kind").GetString().Should().Be("managed");
+        library.GetProperty("name").GetString().Should().Be("Movies 2", "Movies already holds files nobody chose");
+        library.GetProperty("rootPaths").EnumerateArray().Select(p => p.GetString()).Should().Equal(root);
+        library.GetProperty("downloadPath").GetString().Should().Be(Path.Combine(root, ".downloads"));
+        Directory.Exists(Path.Combine(root, ".downloads")).Should().BeTrue();
+        second.RootElement.GetProperty("rootPaths").EnumerateArray().Select(p => p.GetString()).Should().Equal(Path.Combine(media, "Movies 3"));
+        (await MessageOfAsync(external, "rootPaths")).Should().Contain("Add at least one folder", "an External library only reads a folder you chose");
+    }
+
+    [Fact]
     public async Task A_Managed_root_whose_download_folder_cant_be_made_says_it_is_the_download_folder()
     {
         var managedRoot = Path.Combine(_root, "Managed");
