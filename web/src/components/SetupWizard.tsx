@@ -311,19 +311,12 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
             {createFolder ? (
               <FieldError messages={errors['library.path']} />
             ) : (
-              <div className="flex items-start gap-2">
-                <div className="flex-1">
-                  <Field label="Folder path" field="library.path" errors={errors} hint="For example D:\Movies or /mnt/media/movies.">
-                    <input
-                      name="path"
-                      value={path}
-                      onChange={edit('library.path', setPath)}
-                      className={inputClass}
-                    />
-                  </Field>
-                </div>
-                {/* Beside the field, not inside its label, so the input stays named "Folder path". */}
-                <div className="mt-6">
+              <Field
+                label="Folder path"
+                field="library.path"
+                errors={errors}
+                hint="For example D:\Movies or /mnt/media/movies."
+                action={
                   <BrowseButton
                     label="Browse for the folder"
                     startPath={path}
@@ -332,8 +325,10 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
                       clearError('library.path');
                     }}
                   />
-                </div>
-              </div>
+                }
+              >
+                <input name="path" value={path} onChange={edit('library.path', setPath)} className={inputClass} />
+              </Field>
             )}
             <Field label="Contains" field="library.contentType" errors={errors}>
               <select

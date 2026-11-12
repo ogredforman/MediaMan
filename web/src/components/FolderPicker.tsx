@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useListFolders } from '../api/mediaman';
 import { desktopBridge } from '../lib/desktop';
 import { Modal, ProblemAlert } from './FixMatchDialog';
@@ -51,9 +51,12 @@ export function BrowseButton({ label, startPath, onPick }: { label: string; star
 /** The server's folders, one at a time: the start places (no `path`), or a folder with its parent and subfolders. */
 function FolderBrowser({ startPath, onPick, onClose }: { startPath?: string; onPick: (path: string) => void; onClose: () => void }) {
   const [path, setPath] = useState(startPath);
+  const hintId = useId();
   // A folder that can't be read won't become readable by asking again.
   const listing = useListFolders(path === undefined ? undefined : { path }, { query: { retry: false } });
   const data = listing.data;
+  // A half-typed or missing start path opens at the start places, not on an error; folders browsed into still show it.
+  if (listing.isError && path !== undefined && path === startPath) setPath(undefined);
 
   return (
     <Modal title="Choose a folder" onClose={onClose}>
@@ -96,12 +99,18 @@ function FolderBrowser({ startPath, onPick, onClose }: { startPath?: string; onP
             )}
           </>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex items-center justify-end gap-2">
+          {path === undefined && (
+            <p id={hintId} className="mr-auto text-sm text-fg-muted">
+              Open a folder, then choose it.
+            </p>
+          )}
           <button type="button" onClick={onClose} className={`${buttonClass} bg-bg text-fg`}>
             Cancel
           </button>
           <button
             type="button"
+            aria-describedby={path === undefined ? hintId : undefined}
             disabled={path === undefined || data?.path === undefined}
             onClick={() => { if (data?.path !== undefined) onPick(data.path); }}
             className={`${buttonClass} bg-highlight text-bg`}

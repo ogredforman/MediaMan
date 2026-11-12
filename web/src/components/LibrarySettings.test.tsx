@@ -217,7 +217,7 @@ describe('LibrarySettings', () => {
     expect(sent).toEqual({ kind: 'managed', contentType: 'movies', scanIntervalMinutes: 360 });
   });
 
-  it("browses the server's folders for one folder row, back to the start places from a folder it can't read", async () => {
+  it("browses the server's folders for one folder row, from the start places when the typed path can't be read", async () => {
     server.use(fakeFolders);
     const user = userEvent.setup();
     renderApp('/settings/libraries');
@@ -229,6 +229,10 @@ describe('LibrarySettings', () => {
 
     await user.click(screen.getByRole('button', { name: 'Browse for folder 2' }));
     const dialog = await screen.findByRole('dialog', { name: 'Choose a folder' });
+    await user.click(await within(dialog).findByRole('button', { name: 'Home' }));
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    // A folder browsed into that can't be read still says so.
+    await user.click(await within(dialog).findByRole('button', { name: 'Locked' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent("MediaMan can't read that folder.");
     await user.click(within(dialog).getByRole('button', { name: 'Back to the start places' }));
     await user.click(await within(dialog).findByRole('button', { name: 'Home' }));

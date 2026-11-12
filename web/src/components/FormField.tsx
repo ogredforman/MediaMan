@@ -4,28 +4,36 @@ import { FieldLabelId } from './fieldLabelId';
 /** Server validation errors (`*.invalid` problems), keyed by field. */
 export type FieldErrors = Record<string, string[]>;
 
-/** A labelled control with an optional hint and the errors for `field`. */
+/**
+ * A labelled control with an optional hint and the errors for `field`. An `action` (e.g. Browse…) sits beside the
+ * control, outside the label, so it doesn't become part of the control's name.
+ */
 export function Field({
   label,
   field,
   errors,
   hint,
+  action,
   children,
 }: {
   label: string;
   field: string;
   errors: FieldErrors;
   hint?: string;
+  action?: ReactNode;
   children: ReactNode;
 }) {
   const labelId = useId();
   return (
     <div className="flex flex-col gap-1">
-      {/* The label wraps the control, so the control is named by it; an error is announced when it appears. */}
-      <label className="flex flex-col gap-1 text-sm text-fg-muted">
-        <span id={labelId}>{label}</span>
-        <FieldLabelId value={labelId}>{children}</FieldLabelId>
-      </label>
+      <div className="flex items-end gap-2">
+        {/* The label wraps the control, so the control is named by it; an error is announced when it appears. */}
+        <label className="flex flex-1 flex-col gap-1 text-sm text-fg-muted">
+          <span id={labelId}>{label}</span>
+          <FieldLabelId value={labelId}>{children}</FieldLabelId>
+        </label>
+        {action}
+      </div>
       {hint !== undefined && <p className="text-xs text-fg-muted">{hint}</p>}
       <FieldError messages={errors[field]} />
     </div>

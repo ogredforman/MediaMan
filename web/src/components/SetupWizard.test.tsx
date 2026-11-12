@@ -334,7 +334,9 @@ describe('setup wizard', () => {
 
       await user.click(screen.getByRole('button', { name: 'Browse for the folder' }));
       const dialog = await screen.findByRole('dialog', { name: 'Choose a folder' });
-      expect(within(dialog).getByRole('button', { name: 'Use this folder' })).toBeDisabled();
+      const use = within(dialog).getByRole('button', { name: 'Use this folder' });
+      expect(use).toBeDisabled();
+      expect(use).toHaveAccessibleDescription('Open a folder, then choose it.');
       await user.click(await within(dialog).findByRole('button', { name: 'Home' }));
       await user.click(await within(dialog).findByRole('button', { name: 'Videos' }));
       expect(await within(dialog).findByText('No folders in here.')).toBeInTheDocument();
@@ -374,6 +376,28 @@ describe('setup wizard', () => {
       await waitFor(() => { expect(starts).toEqual(['/mnt', '/mnt/picked']); });
       expect(screen.getByLabelText('Folder path')).toHaveValue('/mnt/picked');
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['has no folder dialog', undefined],
+      ["can't open its folder dialog", () => Promise.reject(new Error('dialog failed'))],
+    ])("falls back to the server's folders when the desktop app %s", async (_, choose) => {
+      server.use(fakeFolders);
+      window.mediamanDesktop = {
+        isDesktop: true,
+        platform: 'linux',
+        server: { baseUrl: () => Promise.resolve(null) },
+        tokens: { get: () => Promise.resolve(null), set: () => Promise.resolve(), clear: () => Promise.resolve() },
+        player: createFakeDesktopPlayer(),
+        folders: { open: () => Promise.resolve({ outcome: 'opened' }), choose },
+      };
+      const user = userEvent.setup();
+      renderApp('/setup');
+      await reachLibraryStep(user);
+
+      await user.click(screen.getByRole('button', { name: 'Browse for the folder' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Choose a folder' });
+      expect(await within(dialog).findByRole('button', { name: 'Home' })).toBeInTheDocument();
     });
   });
 });
