@@ -142,6 +142,27 @@ public sealed class SetupApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Setup_reports_a_folder_it_cannot_create_inline_and_saves_nothing()
+    {
+        await using var factory = new MediaManFactory { CompleteSetup = false };
+        // A file where the media directory belongs: the free-folder pick succeeds, creating it fails, on every OS.
+        Directory.CreateDirectory(factory.DataDirectory);
+        await File.WriteAllTextAsync(Path.Combine(factory.DataDirectory, "media"), "not a folder", Ct);
+        using var client = factory.CreateClient();
+
+        using var response = await SetupAsync(client, new { username = "owner", password = Password, mode = "local", library = new { contentType = "shows" } });
+
+        (await ErrorsOfAsync(response)).Should().Equal("library.path");
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        body.RootElement.GetProperty("errors").GetProperty("library.path")[0].GetString()
+            .Should().Contain($"MediaMan tried {Path.Combine(factory.DataDirectory, "media", "Shows")}.");
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+        (await db.Users.AnyAsync(Ct)).Should().BeFalse();
+        (await db.Libraries.AnyAsync(Ct)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task A_missing_folder_or_library_is_reported_inline()
     {
         await using var factory = new MediaManFactory { CompleteSetup = false };
