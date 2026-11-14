@@ -19,6 +19,6 @@ public sealed class SystemNetworkInterfaces : INetworkInterfaces
     {
         IReadOnlyList<IPAddress> addresses = [.. n.GetIPProperties().UnicastAddresses.Select(a => a.Address)];
         var isUp = n.OperationalStatus == OperationalStatus.Up || (n.OperationalStatus == OperationalStatus.Unknown && addresses.Count > 0);
-        return new(n.Id, n.Name, isUp, addresses);
+        return new(n.Id, n.Name, isUp, addresses, n.Description);
     }
 }

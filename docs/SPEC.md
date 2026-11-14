@@ -240,6 +240,9 @@ User 1─* SavedQualityProfile
 ### 7.8 VPN gate
 
 1. The torrent engine binds all sockets to the configured interface's address, or routes through SOCKS5.
+   "Detect my VPN" (Settings and the setup wizard) picks the interface: the adapter that gains an IPv4 address while the
+   user turns the VPN on (or off and on again), with adapters whose name or description looks like a VPN's (WireGuard,
+   Wintun, TAP, tun, NordLynx) suggested as a fallback.
 2. The engine doesn't start without a VPN path or a Superadmin-recorded opt-out; the opt-out starts it unbound with no
    checks. A path counts as healthy only after a leak check passes.
 3. Every 5 s the interface is checked for presence and an IPv4 address. Every `leakCheckIntervalSeconds` (default 300), and

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode, type SubmitEvent } from 'react';
+import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react';
 import {
   getGetVpnSettingsQueryKey,
   getGetVpnStatusQueryKey,
@@ -36,7 +36,7 @@ export function VpnPathForm({ onSaved, extra, leakCheck = false }: { onSaved?: (
       settings={settings.data}
       interfaces={interfaces.data}
       refreshing={interfaces.isFetching}
-      onRefresh={() => void interfaces.refetch()}
+      onRefresh={interfaces.refetch}
       onSaved={onSaved}
       extra={extra}
       leakCheck={leakCheck}
@@ -46,6 +46,9 @@ export function VpnPathForm({ onSaved, extra, leakCheck = false }: { onSaved?: (
 
 // The gate needs an IPv4 address on the adapter (SPEC §7.8 step 3), so only those are offered, named by it.
 const ipv4 = (adapter: NetworkInterface) => adapter.addresses.filter((address) => /^\d+\.\d+\.\d+\.\d+$/.test(address));
+
+/** How often "Detect my VPN" refreshes the adapter list while it waits. */
+const detectPollMs = 1000;
 
 function interfaceLabel(adapter: NetworkInterface) {
   return `${adapter.name} (${ipv4(adapter).join(', ')})${adapter.isUp ? '' : ', down'}`;
@@ -63,7 +66,7 @@ function PathFields({
   settings: VpnSettings;
   interfaces: NetworkInterface[];
   refreshing: boolean;
-  onRefresh: () => void;
+  onRefresh: () => unknown;
   onSaved?: () => void;
   extra?: ReactNode;
   leakCheck: boolean;
@@ -81,8 +84,38 @@ function PathFields({
   const [leakCheckUrl, setLeakCheckUrl] = useState(settings.leakCheckUrl);
   const [saved, setSaved] = useState(false);
   const [missingInterval, setMissingInterval] = useState(false);
+  // "Detect my VPN": the usable adapters seen since it started; the first one outside them is the VPN.
+  const [detectSeen, setDetectSeen] = useState<ReadonlySet<string> | null>(null);
+  const [detected, setDetected] = useState<string | null>(null);
 
   const usable = interfaces.filter((adapter) => ipv4(adapter).length > 0);
+  const suggested = usable.filter((adapter) => adapter.likelyVpn);
+
+  const choose = (adapter: NetworkInterface) => {
+    setInterfaceId(adapter.id);
+    setDetected(adapter.name);
+    setDetectSeen(null);
+    setSaved(false);
+  };
+
+  useEffect(() => {
+    if (detectSeen === null) return;
+    const timer = setInterval(onRefresh, detectPollMs);
+    return () => { clearInterval(timer); };
+  }, [detectSeen, onRefresh]);
+
+  // Adjusted while rendering, not in an effect, as the list arrives (React's "storing information from previous renders").
+  const [checkedList, setCheckedList] = useState(interfaces);
+  if (detectSeen !== null && checkedList !== interfaces) {
+    setCheckedList(interfaces);
+    const appeared = usable.find((adapter) => !detectSeen.has(adapter.id));
+    if (appeared !== undefined) {
+      choose(appeared);
+    } else if (usable.length < detectSeen.size) {
+      // An adapter that dropped out (the VPN turned off) counts as new when it comes back.
+      setDetectSeen(new Set(usable.map((adapter) => adapter.id)));
+    }
+  }
   // A saved adapter that isn't usable now (the VPN is disconnected) stays choosable, marked as missing.
   const missing = interfaceId !== '' && !usable.some((adapter) => adapter.id === interfaceId);
   // Named from the live list while the server still has it (down, no IPv4), else by the name saved with it.
@@ -132,6 +165,7 @@ function PathFields({
           setLeakInterval(stored.leakCheckIntervalSeconds.toString());
           setLeakCheckUrl(stored.leakCheckUrl);
           setSaved(true);
+          setDetected(null);
           onSaved?.();
         },
       },
@@ -170,7 +204,10 @@ function PathFields({
             <select
               name="interfaceId"
               value={interfaceId}
-              onChange={(e) => { edit(setInterfaceId)(e.target.value); }}
+              onChange={(e) => {
+                edit(setInterfaceId)(e.target.value);
+                setDetected(null);
+              }}
               className={inputClass}
             >
               <option value="">Choose an adapter</option>
@@ -182,11 +219,46 @@ function PathFields({
               ))}
             </select>
           </Field>
-          <div>
-            <button type="button" onClick={onRefresh} disabled={refreshing} className={`${buttonClass} bg-bg`}>
+          <div className="flex flex-wrap gap-2">
+            {detectSeen === null && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDetected(null);
+                  setDetectSeen(new Set(usable.map((adapter) => adapter.id)));
+                }}
+                className={`${buttonClass} bg-bg`}
+              >
+                Detect my VPN
+              </button>
+            )}
+            <button type="button" onClick={() => void onRefresh()} disabled={refreshing} className={`${buttonClass} bg-bg`}>
               {refreshing ? 'Refreshing…' : 'Refresh the list'}
             </button>
           </div>
+          {detectSeen !== null && (
+            <div className="flex flex-col gap-2 rounded-card bg-bg p-3">
+              <p role="status">
+                Turn your VPN on now, or off and on again if it's already connected. MediaMan picks the adapter that appears.
+              </p>
+              {suggested.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-fg-muted">Already connected? These look like a VPN:</span>
+                  {suggested.map((adapter) => (
+                    <button key={adapter.id} type="button" onClick={() => { choose(adapter); }} className={`${buttonClass} bg-surface`}>
+                      Use {adapter.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div>
+                <button type="button" onClick={() => { setDetectSeen(null); }} className={`${buttonClass} bg-surface`}>
+                  Stop detecting
+                </button>
+              </div>
+            </div>
+          )}
+          {detected !== null && <p role="status">Found {detected}. Save the VPN path to use it.</p>}
         </div>
       ) : (
         <>

@@ -2872,7 +2872,7 @@ components:
 
     NetworkInterface:
       type: object
-      required: [id, name, isUp, addresses]
+      required: [id, name, isUp, addresses, likelyVpn]
       additionalProperties: false
       properties:
         id:
@@ -2885,6 +2885,9 @@ components:
           type: array
           items:
             type: string
+        likelyVpn:
+          type: boolean
+          description: The adapter's name or description looks like a VPN's (WireGuard, Wintun, TAP, tun, NordLynx); "Detect my VPN" suggests these.
 
     TorrentSettings:
       type: object

@@ -742,6 +742,8 @@ export interface NetworkInterface {
   name: string;
   isUp: boolean;
   addresses: string[];
+  /** The adapter's name or description looks like a VPN's (WireGuard, Wintun, TAP, tun, NordLynx); "Detect my VPN" suggests these. */
+  likelyVpn: boolean;
 }
 
 /**

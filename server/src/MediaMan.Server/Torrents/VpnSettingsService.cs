@@ -36,7 +36,7 @@ public sealed record VpnSettingsRequest(
 }
 
 /// <summary>The contract's <c>NetworkInterface</c>.</summary>
-public sealed record NetworkInterfaceDto(string Id, string Name, bool IsUp, IReadOnlyList<string> Addresses);
+public sealed record NetworkInterfaceDto(string Id, string Name, bool IsUp, IReadOnlyList<string> Addresses, bool LikelyVpn);
 
 /// <summary>The leak-check endpoint in use (the <c>vpn.leakCheckUrl</c> Setting), read by <see cref="HttpPublicIpProbe"/> on every check.</summary>
 public sealed class LeakCheckEndpoint
@@ -68,7 +68,7 @@ public sealed class VpnSettingsService(
         ToDto(await db.VpnConfig.AsNoTracking().SingleOrDefaultAsync(ct));
 
     public IReadOnlyList<NetworkInterfaceDto> Interfaces() =>
-        [.. interfaces.List().Select(a => new NetworkInterfaceDto(a.Id, a.Name, a.IsUp, [.. a.Addresses.Select(ip => ip.ToString())]))];
+        [.. interfaces.List().Select(a => new NetworkInterfaceDto(a.Id, a.Name, a.IsUp, [.. a.Addresses.Select(ip => ip.ToString())], VpnAdapterNames.LooksLikeVpn(a.Name, a.Description)))];
 
     /// <summary>Why <paramref name="request"/> can't be saved, keyed by field; empty when it can.</summary>
     public Dictionary<string, string[]> Validate(VpnSettingsRequest request)

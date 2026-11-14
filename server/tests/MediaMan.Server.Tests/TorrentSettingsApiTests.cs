@@ -66,11 +66,42 @@ public sealed class TorrentSettingsApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Interfaces_mark_a_likely_vpn_by_its_description_too()
+    {
+        _factory.NetworkInterfaces
+            .Set(new NetInterface("{guid-1}", "Ethernet 3", true, [IPAddress.Parse("10.2.0.2")], "WireGuard Tunnel"))
+            .Set(new NetInterface("{guid-2}", "Ethernet", true, [IPAddress.Parse("192.168.1.20")], "Intel(R) Ethernet Connection"));
+
+        using var response = await _client.GetAsync(new Uri("/settings/vpn/interfaces", UriKind.Relative), Ct);
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        var likely = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement.EnumerateArray()
+            .ToDictionary(a => a.GetProperty("id").GetString()!, a => a.GetProperty("likelyVpn").GetBoolean());
+
+        likely["{guid-1}"].Should().BeTrue();
+        likely["{guid-2}"].Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("wg0", "", true)]
+    [InlineData("utun3", "", true)]
+    [InlineData("tun0", "", true)]
+    [InlineData("NordLynx", "", true)]
+    [InlineData("Ethernet 2", "TAP-Windows Adapter V9", true)]
+    [InlineData("Mullvad", "Wintun Userspace Tunnel", true)]
+    [InlineData("Ethernet", "Intel(R) Ethernet Connection", false)]
+    [InlineData("Teredo Tunneling Pseudo-Interface", "", false)]
+    [InlineData("Wi-Fi", "Microsoft Wi-Fi Direct Virtual Adapter", false)]
+    [InlineData("Laptop", "", false)]
+    public void Vpn_adapter_names_are_matched_as_whole_words(string name, string description, bool expected) =>
+        VpnAdapterNames.LooksLikeVpn(name, description).Should().Be(expected);
+
+    [Fact]
     public async Task An_interface_path_is_listed_saved_and_checked_on_request()
     {
         var interfaces = await GetAsync("/settings/vpn/interfaces");
         interfaces.EnumerateArray().Should().Contain(a => a.GetProperty("id").GetString() == Vpn
-            && a.GetProperty("addresses")[0].GetString() == "10.64.0.2");
+            && a.GetProperty("addresses")[0].GetString() == "10.64.0.2"
+            && a.GetProperty("likelyVpn").GetBoolean());
 
         var saved = await PutAsync("/settings/vpn", new { mode = "interface", interfaceId = Vpn });
         saved.GetProperty("mode").GetString().Should().Be("interface");

@@ -139,4 +139,5 @@ public enum TorrentEventKind
 
 public sealed record TorrentEvent(TorrentEventKind Kind, TorrentStatus Status);
 
-public sealed record NetInterface(string Id, string Name, bool IsUp, IReadOnlyList<IPAddress> Addresses);
+/// <summary>An adapter; <paramref name="Description"/> is the OS's longer label (on Windows the driver, e.g. "WireGuard Tunnel").</summary>
+public sealed record NetInterface(string Id, string Name, bool IsUp, IReadOnlyList<IPAddress> Addresses, string Description = "");

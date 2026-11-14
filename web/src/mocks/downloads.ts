@@ -71,9 +71,9 @@ export const mockDownloadList: Download[] = [
 
 /** The adapters `GET /settings/vpn/interfaces` lists: a connected VPN first. */
 export const mockInterfaces: NetworkInterface[] = [
-  { id: 'mullvad', name: 'Mullvad WireGuard', isUp: true, addresses: ['fe80::1%3', '10.64.12.7'] },
-  { id: 'ethernet', name: 'Ethernet', isUp: true, addresses: ['192.168.1.20'] },
-  { id: 'wifi', name: 'Wi-Fi', isUp: false, addresses: [] },
+  { id: 'mullvad', name: 'Mullvad WireGuard', isUp: true, addresses: ['fe80::1%3', '10.64.12.7'], likelyVpn: true },
+  { id: 'ethernet', name: 'Ethernet', isUp: true, addresses: ['192.168.1.20'], likelyVpn: false },
+  { id: 'wifi', name: 'Wi-Fi', isUp: false, addresses: [], likelyVpn: false },
 ];
 
 const defaultVpnSettings: VpnSettings = {

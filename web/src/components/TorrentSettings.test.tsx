@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { getGetVpnStatusQueryKey } from '../api/mediaman';
-import { Permission, type TorrentSettings, type VpnSettingsRequest } from '../api/mediaman.schemas';
+import { Permission, type NetworkInterface, type TorrentSettings, type VpnSettingsRequest } from '../api/mediaman.schemas';
 import { mockDownloads } from '../mocks/downloads';
 import { server } from '../mocks/node';
 import { vpnReasons } from '../lib/vpnLabels';
@@ -170,6 +170,80 @@ describe('Settings → Torrents and VPN', () => {
       expect(within(form).queryByText('A password is saved. Leave this empty to keep it.')).not.toBeInTheDocument();
     });
     expect(within(form).queryByLabelText('Clear the saved password when I save')).not.toBeInTheDocument();
+  });
+
+  describe('Detect my VPN', () => {
+    const ethernet: NetworkInterface = { id: 'ethernet', name: 'Ethernet', isUp: true, addresses: ['192.168.1.20'], likelyVpn: false };
+    const proton: NetworkInterface = { id: 'proton', name: 'Ethernet 4', isUp: true, addresses: ['10.2.0.2'], likelyVpn: false };
+    const mullvad: NetworkInterface = { id: 'mullvad', name: 'Mullvad WireGuard', isUp: true, addresses: ['10.64.12.7'], likelyVpn: true };
+    const wait = { timeout: 4000 }; // A few of VpnPathForm's 1 s detect polls.
+
+    /** Serves `list()` on every request, counting them. */
+    function adapters(list: () => NetworkInterface[]) {
+      const served = { count: 0 };
+      server.use(
+        http.get('*/settings/vpn/interfaces', () => {
+          served.count += 1;
+          return HttpResponse.json(list());
+        }),
+        http.get('*/settings/vpn', () =>
+          HttpResponse.json({ socksPasswordSet: false, leakCheckIntervalSeconds: 300, leakCheckUrl: 'https://api.ipify.org' }),
+        ),
+      );
+      return served;
+    }
+
+    it('picks the adapter that appears when the VPN connects, whatever its name', async () => {
+      let list = [ethernet];
+      adapters(() => list);
+      const user = userEvent.setup();
+      renderApp('/settings/torrents');
+      const form = await vpnForm();
+
+      await user.click(await within(form).findByRole('button', { name: 'Detect my VPN' }));
+      expect(within(form).getByText(/Turn your VPN on now/)).toBeInTheDocument();
+      list = [ethernet, proton];
+
+      expect(await within(form).findByText('Found Ethernet 4. Save the VPN path to use it.', {}, wait)).toBeInTheDocument();
+      expect(within(form).getByRole('combobox', { name: 'Network interface' })).toHaveValue('proton');
+      expect(within(form).queryByText(/Turn your VPN on now/)).not.toBeInTheDocument();
+    });
+
+    it('picks an already connected VPN that is turned off and on again', async () => {
+      let list = [ethernet, mullvad];
+      const served = adapters(() => list);
+      const user = userEvent.setup();
+      renderApp('/settings/torrents');
+      const form = await vpnForm();
+
+      await user.click(await within(form).findByRole('button', { name: 'Detect my VPN' }));
+      list = [ethernet];
+      const seen = served.count;
+      await waitFor(() => { expect(served.count).toBeGreaterThan(seen); }, wait);
+      // Let the poll's answer render before the VPN comes back.
+      await waitFor(() => { expect(within(form).queryByRole('button', { name: 'Use Mullvad WireGuard' })).not.toBeInTheDocument(); }, wait);
+      list = [ethernet, mullvad];
+
+      expect(await within(form).findByText('Found Mullvad WireGuard. Save the VPN path to use it.', {}, wait)).toBeInTheDocument();
+      expect(within(form).getByRole('combobox', { name: 'Network interface' })).toHaveValue('mullvad');
+    });
+
+    it('suggests adapters named like a VPN, and stops when asked', async () => {
+      adapters(() => [ethernet, mullvad]);
+      const user = userEvent.setup();
+      renderApp('/settings/torrents');
+      const form = await vpnForm();
+
+      await user.click(await within(form).findByRole('button', { name: 'Detect my VPN' }));
+      expect(within(form).queryByRole('button', { name: 'Use Ethernet' })).not.toBeInTheDocument();
+      await user.click(within(form).getByRole('button', { name: 'Use Mullvad WireGuard' }));
+      expect(within(form).getByRole('combobox', { name: 'Network interface' })).toHaveValue('mullvad');
+
+      await user.click(within(form).getByRole('button', { name: 'Detect my VPN' }));
+      await user.click(within(form).getByRole('button', { name: 'Stop detecting' }));
+      expect(within(form).queryByText(/Turn your VPN on now/)).not.toBeInTheDocument();
+      expect(within(form).getByRole('combobox', { name: 'Network interface' })).toHaveValue('mullvad');
+    });
   });
 
   it('refuses an adapter the server no longer lists, on its field', async () => {
