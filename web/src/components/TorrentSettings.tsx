@@ -34,7 +34,7 @@ export function TorrentSettings() {
       <VpnStatusCard />
       <div className={card}>
         <h3 className="font-medium">VPN path</h3>
-        <VpnPathForm />
+        <VpnPathForm leakCheck />
       </div>
       <LimitsCard />
       <OptOutCard />

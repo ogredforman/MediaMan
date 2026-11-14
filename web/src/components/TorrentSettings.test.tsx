@@ -106,6 +106,67 @@ describe('Settings → Torrents and VPN', () => {
     expect(sent.at(-1)).not.toHaveProperty('socksPassword');
   });
 
+  it('saves the leak-check interval and address, with an empty address restoring the default', async () => {
+    const sent = record<VpnSettingsRequest>('put', '*/settings/vpn');
+    const user = userEvent.setup();
+    renderApp('/settings/torrents');
+    const form = await vpnForm();
+    const interval = within(form).getByLabelText('Check every (seconds)');
+    const address = within(form).getByLabelText('Leak-check address');
+    expect(interval).toHaveValue(300);
+    expect(address).toHaveValue('https://api.ipify.org');
+
+    await user.clear(interval);
+    await user.type(interval, '30');
+    await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
+    expect(await within(form).findByText(/Check for leaks every 60 seconds/)).toBeInTheDocument();
+
+    await user.clear(interval);
+    await user.type(interval, '900');
+    await user.clear(address);
+    await user.type(address, 'https://ip.example/plain');
+    await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
+    expect(await within(form).findByText(/Saved\./)).toBeInTheDocument();
+    expect(sent.at(-1)).toEqual({
+      mode: 'interface',
+      interfaceId: 'mullvad',
+      leakCheckIntervalSeconds: 900,
+      leakCheckUrl: 'https://ip.example/plain',
+    });
+
+    await user.clear(address);
+    await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
+    await waitFor(() => { expect(sent).toHaveLength(3); });
+    // Unchanged fields stay out; the emptied address asks for the default back.
+    expect(sent.at(-1)).toEqual({ mode: 'interface', interfaceId: 'mullvad', leakCheckUrl: '' });
+    await waitFor(() => { expect(address).toHaveValue('https://api.ipify.org'); });
+  });
+
+  it('clears the saved SOCKS5 password when asked', async () => {
+    const sent = record<VpnSettingsRequest>('put', '*/settings/vpn');
+    const user = userEvent.setup();
+    renderApp('/settings/torrents');
+    const form = await vpnForm();
+
+    await user.click(await within(form).findByRole('radio', { name: /SOCKS5 proxy/ }));
+    expect(within(form).queryByLabelText('Clear the saved password when I save')).not.toBeInTheDocument();
+    await user.type(within(form).getByLabelText('Proxy host'), 'socks.vpn.example');
+    await user.type(within(form).getByLabelText('Proxy port'), '1080');
+    await user.type(within(form).getByLabelText('Password (optional)'), 'hunter22');
+    await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
+    expect(await within(form).findByText('A password is saved. Leave this empty to keep it.')).toBeInTheDocument();
+
+    await user.click(within(form).getByLabelText('Clear the saved password when I save'));
+    expect(within(form).getByLabelText('Password (optional)')).toBeDisabled();
+    await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
+    await waitFor(() => { expect(sent).toHaveLength(2); });
+    expect(sent.at(-1)).toHaveProperty('socksPassword', '');
+    await waitFor(() => {
+      expect(within(form).queryByText('A password is saved. Leave this empty to keep it.')).not.toBeInTheDocument();
+    });
+    expect(within(form).queryByLabelText('Clear the saved password when I save')).not.toBeInTheDocument();
+  });
+
   it('refuses an adapter the server no longer lists, on its field', async () => {
     server.use(
       http.get('*/settings/vpn', () =>

@@ -17,8 +17,9 @@ type PathMode = VpnSettingsRequest['mode'];
 /**
  * The torrent network path (SPEC §7.8): a VPN network interface or a SOCKS5 proxy, saved through `PUT /settings/vpn`.
  * Settings → Torrents and VPN and the setup wizard's VPN step share it; `extra` sits beside Save (the wizard's Skip).
+ * `leakCheck` adds the leak-check interval and address, which only Settings offers.
  */
-export function VpnPathForm({ onSaved, extra }: { onSaved?: () => void; extra?: ReactNode }) {
+export function VpnPathForm({ onSaved, extra, leakCheck = false }: { onSaved?: () => void; extra?: ReactNode; leakCheck?: boolean }) {
   const settings = useGetVpnSettings();
   const interfaces = useListNetworkInterfaces();
   const failed = settings.error ?? interfaces.error;
@@ -38,6 +39,7 @@ export function VpnPathForm({ onSaved, extra }: { onSaved?: () => void; extra?: 
       onRefresh={() => void interfaces.refetch()}
       onSaved={onSaved}
       extra={extra}
+      leakCheck={leakCheck}
     />
   );
 }
@@ -56,6 +58,7 @@ function PathFields({
   onRefresh,
   onSaved,
   extra,
+  leakCheck,
 }: {
   settings: VpnSettings;
   interfaces: NetworkInterface[];
@@ -63,6 +66,7 @@ function PathFields({
   onRefresh: () => void;
   onSaved?: () => void;
   extra?: ReactNode;
+  leakCheck: boolean;
 }) {
   const queryClient = useQueryClient();
   const save = useSetVpnSettings();
@@ -72,6 +76,9 @@ function PathFields({
   const [socksPort, setSocksPort] = useState(settings.socksPort?.toString() ?? '');
   const [socksUsername, setSocksUsername] = useState(settings.socksUsername ?? '');
   const [socksPassword, setSocksPassword] = useState('');
+  const [clearPassword, setClearPassword] = useState(false);
+  const [interval, setLeakInterval] = useState(settings.leakCheckIntervalSeconds.toString());
+  const [leakCheckUrl, setLeakCheckUrl] = useState(settings.leakCheckUrl);
   const [saved, setSaved] = useState(false);
 
   const usable = interfaces.filter((adapter) => ipv4(adapter).length > 0);
@@ -89,7 +96,7 @@ function PathFields({
 
   const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data: VpnSettingsRequest =
+    const path: VpnSettingsRequest =
       mode === 'interface'
         ? { mode, interfaceId }
         : {
@@ -97,9 +104,16 @@ function PathFields({
             socksHost: socksHost.trim(),
             ...(socksPort.trim() === '' ? {} : { socksPort: Number(socksPort) }),
             socksUsername: socksUsername.trim(),
-            // Left out keeps the saved password (SPEC §9: it's never sent back to fill the field).
-            ...(socksPassword === '' ? {} : { socksPassword }),
+            // Left out keeps the saved password (SPEC §9: it's never sent back to fill the field); empty clears it.
+            ...(clearPassword ? { socksPassword: '' } : socksPassword === '' ? {} : { socksPassword }),
           };
+    // Sent only when changed, as absent keeps the saved value; an empty address restores the default.
+    const url = leakCheckUrl.trim();
+    const data: VpnSettingsRequest = {
+      ...path,
+      ...(interval.trim() === settings.leakCheckIntervalSeconds.toString() ? {} : { leakCheckIntervalSeconds: Number(interval) }),
+      ...(url === settings.leakCheckUrl ? {} : { leakCheckUrl: url }),
+    };
     save.mutate(
       { data },
       {
@@ -107,6 +121,9 @@ function PathFields({
           queryClient.setQueryData(getGetVpnSettingsQueryKey(), stored);
           void queryClient.invalidateQueries({ queryKey: getGetVpnStatusQueryKey() });
           setSocksPassword('');
+          setClearPassword(false);
+          setLeakInterval(stored.leakCheckIntervalSeconds.toString());
+          setLeakCheckUrl(stored.leakCheckUrl);
           setSaved(true);
           onSaved?.();
         },
@@ -200,11 +217,65 @@ function PathFields({
               name="socksPassword"
               autoComplete="new-password"
               value={socksPassword}
+              disabled={clearPassword}
               onChange={(e) => { edit(setSocksPassword)(e.target.value); }}
               className={inputClass}
             />
           </Field>
+          {settings.socksPasswordSet && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                name="clearSocksPassword"
+                checked={clearPassword}
+                onChange={(e) => {
+                  setClearPassword(e.target.checked);
+                  setSocksPassword('');
+                  setSaved(false);
+                }}
+              />
+              Clear the saved password when I save
+            </label>
+          )}
         </>
+      )}
+
+      {leakCheck && (
+        <fieldset className="flex flex-col gap-4">
+          <legend className="mb-2 text-sm text-fg-muted">Leak check</legend>
+          <Field
+            label="Check every (seconds)"
+            field="leakCheckIntervalSeconds"
+            errors={errors}
+            hint="From 60 seconds to 86400 (24 hours). MediaMan compares its public address with your real one this often."
+          >
+            <input
+              name="leakCheckIntervalSeconds"
+              type="number"
+              inputMode="numeric"
+              min={60}
+              max={86400}
+              value={interval}
+              onChange={(e) => { edit(setLeakInterval)(e.target.value); }}
+              className={inputClass}
+            />
+          </Field>
+          <Field
+            label="Leak-check address"
+            field="leakCheckUrl"
+            errors={errors}
+            hint="A web address that answers with the caller's IPv4 address as plain text. Leave it empty to use https://api.ipify.org."
+          >
+            <input
+              name="leakCheckUrl"
+              type="url"
+              autoComplete="off"
+              value={leakCheckUrl}
+              onChange={(e) => { edit(setLeakCheckUrl)(e.target.value); }}
+              className={inputClass}
+            />
+          </Field>
+        </fieldset>
       )}
 
       <div className="flex gap-2">

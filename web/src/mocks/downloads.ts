@@ -145,6 +145,13 @@ export function createDownloadsStore() {
         if ((body.socksHost ?? '') === '') errors.socksHost = ['Enter the proxy host.'];
         if (body.socksPort === undefined) errors.socksPort = ['Enter the proxy port, from 1 to 65535.'];
       }
+      const interval = body.leakCheckIntervalSeconds;
+      if (interval !== undefined && !(Number.isInteger(interval) && interval >= 60 && interval <= 86400)) {
+        errors.leakCheckIntervalSeconds = ['Check for leaks every 60 seconds to every 24 hours (86400 seconds).'];
+      }
+      if (body.leakCheckUrl !== undefined && body.leakCheckUrl !== '' && !/^https?:\/\/[^\s/]+/.test(body.leakCheckUrl)) {
+        errors.leakCheckUrl = ['Enter a full http or https address, or leave it empty to use https://api.ipify.org.'];
+      }
       if (Object.keys(errors).length > 0) {
         return problem({ title: 'Check the VPN settings.', status: 400, code: 'bad_request', action: 'Fix the marked fields, then save.', errors });
       }
@@ -159,6 +166,12 @@ export function createDownloadsStore() {
               socksUsername: body.socksUsername === '' ? undefined : body.socksUsername,
               socksPassword: body.socksPassword ?? vpnSettings.socksPassword,
             };
+      vpnSettings = {
+        ...vpnSettings,
+        leakCheckIntervalSeconds: interval ?? vpnSettings.leakCheckIntervalSeconds,
+        leakCheckUrl:
+          body.leakCheckUrl === undefined ? vpnSettings.leakCheckUrl : body.leakCheckUrl === '' ? 'https://api.ipify.org' : body.leakCheckUrl,
+      };
       vpn = { state: 'checking', mode: body.mode };
       return HttpResponse.json(publicVpnSettings());
     }),
