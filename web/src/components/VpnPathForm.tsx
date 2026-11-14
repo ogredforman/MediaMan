@@ -80,6 +80,7 @@ function PathFields({
   const [interval, setLeakInterval] = useState(settings.leakCheckIntervalSeconds.toString());
   const [leakCheckUrl, setLeakCheckUrl] = useState(settings.leakCheckUrl);
   const [saved, setSaved] = useState(false);
+  const [missingInterval, setMissingInterval] = useState(false);
 
   const usable = interfaces.filter((adapter) => ipv4(adapter).length > 0);
   // A saved adapter that isn't usable now (the VPN is disconnected) stays choosable, marked as missing.
@@ -96,6 +97,11 @@ function PathFields({
 
   const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // Number('') is 0, which the server would only reject as out of range.
+    if (interval.trim() === '') {
+      setMissingInterval(true);
+      return;
+    }
     const path: VpnSettingsRequest =
       mode === 'interface'
         ? { mode, interfaceId }
@@ -246,7 +252,7 @@ function PathFields({
           <Field
             label="Check every (seconds)"
             field="leakCheckIntervalSeconds"
-            errors={errors}
+            errors={missingInterval ? { ...errors, leakCheckIntervalSeconds: ['Enter how often to check, in seconds'] } : errors}
             hint="From 60 seconds to 86400 (24 hours). MediaMan compares its public address with your real one this often."
           >
             <input
@@ -256,7 +262,10 @@ function PathFields({
               min={60}
               max={86400}
               value={interval}
-              onChange={(e) => { edit(setLeakInterval)(e.target.value); }}
+              onChange={(e) => {
+                edit(setLeakInterval)(e.target.value);
+                setMissingInterval(false);
+              }}
               className={inputClass}
             />
           </Field>

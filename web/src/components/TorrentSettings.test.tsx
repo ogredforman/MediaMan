@@ -117,7 +117,12 @@ describe('Settings → Torrents and VPN', () => {
     expect(address).toHaveValue('https://api.ipify.org');
 
     await user.clear(interval);
+    await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
+    expect(await within(form).findByText('Enter how often to check, in seconds')).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+
     await user.type(interval, '30');
+    expect(within(form).queryByText('Enter how often to check, in seconds')).not.toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
     expect(await within(form).findByText(/Check for leaks every 60 seconds/)).toBeInTheDocument();
 
