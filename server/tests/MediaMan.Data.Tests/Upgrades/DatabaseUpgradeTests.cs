@@ -71,7 +71,7 @@ public class DatabaseUpgradeTests
 
         var result = await UpgradeAsync(db);
 
-        result.Applied.Should().Equal("20261011224526_AddMediaFileAddedAt", "20261030072714_AddPasswordPolicy", "20261101061433_AddSubtitlesOnByDefault", "20261101064013_AddTrackPreferences", "20261102170459_AddLibraryDownloadPath", "20261103073840_AddDownloadFileImportPath", "20261103100532_AddDownloadPrioritizeFirstEpisodes", "20261106005128_AddDownloadLibraryId", "20261111022248_AddDownloadFileAwaitingMove");
+        result.Applied.Should().Equal("20261011224526_AddMediaFileAddedAt", "20261030072714_AddPasswordPolicy", "20261101061433_AddSubtitlesOnByDefault", "20261101064013_AddTrackPreferences", "20261102170459_AddLibraryDownloadPath", "20261103073840_AddDownloadFileImportPath", "20261103100532_AddDownloadPrioritizeFirstEpisodes", "20261106005128_AddDownloadLibraryId", "20261111022248_AddDownloadFileAwaitingMove", "20261114113955_AddVpnInterfaceName");
         result.BackupPath.Should().Be(Path.Combine(BackupsOf(db), $"mediaman-20260101-000000Z-before-{VersionPreferences}.db"));
         File.Exists(result.BackupPath + ".partial").Should().BeFalse();
         using (var backup = OpenRaw(result.BackupPath!))

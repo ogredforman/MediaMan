@@ -661,6 +661,11 @@ export interface VpnSettings {
   mode?: VpnMode;
   /** The adapter torrent traffic is bound to in `interface` mode (`NetworkInterface.id`). */
   interfaceId?: string;
+  /**
+     * The adapter's `NetworkInterface.name` when the path was saved, so it can be named while the adapter is gone
+     * (the VPN is off). Absent for paths saved before it was recorded.
+     */
+  interfaceName?: string;
   socksHost?: string;
   /**
      * @minimum 1

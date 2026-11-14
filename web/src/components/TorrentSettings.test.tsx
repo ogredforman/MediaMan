@@ -188,10 +188,29 @@ describe('Settings → Torrents and VPN', () => {
     renderApp('/settings/torrents');
     const form = await vpnForm();
 
-    // Gone from the list, so there's no name; a raw adapter id means nothing to people.
+    // Gone from the list and saved before names were, so there's no name; a raw adapter id means nothing to people.
     expect(await within(form).findByRole('option', { name: 'Your saved adapter (not connected now)' })).toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Save VPN path' }));
     expect(await within(form).findByText(/Choose one of the network adapters this server has now/)).toBeInTheDocument();
+  });
+
+  it('names a saved adapter the server no longer lists by the name saved with it', async () => {
+    server.use(
+      http.get('*/settings/vpn', () =>
+        HttpResponse.json({
+          mode: 'interface',
+          interfaceId: 'gone',
+          interfaceName: 'Mullvad WireGuard',
+          socksPasswordSet: false,
+          leakCheckIntervalSeconds: 300,
+          leakCheckUrl: 'https://api.ipify.org',
+        }),
+      ),
+    );
+    renderApp('/settings/torrents');
+    const form = await vpnForm();
+
+    expect(await within(form).findByRole('option', { name: 'Mullvad WireGuard (not connected now)' })).toBeInTheDocument();
   });
 
   it('names a saved adapter the server lists but that has no IPv4 address now', async () => {

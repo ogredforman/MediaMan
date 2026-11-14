@@ -12,6 +12,7 @@ namespace MediaMan.Server.Torrents;
 public sealed record VpnSettings(
     string? Mode,
     string? InterfaceId,
+    string? InterfaceName,
     string? SocksHost,
     int? SocksPort,
     string? SocksUsername,
@@ -146,6 +147,8 @@ public sealed class VpnSettingsService(
         {
             config.Mode = VpnMode.Interface;
             config.InterfaceId = request.InterfaceId;
+            // From the server's own list (Validate required the id there), never from the client.
+            config.InterfaceName = interfaces.Get(request.InterfaceId!)?.Name;
         }
         else
         {
@@ -244,6 +247,7 @@ public sealed class VpnSettingsService(
     private VpnSettings ToDto(VpnConfig? config) => new(
         config is null ? null : Wire.Name(config.Mode),
         config?.InterfaceId,
+        config?.InterfaceName,
         config?.SocksHost,
         config?.SocksPort,
         config?.SocksUsername,

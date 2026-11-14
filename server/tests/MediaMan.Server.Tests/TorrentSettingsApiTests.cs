@@ -75,6 +75,7 @@ public sealed class TorrentSettingsApiTests : IAsyncLifetime
         var saved = await PutAsync("/settings/vpn", new { mode = "interface", interfaceId = Vpn });
         saved.GetProperty("mode").GetString().Should().Be("interface");
         saved.GetProperty("interfaceId").GetString().Should().Be(Vpn);
+        saved.GetProperty("interfaceName").GetString().Should().Be("WireGuard");
 
         using var queued = await _client.PostAsync(new Uri("/vpn/leak-check", UriKind.Relative), null, Ct);
         queued.StatusCode.Should().Be(HttpStatusCode.Accepted);
@@ -195,6 +196,17 @@ public sealed class TorrentSettingsApiTests : IAsyncLifetime
 
         await Gate.TickAsync(Ct);
         Gate.Current.State.Should().Be("healthy", "the check runs at once instead of in a minute");
+    }
+
+    [Fact]
+    public async Task A_saved_adapter_keeps_its_name_after_it_leaves_the_interface_list()
+    {
+        await PutAsync("/settings/vpn", new { mode = "interface", interfaceId = Vpn });
+        _factory.NetworkInterfaces.Remove(Vpn);
+
+        var settings = await GetAsync("/settings/vpn");
+        settings.GetProperty("interfaceId").GetString().Should().Be(Vpn);
+        settings.GetProperty("interfaceName").GetString().Should().Be("WireGuard", "the VPN is off, but people still need to know which adapter it was");
     }
 
     [Fact]

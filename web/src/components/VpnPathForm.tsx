@@ -85,8 +85,9 @@ function PathFields({
   const usable = interfaces.filter((adapter) => ipv4(adapter).length > 0);
   // A saved adapter that isn't usable now (the VPN is disconnected) stays choosable, marked as missing.
   const missing = interfaceId !== '' && !usable.some((adapter) => adapter.id === interfaceId);
-  // Named while the server still lists it (down, no IPv4); an adapter gone entirely has only its id, a GUID on Windows.
-  const missingName = interfaces.find((adapter) => adapter.id === interfaceId)?.name ?? 'Your saved adapter';
+  // Named from the live list while the server still has it (down, no IPv4), else by the name saved with it.
+  const missingName =
+    interfaces.find((adapter) => adapter.id === interfaceId)?.name ?? settings.interfaceName ?? 'Your saved adapter';
   const errors = save.isError ? (save.error.problem.errors ?? {}) : {};
   const fieldProblem = save.isError && save.error.problem.errors !== undefined;
 

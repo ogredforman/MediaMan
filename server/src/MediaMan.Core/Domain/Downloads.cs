@@ -106,6 +106,10 @@ public class VpnConfig
 {
     public VpnMode Mode { get; set; }
     public string? InterfaceId { get; set; }
+
+    /// <summary>The adapter's name when it was saved, so a VPN that is off (its adapter gone) is still named.</summary>
+    public string? InterfaceName { get; set; }
+
     public string? SocksHost { get; set; }
     public int? SocksPort { get; set; }
     public string? SocksUsername { get; set; }

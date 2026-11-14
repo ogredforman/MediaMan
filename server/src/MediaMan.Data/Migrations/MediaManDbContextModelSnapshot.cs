@@ -885,6 +885,9 @@ namespace MediaMan.Data.Migrations
                     b.Property<string>("InterfaceId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("InterfaceName")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("LeakCheckIntervalSeconds")
                         .HasColumnType("INTEGER");
 

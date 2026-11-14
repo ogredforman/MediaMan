@@ -2805,6 +2805,11 @@ components:
         interfaceId:
           type: string
           description: The adapter torrent traffic is bound to in `interface` mode (`NetworkInterface.id`).
+        interfaceName:
+          type: string
+          description: |
+            The adapter's `NetworkInterface.name` when the path was saved, so it can be named while the adapter is gone
+            (the VPN is off). Absent for paths saved before it was recorded.
         socksHost:
           type: string
         socksPort:

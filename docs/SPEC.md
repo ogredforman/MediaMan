@@ -124,7 +124,7 @@ The design must not preclude:
 | Download | A torrent being downloaded or seeded | id, infoHash, name, state, progress, savePath, targetTitleId? (FK to Title), requestedBy, seedRatioLimit?, seedTimeLimit? |
 | DownloadFile | A file inside a Download | downloadId, path, sizeBytes, priority, skipped, dangerous, importPath, awaitingMove (placed but not hardlinked: moved once seeding ends) |
 | DownloadRequest | A user asking for a download | id, userId, titleRef, release, filter, status (Pending/Approved/Denied), decidedBy |
-| VpnConfig | The torrent network path | mode (Interface/Socks5/None-Accepted), interfaceId?, socksHost/Port/creds?, leakCheckIntervalSeconds |
+| VpnConfig | The torrent network path | mode (Interface/Socks5/None-Accepted), interfaceId?, interfaceName?, socksHost/Port/creds?, leakCheckIntervalSeconds |
 | Setting | Server-wide key/value (including the password policy, the remote access switch and trusted proxies) | key, value |
 | IpBan | A client address banned after repeated abuse (7.11) | id, address, reason, strikes, bannedUntil, createdAt |
 | AuditEvent | A security-relevant action | id, userId, action, target, at |
