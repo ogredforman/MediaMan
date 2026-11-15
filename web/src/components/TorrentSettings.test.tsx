@@ -228,6 +228,26 @@ describe('Settings → Torrents and VPN', () => {
       expect(within(form).getByRole('combobox', { name: 'Network interface' })).toHaveValue('mullvad');
     });
 
+    it('ignores an adapter that is down, even with an address, and hides the refresh button while polling', async () => {
+      let list = [ethernet];
+      const served = adapters(() => list);
+      const user = userEvent.setup();
+      renderApp('/settings/torrents');
+      const form = await vpnForm();
+
+      await user.click(await within(form).findByRole('button', { name: 'Detect my VPN' }));
+      expect(within(form).queryByRole('button', { name: 'Refresh the list' })).not.toBeInTheDocument();
+      list = [ethernet, { ...proton, isUp: false }];
+      const seen = served.count;
+      await waitFor(() => { expect(served.count).toBeGreaterThan(seen + 1); }, wait);
+      expect(within(form).queryByText(/^Found /)).not.toBeInTheDocument();
+      list = [ethernet, proton];
+
+      expect(await within(form).findByText('Found Ethernet 4. Save the VPN path to use it.', {}, wait)).toBeInTheDocument();
+      expect(within(form).getByRole('combobox', { name: 'Network interface' })).toHaveValue('proton');
+      expect(within(form).getByRole('button', { name: 'Refresh the list' })).toBeInTheDocument();
+    });
+
     it('suggests adapters named like a VPN, and stops when asked', async () => {
       adapters(() => [ethernet, mullvad]);
       const user = userEvent.setup();

@@ -90,6 +90,8 @@ function PathFields({
 
   const usable = interfaces.filter((adapter) => ipv4(adapter).length > 0);
   const suggested = usable.filter((adapter) => adapter.likelyVpn);
+  // Detection ignores a down adapter that keeps its address, so it can't be taken for the one that appeared.
+  const detectable = usable.filter((adapter) => adapter.isUp);
 
   const choose = (adapter: NetworkInterface) => {
     setInterfaceId(adapter.id);
@@ -108,12 +110,12 @@ function PathFields({
   const [checkedList, setCheckedList] = useState(interfaces);
   if (detectSeen !== null && checkedList !== interfaces) {
     setCheckedList(interfaces);
-    const appeared = usable.find((adapter) => !detectSeen.has(adapter.id));
+    const appeared = detectable.find((adapter) => !detectSeen.has(adapter.id));
     if (appeared !== undefined) {
       choose(appeared);
-    } else if (usable.length < detectSeen.size) {
+    } else if (detectable.length < detectSeen.size) {
       // An adapter that dropped out (the VPN turned off) counts as new when it comes back.
-      setDetectSeen(new Set(usable.map((adapter) => adapter.id)));
+      setDetectSeen(new Set(detectable.map((adapter) => adapter.id)));
     }
   }
   // A saved adapter that isn't usable now (the VPN is disconnected) stays choosable, marked as missing.
@@ -225,16 +227,19 @@ function PathFields({
                 type="button"
                 onClick={() => {
                   setDetected(null);
-                  setDetectSeen(new Set(usable.map((adapter) => adapter.id)));
+                  setDetectSeen(new Set(detectable.map((adapter) => adapter.id)));
                 }}
                 className={`${buttonClass} bg-bg`}
               >
                 Detect my VPN
               </button>
             )}
-            <button type="button" onClick={() => void onRefresh()} disabled={refreshing} className={`${buttonClass} bg-bg`}>
-              {refreshing ? 'Refreshing…' : 'Refresh the list'}
-            </button>
+            {/* Detecting refreshes the list itself, every second. */}
+            {detectSeen === null && (
+              <button type="button" onClick={() => void onRefresh()} disabled={refreshing} className={`${buttonClass} bg-bg`}>
+                {refreshing ? 'Refreshing…' : 'Refresh the list'}
+              </button>
+            )}
           </div>
           {detectSeen !== null && (
             <div className="flex flex-col gap-2 rounded-card bg-bg p-3">
