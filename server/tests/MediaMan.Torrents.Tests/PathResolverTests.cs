@@ -75,6 +75,16 @@ public sealed class PathResolverTests
     }
 
     [Fact]
+    public async Task An_all_digit_name_is_looked_up_not_taken_as_an_address()
+    {
+        var resolver = new PathResolver(new TorrentNetworkConfig(VpnMode.Interface, Swarm.Leecher, null), new ConnectionAudit());
+
+        var lookup = () => resolver.ResolveAsync("123", Ct);
+
+        await lookup.Should().ThrowAsync<IOException>("IPAddress.TryParse alone reads 123 as 0.0.0.123");
+    }
+
+    [Fact]
     public void A_malformed_answer_is_an_error_not_a_crash()
     {
         var query = PathResolver.Query("tracker.test", 7);

@@ -28,14 +28,16 @@ internal static class DhtBootstrap
 
     /// <summary>
     /// Points MonoTorrent's fallback at our routers and seeds <paramref name="cacheDirectory"/> when its cache is thin.
-    /// Network failures only cost the seeding: DHT then starts from the cache or the fallback, as before. A name that can't
-    /// be looked up over the path is skipped, never sent to the OS resolver (SPEC §7.8).
+    /// Network failures only cost the seeding: DHT then starts from the cache, plus MonoTorrent's stock fallback in opt-out
+    /// mode; in Interface mode it has no fallback. A name that can't be looked up over the path is skipped, never sent to
+    /// the OS resolver (SPEC §7.8).
     /// </summary>
     public static async Task PrepareAsync(IPAddress bind, PathResolver names, string cacheDirectory, ConnectionAudit audit, CancellationToken ct)
     {
         // Before any lookup: with no fallback set, MonoTorrent looks up router.bittorrent.com through the OS resolver itself.
-        // A broken patch throws and stops the engine start rather than let that lookup leave outside the path.
-        UseAsFallback([]);
+        // That's fine in opt-out mode (so restore it, undoing an earlier Interface-mode start); elsewhere clear it. A broken
+        // patch throws and stops the engine start rather than let that lookup leave outside the path.
+        UseAsFallback(names.UsesOsResolver ? null : []);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20)); // never hold up the engine start for long
         try
@@ -92,11 +94,11 @@ internal static class DhtBootstrap
     }
 
     /// <summary>
-    /// Replaces MonoTorrent's single fallback router with <paramref name="routers"/>.
+    /// Replaces MonoTorrent's single fallback router with <paramref name="routers"/>; null restores its stock lookup.
     /// shortcut: reflection into MonoTorrent 3.0.2 internals (InitialiseTask.BootstrapNodes), pinned by
     /// DhtBootstrapTests; drop it once MonoTorrent takes a configurable router list upstream.
     /// </summary>
-    public static void UseAsFallback(IReadOnlyList<IPEndPoint> routers)
+    public static void UseAsFallback(IReadOnlyList<IPEndPoint>? routers)
     {
         const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
         var asm = typeof(MonoTorrent.Dht.DhtEngine).Assembly;
@@ -111,6 +113,12 @@ internal static class DhtBootstrap
                 "MonoTorrent's DHT internals changed, so the router patch (built for MonoTorrent 3.0.2) can't apply. Update DhtBootstrap.UseAsFallback for this MonoTorrent version.");
         }
 
+        if (routers is null)
+        {
+            property.SetValue(null, null);
+            return;
+        }
+
         var nodes = Array.CreateInstance(nodeType, routers.Count);
         for (var i = 0; i < routers.Count; i++)
         {
@@ -120,12 +128,16 @@ internal static class DhtBootstrap
         property.SetValue(null, nodes);
     }
 
-    /// <summary>The endpoints MonoTorrent falls back to now, for tests.</summary>
-    public static IReadOnlyList<IPEndPoint> CurrentFallback()
+    /// <summary>The endpoints MonoTorrent falls back to now, or null for its stock lookup; for tests.</summary>
+    public static IReadOnlyList<IPEndPoint>? CurrentFallback()
     {
         const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
         var asm = typeof(MonoTorrent.Dht.DhtEngine).Assembly;
-        var nodes = (Array)asm.GetType("MonoTorrent.Dht.Tasks.InitialiseTask", throwOnError: true)!.GetProperty("BootstrapNodes", Any)!.GetValue(null)!;
+        if (asm.GetType("MonoTorrent.Dht.Tasks.InitialiseTask", throwOnError: true)!.GetProperty("BootstrapNodes", Any)!.GetValue(null) is not Array nodes)
+        {
+            return null;
+        }
+
         var endPoint = asm.GetType("MonoTorrent.Dht.Node", throwOnError: true)!.GetProperty("EndPoint", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!;
         return [.. nodes.Cast<object>().Select(n => (IPEndPoint)endPoint.GetValue(n)!)];
     }

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
@@ -20,10 +21,15 @@ internal sealed class PathResolver(TorrentNetworkConfig net, ConnectionAudit aud
 
     private static readonly TimeSpan _wait = TimeSpan.FromSeconds(2);
 
+    /// <summary>True in opt-out mode, where names go to the OS resolver.</summary>
+    public bool UsesOsResolver => net.Mode == VpnMode.NoneAccepted;
+
     /// <summary>The IPv4 addresses of <paramref name="host"/>; empty when the name doesn't exist. Throws <see cref="IOException"/> when it can't be looked up.</summary>
     public async Task<IPAddress[]> ResolveAsync(string host, CancellationToken ct)
     {
-        if (IPAddress.TryParse(host.Trim('[', ']'), out var literal))
+        var bare = host.Trim('[', ']');
+        // An IPv4 literal must round-trip: TryParse (and Uri.CheckHostName) take an all-digit name such as "123" as 0.0.0.123
+        if (IPAddress.TryParse(bare, out var literal) && (literal.AddressFamily == AddressFamily.InterNetworkV6 || literal.ToString() == bare))
         {
             return [literal];
         }
@@ -38,7 +44,7 @@ internal sealed class PathResolver(TorrentNetworkConfig net, ConnectionAudit aud
             throw new IOException(NoDnsServer);
         }
 
-        var id = (ushort)Random.Shared.Next(ushort.MaxValue + 1);
+        var id = (ushort)RandomNumberGenerator.GetInt32(ushort.MaxValue + 1);
         var query = Query(host, id);
         var bind = PathFactories.BindAddressOf(net);
         IOException? failure = null;

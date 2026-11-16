@@ -25,6 +25,10 @@ public sealed class DhtBootstrapTests
         DhtBootstrap.UseAsFallback(routers);
 
         DhtBootstrap.CurrentFallback().Should().Equal(routers);
+
+        DhtBootstrap.UseAsFallback(null);
+
+        DhtBootstrap.CurrentFallback().Should().BeNull("null puts back MonoTorrent's stock lookup, which opt-out mode keeps");
     }
 
     [Fact]
