@@ -29,12 +29,19 @@ internal sealed class Swarm : IAsyncDisposable
     private readonly ConcurrentQueue<IPAddress> _announcers = new();
     private readonly ConcurrentQueue<IPAddress> _seederPeers = new();
     private IDisposable? _tracker;
+    private FakeDnsServer? _dns;
 
     private Swarm(string root) => Root = root;
 
     public string Root { get; }
 
     public string AnnounceUrl { get; private set; } = "";
+
+    /// <summary>The DNS server that names the tracker when the swarm started with a tracker host; null otherwise.</summary>
+    public FakeDnsServer? Dns => _dns;
+
+    /// <summary>The Interface-mode path bound to <paramref name="bind"/>, with <see cref="Dns"/> as its VPN DNS server.</summary>
+    public TorrentNetworkConfig PathFor(IPAddress bind) => new(VpnMode.Interface, bind, null, _dns is null ? null : [_dns.EndPoint]);
 
     public MonoTorrentEngine SeederEngine { get; private set; } = null!;
 
@@ -83,17 +90,26 @@ internal sealed class Swarm : IAsyncDisposable
         return port;
     }
 
-    /// <summary>Starts the tracker (HTTP, or UDP with <paramref name="udp"/>) and a seeder holding <paramref name="fileSizes"/>.</summary>
-    public static async Task<Swarm> StartAsync(string root, CancellationToken ct, bool udp = false, double? seedRatioLimit = null, params int[] fileSizes)
+    /// <summary>
+    /// Starts the tracker (HTTP, or UDP with <paramref name="udp"/>) and a seeder holding <paramref name="fileSizes"/>. With
+    /// <paramref name="trackerHost"/> the announce URL names the tracker by that host, which <see cref="Dns"/> resolves.
+    /// </summary>
+    public static async Task<Swarm> StartAsync(string root, CancellationToken ct, bool udp = false, double? seedRatioLimit = null, string? trackerHost = null, params int[] fileSizes)
     {
         SkipUnlessLoopbackAddresses();
         var swarm = new Swarm(root);
+        if (trackerHost is not null)
+        {
+            swarm._dns = new FakeDnsServer().Answer(trackerHost, IPAddress.Loopback);
+        }
+
+        var host = trackerHost ?? "127.0.0.1";
         if (udp)
         {
             // MonoTorrent's UDP tracker server swaps BEP 15's started and stopped event codes, so it can't serve a correct client.
             var tracker = new Bep15Tracker(swarm._announcers);
             swarm._tracker = tracker;
-            swarm.AnnounceUrl = $"udp://127.0.0.1:{tracker.Port}";
+            swarm.AnnounceUrl = $"udp://{host}:{tracker.Port}";
         }
         else
         {
@@ -104,7 +120,7 @@ internal sealed class Swarm : IAsyncDisposable
             listener.Start();
             tracker.PeerAnnounced += (_, e) => swarm._announcers.Enqueue(e.Peer.ClientAddress.Address);
             swarm._tracker = new Disposables(listener.Stop, tracker.Dispose);
-            swarm.AnnounceUrl = $"http://127.0.0.1:{port}/announce";
+            swarm.AnnounceUrl = $"http://{host}:{port}/announce";
         }
 
         await swarm.SeedAsync(fileSizes.Length == 0 ? [256 * 1024, 256 * 1024] : fileSizes, seedRatioLimit, ct);
@@ -154,6 +170,7 @@ internal sealed class Swarm : IAsyncDisposable
         }
 
         _tracker?.Dispose();
+        _dns?.Dispose();
     }
 
     private sealed class Disposables(params Action[] actions) : IDisposable
@@ -192,7 +209,7 @@ internal sealed class Swarm : IAsyncDisposable
                 EnableDht = false,
             },
             SeederClock);
-        await SeederEngine.StartAsync(new TorrentNetworkConfig(VpnMode.Interface, Seeder, null), ct);
+        await SeederEngine.StartAsync(PathFor(Seeder), ct);
         var handle = await SeederEngine.AddAsync(
             new TorrentFile(Torrent), new AddOptions { SavePath = seedRoot, SeedRatioLimit = seedRatioLimit }, ct);
         Hash = handle.InfoHash;

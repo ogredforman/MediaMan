@@ -66,8 +66,18 @@ public interface IPublicIpProbe
 /// <summary>
 /// The network path handed to the engine. <see cref="BindAddress"/> is the VPN interface address in
 /// <see cref="VpnMode.Interface"/> mode; <see cref="Socks"/> is set in <see cref="VpnMode.Socks5"/> mode.
+/// <see cref="DnsServers"/> (Interface mode) are the DNS servers only the VPN adapter lists: tracker and DHT router names
+/// are looked up there from the bound address, and with none they aren't looked up at all (SPEC §7.8).
 /// </summary>
-public sealed record TorrentNetworkConfig(VpnMode Mode, IPAddress? BindAddress, Socks5Proxy? Socks);
+public sealed record TorrentNetworkConfig(VpnMode Mode, IPAddress? BindAddress, Socks5Proxy? Socks, IReadOnlyList<IPEndPoint>? DnsServers = null)
+{
+    // By value, so the VPN gate sees an unchanged path as unchanged rather than restarting the engine on every check.
+    public bool Equals(TorrentNetworkConfig? other) =>
+        other is not null && Mode == other.Mode && Equals(BindAddress, other.BindAddress) && Equals(Socks, other.Socks)
+        && (DnsServers ?? []).SequenceEqual(other.DnsServers ?? []);
+
+    public override int GetHashCode() => HashCode.Combine(Mode, BindAddress, Socks, DnsServers?.Count ?? 0);
+}
 
 /// <summary>SOCKS5 proxy settings. <see cref="ToString"/> redacts the password so it can never reach a log (SPEC §9).</summary>
 public sealed record Socks5Proxy(string Host, int Port, string? Username, string? Password)
@@ -139,5 +149,8 @@ public enum TorrentEventKind
 
 public sealed record TorrentEvent(TorrentEventKind Kind, TorrentStatus Status);
 
-/// <summary>An adapter; <paramref name="Description"/> is the OS's longer label (on Windows the driver, e.g. "WireGuard Tunnel").</summary>
-public sealed record NetInterface(string Id, string Name, bool IsUp, IReadOnlyList<IPAddress> Addresses, string Description = "");
+/// <summary>
+/// An adapter; <paramref name="Description"/> is the OS's longer label (on Windows the driver, e.g. "WireGuard Tunnel"), and
+/// <paramref name="DnsServers"/> the DNS servers the OS lists for it.
+/// </summary>
+public sealed record NetInterface(string Id, string Name, bool IsUp, IReadOnlyList<IPAddress> Addresses, string Description = "", IReadOnlyList<IPAddress>? DnsServers = null);

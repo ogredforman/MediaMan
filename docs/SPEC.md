@@ -260,6 +260,12 @@ User 1─* SavedQualityProfile
    fetches failing means the leak-check service is down, and the state is kept.
 6. When the path is healthy again, the engine restarts on it (sockets bound to a vanished adapter never recover) and
    torrents resume automatically.
+7. Tracker and DHT router host names never go to a resolver outside the torrent path. In interface mode they are looked
+   up with DNS queries sent from the bound address to the VPN adapter's own DNS servers: its IPv4 servers that no other
+   adapter that's up lists, excluding loopback forwarders. If there is none, nothing is looked up: trackers named by host stay
+   offline (their error and the server log say to turn on the VPN app's DNS option) and DHT starts only from its node
+   cache. SOCKS5 sends names to the proxy; the opt-out uses the OS resolver. The leak-check endpoint's name isn't
+   torrent traffic and is resolved by the OS on both routes.
 
 ### 7.9 Download request
 
@@ -569,7 +575,7 @@ interface ITorrentEngine {
   event EventHandler<TorrentEvent> Changed;            // progress, completed, error
 }
 interface INetworkInterfaces {                          // OS network adapters
-  IReadOnlyList<NetInterface> List();
+  IReadOnlyList<NetInterface> List();                   // id, name, up, addresses, description, DNS servers
   NetInterface? Get(string id);                         // null if missing or down
 }
 interface IPublicIpProbe {                              // leak-check service

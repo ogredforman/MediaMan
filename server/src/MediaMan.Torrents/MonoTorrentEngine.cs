@@ -68,7 +68,7 @@ public sealed class MonoTorrentEngine(MonoTorrentEngineOptions options, IClock c
             var settings = Settings(net, bind);
             if (settings.DhtEndPoint is not null)
             {
-                await DhtBootstrap.PrepareAsync(bind, settings.CacheDirectory, Audit, ct);
+                await DhtBootstrap.PrepareAsync(bind, new PathResolver(net, Audit), settings.CacheDirectory, Audit, ct);
             }
 
             _engine = new ClientEngine(settings, PathFactories.Create(net, options.ListenPort, Audit));

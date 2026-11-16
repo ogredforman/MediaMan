@@ -114,6 +114,33 @@ public sealed class VpnGateTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_engine_gets_only_the_dns_servers_the_vpn_adapter_lists_alone()
+    {
+        IPAddress[] Ips(params string[] ips) => [.. ips.Select(IPAddress.Parse)];
+        Interfaces.Set(new NetInterface(Vpn, "WireGuard", true, [_vpnAddress], DnsServers: Ips("10.64.0.1", "192.168.1.1", "127.0.0.53", "fe80::1", "10.64.0.1")));
+        Interfaces.Set(new NetInterface("eth0", "Ethernet", true, [IPAddress.Parse("192.168.1.20")], DnsServers: Ips("192.168.1.1")));
+        Interfaces.Set(new NetInterface("old", "Old adapter", false, [], DnsServers: Ips("10.64.0.1")));
+        await SetInterfaceConfigAsync();
+
+        await _gate.TickAsync(Ct);
+
+        Engine.Started.Should().Equal(new TorrentNetworkConfig(VpnMode.Interface, _vpnAddress, null, [new IPEndPoint(IPAddress.Parse("10.64.0.1"), 53)]));
+    }
+
+    [Fact]
+    public void A_dns_server_another_adapter_also_lists_is_not_trusted_to_stay_in_the_tunnel()
+    {
+        // Linux reports /etc/resolv.conf for every adapter, so nothing there is the VPN's alone.
+        var shared = new[] { IPAddress.Parse("10.64.0.1") };
+        var vpn = new NetInterface("wg0", "wg0", true, [_vpnAddress], DnsServers: shared);
+        var lo = new NetInterface("lo", "lo", true, [IPAddress.Loopback], DnsServers: shared);
+
+        VpnGate.TunnelDnsServers(vpn, [vpn, lo]).Should().BeEmpty();
+        VpnGate.TunnelDnsServers(vpn, [vpn]).Should().Equal(new IPEndPoint(shared[0], 53));
+        VpnGate.TunnelDnsServers(vpn with { DnsServers = null }, [vpn]).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_missing_interface_pauses_every_torrent_within_five_seconds_and_its_return_restarts_on_the_new_address()
     {
         await SetInterfaceConfigAsync();

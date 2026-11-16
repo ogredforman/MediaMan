@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
+using MediaMan.Core.Domain;
+using MediaMan.Core.Modules;
 using MediaMan.Torrents.Network;
 using MonoTorrent.Client;
 
@@ -23,6 +25,22 @@ public sealed class DhtBootstrapTests
         DhtBootstrap.UseAsFallback(routers);
 
         DhtBootstrap.CurrentFallback().Should().Equal(routers);
+    }
+
+    [Fact]
+    public async Task Without_a_vpn_dns_server_the_routers_are_never_looked_up_and_MonoTorrent_gets_no_fallback_to_look_up_itself()
+    {
+        DhtBootstrap.UseAsFallback([new(IPAddress.Parse("192.0.2.1"), 6881)]);
+        var audit = new ConnectionAudit();
+        var cache = Path.Combine(Path.GetTempPath(), "mediaman-dht-" + Guid.NewGuid().ToString("N"));
+        var names = new PathResolver(new TorrentNetworkConfig(VpnMode.Interface, IPAddress.Loopback, null), audit);
+
+        await DhtBootstrap.PrepareAsync(IPAddress.Loopback, names, cache, audit, Ct);
+
+        DhtBootstrap.CurrentFallback().Should().BeEmpty("an empty list stops MonoTorrent resolving router.bittorrent.com through the OS");
+        audit[ConnectionAudit.Dns].Should().Be(0);
+        audit[ConnectionAudit.DhtBootstrap].Should().Be(0);
+        Directory.Exists(cache).Should().BeFalse();
     }
 
     [Fact]

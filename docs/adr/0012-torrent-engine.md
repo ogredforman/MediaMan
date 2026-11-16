@@ -62,8 +62,8 @@ Not covered:
 - uTP: MonoTorrent has no uTP, so there's no uTP traffic to leak. Peers that only speak uTP are unreachable.
 - DHT and UDP trackers over SOCKS5, which need UDP ASSOCIATE: in SOCKS5 mode they're off, and peer exchange
   plus HTTP trackers made up for it.
-- Tracker host names are resolved by the OS resolver in bind mode. On a full-tunnel VPN that also goes through
-  the tunnel; in SOCKS5 mode the proxy resolves them.
+- Tracker host names were resolved by the OS resolver in bind mode until PLAN 3.5.12 (see the addendum below); in
+  SOCKS5 mode the proxy resolves them.
 
 ## Options considered
 
@@ -102,3 +102,17 @@ or patched.
 - Found in 3.3: the engine copies its rate limits into the limiter every second tick (1 s), and ticks only while a
   torrent runs, so a newly started engine downloads unthrottled for up to its first second. Harmless on real
   links; the pause test throttles the seeder's upload instead.
+
+## Addendum (PLAN 3.5.12): names over the path
+
+On a split-tunnel VPN the OS resolver sends tracker and DHT router names out the default route. `Network/PathResolver`
+now looks them up with a hand-written A query (RFC 1035, about 100 lines, no new dependency) sent from a socket bound to
+the VPN address to the VPN adapter's own DNS servers. The VPN gate passes only the IPv4 servers no other up adapter
+lists, without loopback (SPEC §7.8 item 7). With none, nothing is looked up, by choice: a failed lookup costs trackers,
+a lookup through the OS could leave outside the tunnel. MonoTorrent 3.0.2 looks up `router.bittorrent.com` through
+the OS itself when its static bootstrap list is null, so `DhtBootstrap.PrepareAsync` sets it to an empty list before
+any lookup, and a patch that no longer applies stops the engine start instead of falling back.
+
+Rejected: DNS-over-HTTPS, because it needs a fixed third-party resolver, an outbound call SPEC §9 doesn't allow.
+Linux reports `/etc/resolv.conf` for every adapter, so there no server counts as the VPN's own until a DNS server can
+be entered by hand (Parked).

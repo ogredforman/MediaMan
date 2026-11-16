@@ -17,8 +17,9 @@ public sealed class SystemNetworkInterfaces : INetworkInterfaces
     // Linux reports loopback, WireGuard and tun adapters as Unknown rather than Up, yet they carry traffic once addressed.
     private static NetInterface ToNet(NetworkInterface n)
     {
-        IReadOnlyList<IPAddress> addresses = [.. n.GetIPProperties().UnicastAddresses.Select(a => a.Address)];
+        var properties = n.GetIPProperties();
+        IReadOnlyList<IPAddress> addresses = [.. properties.UnicastAddresses.Select(a => a.Address)];
         var isUp = n.OperationalStatus == OperationalStatus.Up || (n.OperationalStatus == OperationalStatus.Unknown && addresses.Count > 0);
-        return new(n.Id, n.Name, isUp, addresses, n.Description);
+        return new(n.Id, n.Name, isUp, addresses, n.Description, [.. properties.DnsAddresses]);
     }
 }

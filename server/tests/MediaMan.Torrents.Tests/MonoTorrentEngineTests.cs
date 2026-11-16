@@ -110,6 +110,40 @@ public sealed class MonoTorrentEngineTests : IDisposable
         engine.Audit[ConnectionAudit.UdpTracker].Should().BePositive();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_tracker_named_by_host_is_looked_up_at_the_vpn_dns_server_from_the_bound_address(bool udp)
+    {
+        await using var swarm = await Swarm.StartAsync(_root, Ct, udp: udp, trackerHost: "tracker.test");
+        await using var engine = swarm.NewEngine("leecher");
+        await engine.StartAsync(swarm.PathFor(Swarm.Leecher), Ct);
+
+        var handle = await engine.AddAsync(new TorrentFile(swarm.Torrent), new AddOptions { SavePath = swarm.SavePath("leecher") }, Ct);
+        await Swarm.WaitForAsync(engine, handle.InfoHash, s => s.State == DownloadState.Seeding, Ct);
+
+        swarm.Announcers.Should().Contain(Swarm.Leecher);
+        swarm.Dns!.Queries.Should().Contain((Swarm.Leecher, "tracker.test")).And.OnlyContain(q => q.From.Equals(Swarm.Leecher) || q.From.Equals(Swarm.Seeder));
+        engine.Audit[ConnectionAudit.Dns].Should().BePositive();
+    }
+
+    [Fact]
+    public async Task Without_a_vpn_dns_server_a_tracker_named_by_host_is_never_looked_up()
+    {
+        await using var swarm = await Swarm.StartAsync(_root, Ct, udp: true, trackerHost: "tracker.test");
+        await using var engine = swarm.NewEngine("leecher");
+        await engine.StartAsync(_bound, Ct);
+
+        var handle = await engine.AddAsync(new TorrentFile(swarm.Torrent), new AddOptions { SavePath = swarm.SavePath("leecher") }, Ct);
+        await Task.Delay(TimeSpan.FromSeconds(2), Ct); // a real socket has to fail to appear; nothing here waits on the clock
+
+        swarm.Announcers.Should().NotContain(Swarm.Leecher);
+        swarm.Dns!.Queries.Should().NotContain(q => q.From.Equals(Swarm.Leecher));
+        engine.Audit[ConnectionAudit.Dns].Should().Be(0);
+        engine.Audit[ConnectionAudit.UdpTracker].Should().Be(0, "the announce stops before any socket opens");
+        engine.GetAll().Single(s => s.InfoHash == handle.InfoHash).Progress.Should().Be(0);
+    }
+
     [Fact]
     public async Task A_paused_torrent_keeps_its_priorities_and_limits_across_a_restart_then_downloads_only_wanted_files()
     {

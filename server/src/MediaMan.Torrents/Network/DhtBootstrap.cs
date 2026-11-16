@@ -28,28 +28,25 @@ internal static class DhtBootstrap
 
     /// <summary>
     /// Points MonoTorrent's fallback at our routers and seeds <paramref name="cacheDirectory"/> when its cache is thin.
-    /// Network failures only cost the seeding: DHT then starts from the cache or the fallback, as before.
+    /// Network failures only cost the seeding: DHT then starts from the cache or the fallback, as before. A name that can't
+    /// be looked up over the path is skipped, never sent to the OS resolver (SPEC §7.8).
     /// </summary>
-    public static async Task PrepareAsync(IPAddress bind, string cacheDirectory, ConnectionAudit audit, CancellationToken ct)
+    public static async Task PrepareAsync(IPAddress bind, PathResolver names, string cacheDirectory, ConnectionAudit audit, CancellationToken ct)
     {
+        // Before any lookup: with no fallback set, MonoTorrent looks up router.bittorrent.com through the OS resolver itself.
+        // A broken patch throws and stops the engine start rather than let that lookup leave outside the path.
+        UseAsFallback([]);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20)); // never hold up the engine start for long
         try
         {
-            var routers = await ResolveAsync(bind.AddressFamily, timeout.Token);
+            var routers = await ResolveAsync(names, timeout.Token);
             if (routers.Count == 0)
             {
                 return;
             }
 
-            try
-            {
-                UseAsFallback(routers);
-            }
-            catch (InvalidOperationException)
-            {
-                // A MonoTorrent upgrade broke the patch (DhtBootstrapTests catches that first); keep its stock fallback.
-            }
+            UseAsFallback(routers);
 
             var cache = Path.Combine(cacheDirectory, CacheFile);
             if (File.Exists(cache) && new FileInfo(cache).Length >= ReadyNodes * CompactNodeLength)
@@ -73,20 +70,20 @@ internal static class DhtBootstrap
     }
 
     /// <summary>The routers that resolve, in list order; one that doesn't is skipped.</summary>
-    public static async Task<List<IPEndPoint>> ResolveAsync(AddressFamily family, CancellationToken ct)
+    public static async Task<List<IPEndPoint>> ResolveAsync(PathResolver names, CancellationToken ct)
     {
         var routers = new List<IPEndPoint>();
         foreach (var (host, port) in Routers)
         {
             try
             {
-                var addresses = await Dns.GetHostAddressesAsync(host, family, ct);
+                var addresses = await names.ResolveAsync(host, ct);
                 if (addresses.Length > 0)
                 {
                     routers.Add(new IPEndPoint(addresses[0], port));
                 }
             }
-            catch (SocketException)
+            catch (Exception e) when (e is SocketException or IOException)
             {
             }
         }

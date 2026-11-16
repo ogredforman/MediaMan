@@ -11,7 +11,7 @@ using ReusableTasks;
 namespace MediaMan.Torrents.Network;
 
 /// <summary>A BEP 15 UDP tracker client whose socket is bound to the torrent path, unlike MonoTorrent's own (ADR 0012).</summary>
-internal sealed class BoundUdpTrackerConnection(Uri uri, IPAddress bind, int listenPort, ConnectionAudit audit) : ITrackerConnection
+internal sealed class BoundUdpTrackerConnection(Uri uri, IPAddress bind, int listenPort, PathResolver names, ConnectionAudit audit) : ITrackerConnection
 {
     private const long ProtocolId = 0x41727101980;
     private static readonly TimeSpan _connectionIdLifetime = TimeSpan.FromMinutes(1);
@@ -27,8 +27,8 @@ internal sealed class BoundUdpTrackerConnection(Uri uri, IPAddress bind, int lis
         try
         {
             using var udp = new UdpClient(new IPEndPoint(bind, 0));
-            // shortcut: the OS resolver, not the bound address, resolves the tracker name, and only IPv4 trackers are tried; see PathFactories.
-            var addresses = await Dns.GetHostAddressesAsync(uri.Host, AddressFamily.InterNetwork, token);
+            // shortcut: only IPv4 trackers are tried, upgrade in PLAN 3.5.12b.
+            var addresses = await names.ResolveAsync(uri.IdnHost, token);
             if (addresses.Length == 0)
             {
                 throw new IOException($"No IPv4 address for tracker {uri.Host}.");

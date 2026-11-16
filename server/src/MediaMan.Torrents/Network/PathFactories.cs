@@ -20,6 +20,7 @@ internal sealed class ConnectionAudit
     public const string UdpTracker = "udp-tracker";
     public const string DhtListener = "dht-listener";
     public const string DhtBootstrap = "dht-bootstrap";
+    public const string Dns = "dns";
 
     private readonly ConcurrentDictionary<string, int> _counts = new();
 
@@ -41,7 +42,8 @@ internal static class PathFactories
         var socks = net.Mode == VpnMode.Socks5;
         var bind = BindAddressOf(net);
         ISocketConnector Connector() => socks ? new Socks5Connector(net.Socks!, audit) : new BoundConnector(bind, audit);
-        HttpClient Http(AddressFamily family) => CreateHttpClient(net, audit);
+        var names = new PathResolver(net, audit);
+        HttpClient Http(AddressFamily family) => CreateHttpClient(net, audit, names);
         Tracker HttpTracker(Uri uri) => new(new HttpTrackerConnection(uri, Http, AddressFamily.InterNetwork));
         return Factories.Default
             .WithSocketConnectorCreator(Connector)
@@ -53,7 +55,7 @@ internal static class PathFactories
             // MonoTorrent's UdpTrackerConnection opens an unbound UdpClient; ours binds. UDP over SOCKS5 needs UDP ASSOCIATE, so it's off.
             .WithTrackerCreator("udp", uri => new Tracker(socks
                 ? new DisabledTrackerConnection(uri)
-                : new BoundUdpTrackerConnection(uri, bind, listenPort, audit)))
+                : new BoundUdpTrackerConnection(uri, bind, listenPort, names, audit)))
             .WithDhtListenerCreator(endpoint =>
             {
                 audit.Count(ConnectionAudit.DhtListener);
@@ -69,7 +71,12 @@ internal static class PathFactories
         _ => net.BindAddress ?? IPAddress.Any,
     };
 
-    public static HttpClient CreateHttpClient(TorrentNetworkConfig net, ConnectionAudit audit)
+    /// <summary>
+    /// An HTTP client on the torrent path. Tracker clients pass <paramref name="names"/> so host names are looked up over the
+    /// path too; the leak-check probe doesn't, because its endpoint's name isn't torrent traffic and the default-route probe
+    /// looks it up through the OS anyway.
+    /// </summary>
+    public static HttpClient CreateHttpClient(TorrentNetworkConfig net, ConnectionAudit audit, PathResolver? names = null)
     {
         var handler = new SocketsHttpHandler { UseProxy = false }; // a system proxy would route around the path
         if (net.Mode == VpnMode.Socks5)
@@ -85,14 +92,21 @@ internal static class PathFactories
         else
         {
             var bind = BindAddressOf(net);
-            // shortcut: tracker host names go to the OS resolver, not over the bound address; fine on a full-tunnel VPN (ADR 0012), upgrade with a resolver bound to the path if split-tunnel VPNs need it.
             handler.ConnectCallback = async (ctx, ct) =>
             {
                 var socket = new Socket(bind.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
                 try
                 {
                     socket.Bind(new IPEndPoint(bind, 0));
-                    await socket.ConnectAsync(ctx.DnsEndPoint, ct);
+                    if (names is null)
+                    {
+                        await socket.ConnectAsync(ctx.DnsEndPoint, ct);
+                    }
+                    else
+                    {
+                        var addresses = await names.ResolveAsync(ctx.DnsEndPoint.Host, ct);
+                        await socket.ConnectAsync(addresses.Length > 0 ? addresses[0] : throw new IOException($"No IPv4 address for tracker {ctx.DnsEndPoint.Host}."), ctx.DnsEndPoint.Port, ct);
+                    }
                     return new NetworkStream(socket, ownsSocket: true);
                 }
                 catch

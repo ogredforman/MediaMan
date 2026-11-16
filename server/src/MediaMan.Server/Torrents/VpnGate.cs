@@ -161,6 +161,11 @@ public sealed partial class VpnGate(
         {
             // A new path (first start, the interface back or readdressed, an edited config) runs only after its own leak check.
             _path = path;
+            if (path!.Mode == VpnMode.Interface && path.DnsServers is not { Count: > 0 })
+            {
+                LogNoTunnelDns(logger, config.InterfaceName ?? config.InterfaceId ?? "");
+            }
+
             await PauseAsync(ct);
             if (!_blocked)
             {
@@ -314,6 +319,20 @@ public sealed partial class VpnGate(
         InterfaceMissing,
     }
 
+    /// <summary>
+    /// The VPN adapter's IPv4 DNS servers that no other adapter that's up lists, so a query to them can only go through the
+    /// tunnel (SPEC §7.8). A server another adapter shares (Linux reports /etc/resolv.conf for every adapter, a home router
+    /// on a misconfigured VPN) or a loopback forwarder (systemd-resolved's 127.0.0.53) may answer from outside it.
+    /// </summary>
+    internal static IReadOnlyList<IPEndPoint> TunnelDnsServers(NetInterface vpn, IReadOnlyList<NetInterface> all)
+    {
+        var elsewhere = all.Where(a => a.Id != vpn.Id && a.IsUp).SelectMany(a => a.DnsServers ?? []).ToHashSet();
+        return [.. (vpn.DnsServers ?? [])
+            .Where(d => d.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(d) && !d.Equals(IPAddress.Any) && !elsewhere.Contains(d))
+            .Distinct()
+            .Select(d => new IPEndPoint(d, 53))];
+    }
+
     /// <summary>The torrent path <paramref name="config"/> describes now; null when the config is incomplete.</summary>
     private Resolution? Resolve(VpnConfig config, out TorrentNetworkConfig? path)
     {
@@ -338,13 +357,14 @@ public sealed partial class VpnGate(
                 }
 
                 // IPv4 only: the leak-check endpoint answers in IPv4, so both routes are compared in one family.
-                var address = interfaces.Get(config.InterfaceId)?.Addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+                var adapter = interfaces.Get(config.InterfaceId);
+                var address = adapter?.Addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
                 if (address is null)
                 {
                     return Resolution.InterfaceMissing;
                 }
 
-                path = new TorrentNetworkConfig(VpnMode.Interface, address, null);
+                path = new TorrentNetworkConfig(VpnMode.Interface, address, null, TunnelDnsServers(adapter!, interfaces.List()));
                 return Resolution.Ready;
             default:
                 return null;
@@ -431,6 +451,9 @@ public sealed partial class VpnGate(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Torrents paused: the VPN path failed ({Reason})")]
     private static partial void LogBlocked(ILogger logger, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The VPN adapter {Adapter} has no DNS server of its own, so tracker and DHT router names won't be looked up and those trackers stay offline. Turn on the VPN app's DNS option (in a WireGuard config, a DNS = line) and reconnect")]
+    private static partial void LogNoTunnelDns(ILogger logger, string adapter);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "A VPN leak-check probe failed")]
     private static partial void LogProbeFailed(ILogger logger, Exception e);
