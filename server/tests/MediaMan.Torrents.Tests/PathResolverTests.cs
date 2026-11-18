@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Torrents.Network;
@@ -23,6 +24,17 @@ public sealed class PathResolverTests
 
         addresses.Should().Equal(IPAddress.Parse("192.0.2.7"), IPAddress.Parse("192.0.2.8"));
         dns.Queries.Should().Equal((Swarm.Leecher, "tracker.test"));
+    }
+
+    [Fact]
+    public async Task An_aaaa_lookup_returns_only_the_ipv6_addresses_and_is_still_sent_from_the_bound_address()
+    {
+        Swarm.SkipUnlessLoopbackAddresses();
+        using var dns = new FakeDnsServer().Answer("tracker.test", IPAddress.Parse("192.0.2.7"), IPAddress.Parse("2001:db8::7"));
+
+        (await Over(dns.EndPoint).ResolveAsync("tracker.test", Ct, AddressFamily.InterNetworkV6)).Should().Equal(IPAddress.Parse("2001:db8::7"));
+        (await Over(dns.EndPoint).ResolveAsync("tracker.test", Ct)).Should().Equal(IPAddress.Parse("192.0.2.7"));
+        dns.Queries.Should().OnlyContain(q => q.From.Equals(Swarm.Leecher));
     }
 
     [Fact]
@@ -59,7 +71,8 @@ public sealed class PathResolverTests
     {
         using var dns = new FakeDnsServer();
 
-        (await Over(dns.EndPoint).ResolveAsync("[::1]", Ct)).Should().Equal(IPAddress.IPv6Loopback);
+        (await Over(dns.EndPoint).ResolveAsync("[::1]", Ct, AddressFamily.InterNetworkV6)).Should().Equal(IPAddress.IPv6Loopback);
+        (await Over(dns.EndPoint).ResolveAsync("[::1]", Ct)).Should().BeEmpty("an IPv6 literal has no IPv4 address");
         (await Over(dns.EndPoint).ResolveAsync("192.0.2.7", Ct)).Should().Equal(IPAddress.Parse("192.0.2.7"));
         dns.Queries.Should().BeEmpty();
     }

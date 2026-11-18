@@ -128,6 +128,29 @@ public sealed class VpnGateTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_engine_gets_the_vpn_adapters_routable_ipv6_address_but_never_its_link_local_one()
+    {
+        var ula = IPAddress.Parse("fc00:bbbb:bbbb:bb01::1");
+        Interfaces.Set(new NetInterface(Vpn, "WireGuard", true, [IPAddress.Parse("fe80::5"), _vpnAddress, ula]));
+        await SetInterfaceConfigAsync();
+
+        await _gate.TickAsync(Ct);
+
+        Engine.Started.Should().Equal(new TorrentNetworkConfig(VpnMode.Interface, _vpnAddress, null, BindAddressV6: ula));
+    }
+
+    [Fact]
+    public async Task A_vpn_adapter_with_only_a_link_local_ipv6_address_gives_the_engine_no_ipv6_address()
+    {
+        Interfaces.Set(new NetInterface(Vpn, "WireGuard", true, [_vpnAddress, IPAddress.Parse("fe80::5")]));
+        await SetInterfaceConfigAsync();
+
+        await _gate.TickAsync(Ct);
+
+        Engine.Started.Should().Equal(new TorrentNetworkConfig(VpnMode.Interface, _vpnAddress, null));
+    }
+
+    [Fact]
     public void A_dns_server_another_adapter_also_lists_is_not_trusted_to_stay_in_the_tunnel()
     {
         // Linux reports /etc/resolv.conf for every adapter, so nothing there is the VPN's alone.

@@ -41,7 +41,7 @@ internal static class PathFactories
     {
         var socks = net.Mode == VpnMode.Socks5;
         var bind = BindAddressOf(net);
-        ISocketConnector Connector() => socks ? new Socks5Connector(net.Socks!, audit) : new BoundConnector(bind, audit);
+        ISocketConnector Connector() => socks ? new Socks5Connector(net.Socks!, audit) : new BoundConnector(net, audit);
         var names = new PathResolver(net, audit);
         HttpClient Http(AddressFamily family) => CreateHttpClient(net, audit, names);
         Tracker HttpTracker(Uri uri) => new(new HttpTrackerConnection(uri, Http, AddressFamily.InterNetwork));
@@ -55,7 +55,7 @@ internal static class PathFactories
             // MonoTorrent's UdpTrackerConnection opens an unbound UdpClient; ours binds. UDP over SOCKS5 needs UDP ASSOCIATE, so it's off.
             .WithTrackerCreator("udp", uri => new Tracker(socks
                 ? new DisabledTrackerConnection(uri)
-                : new BoundUdpTrackerConnection(uri, bind, listenPort, names, audit)))
+                : new BoundUdpTrackerConnection(uri, net, listenPort, names, audit)))
             .WithDhtListenerCreator(endpoint =>
             {
                 audit.Count(ConnectionAudit.DhtListener);
@@ -70,6 +70,21 @@ internal static class PathFactories
         VpnMode.Socks5 => net.Socks is null ? throw new ArgumentException("SOCKS5 mode needs the proxy settings.", nameof(net)) : IPAddress.Any,
         _ => net.BindAddress ?? IPAddress.Any,
     };
+
+    /// <summary>
+    /// The address a socket reaching <paramref name="family"/> binds to: <see cref="BindAddressOf"/> for IPv4; for IPv6 the VPN
+    /// adapter's IPv6 address, the IPv6 any address when opted out, and null when the VPN path has no IPv6.
+    /// </summary>
+    public static IPAddress? BindAddressFor(TorrentNetworkConfig net, AddressFamily family)
+    {
+        var bind = BindAddressOf(net);
+        if (family != AddressFamily.InterNetworkV6)
+        {
+            return bind;
+        }
+
+        return net.BindAddressV6 ?? (bind.Equals(IPAddress.Any) ? IPAddress.IPv6Any : null);
+    }
 
     /// <summary>
     /// An HTTP client on the torrent path. Tracker clients pass <paramref name="names"/> so host names are looked up over the

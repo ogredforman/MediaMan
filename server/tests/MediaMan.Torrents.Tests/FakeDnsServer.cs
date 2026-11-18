@@ -7,7 +7,7 @@ using System.Text;
 namespace MediaMan.Torrents.Tests;
 
 /// <summary>
-/// A DNS server on 127.0.0.1 that answers A queries from canned records (an alias answers with a CNAME, then the target's A
+/// A DNS server on 127.0.0.1 that answers A and AAAA queries from canned records of that family (an alias answers with a CNAME, then the target's A
 /// records behind a compression pointer, as recursive servers do), says NXDOMAIN for anything else, and records who asked what.
 /// With <see cref="Silent"/> it reads queries and never answers.
 /// </summary>
@@ -56,7 +56,8 @@ internal sealed class FakeDnsServer : IDisposable
                 Queries.Enqueue((received.RemoteEndPoint.Address, name));
                 if (!Silent)
                 {
-                    await _udp.SendAsync(Reply(received.Buffer, name, questionEnd + 4), received.RemoteEndPoint, _stop.Token);
+                    var family = BinaryPrimitives.ReadUInt16BigEndian(received.Buffer.AsSpan(questionEnd)) == 28 ? AddressFamily.InterNetworkV6 : AddressFamily.InterNetwork;
+                    await _udp.SendAsync(Reply(received.Buffer, name, questionEnd + 4, family), received.RemoteEndPoint, _stop.Token);
                 }
             }
         }
@@ -65,10 +66,10 @@ internal sealed class FakeDnsServer : IDisposable
         }
     }
 
-    private byte[] Reply(byte[] query, string name, int questionEnd)
+    private byte[] Reply(byte[] query, string name, int questionEnd, AddressFamily family)
     {
         var alias = _aliases.GetValueOrDefault(name);
-        var addresses = _records.GetValueOrDefault(alias ?? name);
+        var addresses = _records.GetValueOrDefault(alias ?? name)?.Where(a => a.AddressFamily == family).ToArray();
         var reply = new List<byte>(query[..questionEnd]);
         reply[2] = 0x81; // response, recursion desired
         reply[3] = (byte)(addresses is null ? 0x83 : 0x80); // recursion available; NXDOMAIN without records
@@ -85,7 +86,7 @@ internal sealed class FakeDnsServer : IDisposable
 
         foreach (var address in addresses ?? [])
         {
-            reply.AddRange(Record(owner, 1, address.GetAddressBytes()));
+            reply.AddRange(Record(owner, family == AddressFamily.InterNetworkV6 ? (ushort)28 : (ushort)1, address.GetAddressBytes()));
         }
 
         return [.. reply];

@@ -364,7 +364,10 @@ public sealed partial class VpnGate(
                     return Resolution.InterfaceMissing;
                 }
 
-                path = new TorrentNetworkConfig(VpnMode.Interface, address, null, TunnelDnsServers(adapter!, interfaces.List()));
+                // Its IPv6 address only reaches IPv6-only trackers and peers; ULA counts, since VPNs such as Mullvad NAT66 from one.
+                var v6 = adapter!.Addresses.FirstOrDefault(a =>
+                    a.AddressFamily == AddressFamily.InterNetworkV6 && !a.IsIPv6LinkLocal && !IPAddress.IsLoopback(a) && !a.Equals(IPAddress.IPv6Any));
+                path = new TorrentNetworkConfig(VpnMode.Interface, address, null, TunnelDnsServers(adapter, interfaces.List()), v6);
                 return Resolution.Ready;
             default:
                 return null;

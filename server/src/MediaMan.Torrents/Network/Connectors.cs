@@ -9,16 +9,16 @@ using ReusableTasks;
 namespace MediaMan.Torrents.Network;
 
 /// <summary>Outbound peer TCP from the bound address only.</summary>
-internal sealed class BoundConnector(IPAddress bind, ConnectionAudit audit) : ISocketConnector
+internal sealed class BoundConnector(TorrentNetworkConfig net, ConnectionAudit audit) : ISocketConnector
 {
     public async ReusableTask<Socket> ConnectAsync(Uri uri, CancellationToken token)
     {
         var target = PathFactories.ParsePeer(uri);
+        var local = PathFactories.BindAddressFor(net, target.AddressFamily)
+            ?? throw new IOException($"The VPN adapter has no IPv6 address, so the IPv6 peer {target} can't be reached.");
         var socket = new Socket(target.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
         try
         {
-            // Opted out of the VPN (bound to any): an IPv6 peer needs the IPv6 any address.
-            var local = bind.Equals(IPAddress.Any) && target.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : bind;
             socket.Bind(new IPEndPoint(local, 0));
             audit.Count(ConnectionAudit.Peer);
             await socket.ConnectAsync(target, token);

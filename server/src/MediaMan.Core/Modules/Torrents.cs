@@ -68,15 +68,17 @@ public interface IPublicIpProbe
 /// <see cref="VpnMode.Interface"/> mode; <see cref="Socks"/> is set in <see cref="VpnMode.Socks5"/> mode.
 /// <see cref="DnsServers"/> (Interface mode) are the DNS servers only the VPN adapter lists: tracker and DHT router names
 /// are looked up there from the bound address, and with none they aren't looked up at all (SPEC §7.8).
+/// <see cref="BindAddressV6"/> (Interface mode) is the VPN adapter's own IPv6 address, if it has one: IPv6-only UDP trackers
+/// and IPv6 peers are reached from it, and without it they aren't reached.
 /// </summary>
-public sealed record TorrentNetworkConfig(VpnMode Mode, IPAddress? BindAddress, Socks5Proxy? Socks, IReadOnlyList<IPEndPoint>? DnsServers = null)
+public sealed record TorrentNetworkConfig(VpnMode Mode, IPAddress? BindAddress, Socks5Proxy? Socks, IReadOnlyList<IPEndPoint>? DnsServers = null, IPAddress? BindAddressV6 = null)
 {
     // By value, so the VPN gate sees an unchanged path as unchanged rather than restarting the engine on every check.
     public bool Equals(TorrentNetworkConfig? other) =>
-        other is not null && Mode == other.Mode && Equals(BindAddress, other.BindAddress) && Equals(Socks, other.Socks)
+        other is not null && Mode == other.Mode && Equals(BindAddress, other.BindAddress) && Equals(Socks, other.Socks) && Equals(BindAddressV6, other.BindAddressV6)
         && (DnsServers ?? []).SequenceEqual(other.DnsServers ?? []);
 
-    public override int GetHashCode() => HashCode.Combine(Mode, BindAddress, Socks, DnsServers?.Count ?? 0);
+    public override int GetHashCode() => HashCode.Combine(Mode, BindAddress, BindAddressV6, Socks, DnsServers?.Count ?? 0);
 }
 
 /// <summary>SOCKS5 proxy settings. <see cref="ToString"/> redacts the password so it can never reach a log (SPEC §9).</summary>

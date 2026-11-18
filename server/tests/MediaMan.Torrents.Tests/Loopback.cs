@@ -354,16 +354,17 @@ internal sealed class Socks5Relay : IDisposable
     }
 }
 
-/// <summary>A minimal BEP 15 UDP tracker on 127.0.0.1: answers connect and announce, records each announcer's address.</summary>
+/// <summary>A minimal BEP 15 UDP tracker on 127.0.0.1 (or <c>bind</c>, such as ::1): answers connect and announce, records each announcer's address.</summary>
 internal sealed class Bep15Tracker : IDisposable
 {
-    private readonly UdpClient _udp = new(new IPEndPoint(IPAddress.Loopback, 0));
+    private readonly UdpClient _udp;
     private readonly ConcurrentQueue<IPAddress> _announcers;
     private readonly ConcurrentDictionary<IPEndPoint, bool> _peers = new();
     private readonly CancellationTokenSource _stop = new();
 
-    public Bep15Tracker(ConcurrentQueue<IPAddress> announcers)
+    public Bep15Tracker(ConcurrentQueue<IPAddress> announcers, IPAddress? bind = null)
     {
+        _udp = new(new IPEndPoint(bind ?? IPAddress.Loopback, 0));
         _announcers = announcers;
         _ = ServeAsync();
     }
@@ -397,7 +398,8 @@ internal sealed class Bep15Tracker : IDisposable
                     _announcers.Enqueue(received.RemoteEndPoint.Address);
                     var peer = new IPEndPoint(received.RemoteEndPoint.Address, BinaryPrimitives.ReadUInt16BigEndian(request.AsSpan(96)));
                     var stopped = BinaryPrimitives.ReadInt32BigEndian(request.AsSpan(80)) == 3;
-                    var others = _peers.Keys.Where(p => !p.Equals(peer)).ToList();
+                    var others = _peers.Keys.Where(p => !p.Equals(peer) && p.AddressFamily == peer.AddressFamily).ToList();
+                    var size = peer.Address.GetAddressBytes().Length + 2; // BEP 15: 6-byte IPv4 or 18-byte IPv6 peers
                     if (stopped)
                     {
                         _peers.TryRemove(peer, out _);
@@ -407,14 +409,14 @@ internal sealed class Bep15Tracker : IDisposable
                         _peers[peer] = true;
                     }
 
-                    var reply = new byte[20 + (6 * others.Count)];
+                    var reply = new byte[20 + (size * others.Count)];
                     BinaryPrimitives.WriteInt32BigEndian(reply, 1);
                     transaction.CopyTo(reply.AsSpan(4));
                     BinaryPrimitives.WriteInt32BigEndian(reply.AsSpan(8), 60);
                     for (var i = 0; i < others.Count; i++)
                     {
-                        others[i].Address.GetAddressBytes().CopyTo(reply.AsSpan(20 + (6 * i)));
-                        BinaryPrimitives.WriteUInt16BigEndian(reply.AsSpan(24 + (6 * i)), (ushort)others[i].Port);
+                        others[i].Address.GetAddressBytes().CopyTo(reply.AsSpan(20 + (size * i)));
+                        BinaryPrimitives.WriteUInt16BigEndian(reply.AsSpan(18 + (size * (i + 1))), (ushort)others[i].Port);
                     }
 
                     await _udp.SendAsync(reply, received.RemoteEndPoint, _stop.Token);

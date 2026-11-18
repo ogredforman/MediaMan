@@ -7,11 +7,12 @@ using MonoTorrent;
 using MonoTorrent.Connections.Tracker;
 using MonoTorrent.Trackers;
 using ReusableTasks;
+using TorrentNetworkConfig = MediaMan.Core.Modules.TorrentNetworkConfig;
 
 namespace MediaMan.Torrents.Network;
 
 /// <summary>A BEP 15 UDP tracker client whose socket is bound to the torrent path, unlike MonoTorrent's own (ADR 0012).</summary>
-internal sealed class BoundUdpTrackerConnection(Uri uri, IPAddress bind, int listenPort, PathResolver names, ConnectionAudit audit) : ITrackerConnection
+internal sealed class BoundUdpTrackerConnection(Uri uri, TorrentNetworkConfig net, int listenPort, PathResolver names, ConnectionAudit audit) : ITrackerConnection
 {
     private const long ProtocolId = 0x41727101980;
     private static readonly TimeSpan _connectionIdLifetime = TimeSpan.FromMinutes(1);
@@ -26,15 +27,8 @@ internal sealed class BoundUdpTrackerConnection(Uri uri, IPAddress bind, int lis
     {
         try
         {
-            using var udp = new UdpClient(new IPEndPoint(bind, 0));
-            // shortcut: only IPv4 trackers are tried, upgrade in PLAN 3.5.12b.
-            var addresses = await names.ResolveAsync(uri.IdnHost, token);
-            if (addresses.Length == 0)
-            {
-                throw new IOException($"No IPv4 address for tracker {uri.Host}.");
-            }
-
-            var server = new IPEndPoint(addresses[0], uri.Port);
+            var server = await TargetAsync(token);
+            using var udp = new UdpClient(new IPEndPoint(PathFactories.BindAddressFor(net, server.AddressFamily)!, 0));
             audit.Count(ConnectionAudit.UdpTracker);
             if (_connectedAt is not { } at || Stopwatch.GetElapsedTime(at) > _connectionIdLifetime)
             {
@@ -68,10 +62,12 @@ internal sealed class BoundUdpTrackerConnection(Uri uri, IPAddress bind, int lis
 
             var interval = TimeSpan.FromSeconds(BinaryPrimitives.ReadInt32BigEndian(reply.AsSpan(8)));
             var peers = new List<PeerInfo>();
-            for (var i = 20; i + 6 <= reply.Length; i += 6)
+            // BEP 15: an announce over IPv6 answers with 18-byte IPv6 peers, one over IPv4 with 6-byte IPv4 peers.
+            var size = server.AddressFamily == AddressFamily.InterNetworkV6 ? 16 : 4;
+            for (var i = 20; i + size + 2 <= reply.Length; i += size + 2)
             {
-                var ip = new IPAddress(reply.AsSpan(i, 4));
-                peers.Add(new PeerInfo(new Uri($"ipv4://{ip}:{BinaryPrimitives.ReadUInt16BigEndian(reply.AsSpan(i + 4))}")));
+                var peer = new IPEndPoint(new IPAddress(reply.AsSpan(i, size)), BinaryPrimitives.ReadUInt16BigEndian(reply.AsSpan(i + size)));
+                peers.Add(new PeerInfo(new Uri($"{(size == 4 ? "ipv4" : "ipv6")}://{peer}")));
             }
 
             return new AnnounceResponse(TrackerState.Ok, new() { [infoHash] = peers }, null, interval, new(), "", "");
@@ -80,6 +76,23 @@ internal sealed class BoundUdpTrackerConnection(Uri uri, IPAddress bind, int lis
         {
             return new AnnounceResponse(TrackerState.Offline, new(), null, null, new(), "", e.Message);
         }
+    }
+
+    /// <summary>
+    /// The tracker's IPv4 address, else its IPv6 one when the VPN adapter has an IPv6 address to reach it from, both looked up
+    /// over the torrent path. A dual-stack tracker is reached over IPv4, the family the leak check covers.
+    /// </summary>
+    private async Task<IPEndPoint> TargetAsync(CancellationToken ct)
+    {
+        var addresses = await names.ResolveAsync(uri.IdnHost, ct);
+        if (addresses.Length == 0 && PathFactories.BindAddressFor(net, AddressFamily.InterNetworkV6) is not null)
+        {
+            addresses = await names.ResolveAsync(uri.IdnHost, ct, AddressFamily.InterNetworkV6);
+        }
+
+        return addresses.Length > 0
+            ? new IPEndPoint(addresses[0], uri.Port)
+            : throw new IOException($"Tracker {uri.Host} has no address this VPN path can reach. An IPv6-only tracker needs an IPv6 address on the VPN adapter.");
     }
 
     public ReusableTask<ScrapeResponse> ScrapeAsync(ScrapeRequest parameters, CancellationToken token) =>

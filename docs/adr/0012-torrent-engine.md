@@ -116,3 +116,13 @@ any lookup, and a patch that no longer applies stops the engine start instead of
 Rejected: DNS-over-HTTPS, because it needs a fixed third-party resolver, an outbound call SPEC §9 doesn't allow.
 Linux reports `/etc/resolv.conf` for every adapter, so there no server counts as the VPN's own until a DNS server can
 be entered by hand (Parked).
+
+## Addendum (PLAN 3.5.12b): IPv6-only UDP trackers
+
+The VPN gate also passes the VPN adapter's first IPv6 address that isn't link-local or loopback
+(`TorrentNetworkConfig.BindAddressV6`). Unique-local addresses count, because VPNs such as Mullvad give one and NAT66 it.
+A UDP tracker with an A record is reached over IPv4, the family the leak check covers. Only one without an A record is
+looked up by AAAA (same VPN DNS servers, same bound IPv4 socket) and announced to from the IPv6 address, and its BEP 15
+reply is read as 18-byte IPv6 peers, which `BoundConnector` reaches from the same address. The leak check stays IPv4:
+a socket bound to the adapter's own address leaves only through that adapter, the same guarantee the IPv4 path rests on.
+Without an IPv6 address on the adapter, nothing IPv6 is contacted. HTTP trackers and DHT stay IPv4.
