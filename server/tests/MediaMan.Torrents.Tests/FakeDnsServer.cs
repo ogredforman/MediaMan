@@ -9,7 +9,7 @@ namespace MediaMan.Torrents.Tests;
 /// <summary>
 /// A DNS server on 127.0.0.1 that answers A and AAAA queries from canned records of that family (an alias answers with a CNAME, then the target's A
 /// records behind a compression pointer, as recursive servers do), says NXDOMAIN for anything else, and records who asked what.
-/// With <see cref="Silent"/> it reads queries and never answers.
+/// With <see cref="Silent"/> it reads queries and never answers; with <see cref="SilentFor"/> it ignores only that family's queries.
 /// </summary>
 internal sealed class FakeDnsServer : IDisposable
 {
@@ -25,6 +25,8 @@ internal sealed class FakeDnsServer : IDisposable
     public ConcurrentQueue<(IPAddress From, string Name)> Queries { get; } = new();
 
     public bool Silent { get; init; }
+
+    public AddressFamily? SilentFor { get; init; }
 
     public FakeDnsServer Answer(string name, params IPAddress[] addresses)
     {
@@ -54,9 +56,9 @@ internal sealed class FakeDnsServer : IDisposable
                 var received = await _udp.ReceiveAsync(_stop.Token);
                 var (name, questionEnd) = ReadName(received.Buffer, 12);
                 Queries.Enqueue((received.RemoteEndPoint.Address, name));
-                if (!Silent)
+                var family = BinaryPrimitives.ReadUInt16BigEndian(received.Buffer.AsSpan(questionEnd)) == 28 ? AddressFamily.InterNetworkV6 : AddressFamily.InterNetwork;
+                if (!Silent && SilentFor != family)
                 {
-                    var family = BinaryPrimitives.ReadUInt16BigEndian(received.Buffer.AsSpan(questionEnd)) == 28 ? AddressFamily.InterNetworkV6 : AddressFamily.InterNetwork;
                     await _udp.SendAsync(Reply(received.Buffer, name, questionEnd + 4, family), received.RemoteEndPoint, _stop.Token);
                 }
             }

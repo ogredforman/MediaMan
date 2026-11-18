@@ -55,6 +55,21 @@ public sealed class UdpTrackerTests
     }
 
     [Fact]
+    public async Task When_the_a_lookup_times_out_the_aaaa_lookup_still_reaches_an_ipv6_only_tracker()
+    {
+        SkipUnlessIpv6Loopback();
+        var announcers = new ConcurrentQueue<IPAddress>();
+        using var tracker = new Bep15Tracker(announcers, IPAddress.IPv6Loopback);
+        using var dns = new FakeDnsServer { SilentFor = AddressFamily.InterNetwork }.Answer("tracker6.test", IPAddress.IPv6Loopback);
+        var net = new TorrentNetworkConfig(VpnMode.Interface, Swarm.Leecher, null, [dns.EndPoint], IPAddress.IPv6Loopback);
+
+        var response = await AnnounceAsync(net, new ConnectionAudit(), tracker.Port, 6881);
+
+        response.State.Should().Be(TrackerState.Ok);
+        announcers.Should().ContainSingle().Which.Should().Be(IPAddress.IPv6Loopback);
+    }
+
+    [Fact]
     public async Task Without_an_ipv6_address_on_the_vpn_adapter_an_ipv6_only_tracker_is_never_contacted()
     {
         SkipUnlessIpv6Loopback();

@@ -140,6 +140,18 @@ public sealed class VpnGateTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_global_ipv6_address_on_the_vpn_adapter_wins_over_its_ula()
+    {
+        var global = IPAddress.Parse("2001:db8::5");
+        Interfaces.Set(new NetInterface(Vpn, "WireGuard", true, [_vpnAddress, IPAddress.Parse("fc00:bbbb:bbbb:bb01::1"), global]));
+        await SetInterfaceConfigAsync();
+
+        await _gate.TickAsync(Ct);
+
+        Engine.Started.Should().Equal(new TorrentNetworkConfig(VpnMode.Interface, _vpnAddress, null, BindAddressV6: global));
+    }
+
+    [Fact]
     public async Task A_vpn_adapter_with_only_a_link_local_ipv6_address_gives_the_engine_no_ipv6_address()
     {
         Interfaces.Set(new NetInterface(Vpn, "WireGuard", true, [_vpnAddress, IPAddress.Parse("fe80::5")]));

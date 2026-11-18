@@ -84,7 +84,18 @@ internal sealed class BoundUdpTrackerConnection(Uri uri, TorrentNetworkConfig ne
     /// </summary>
     private async Task<IPEndPoint> TargetAsync(CancellationToken ct)
     {
-        var addresses = await names.ResolveAsync(uri.IdnHost, ct);
+        IPAddress[] addresses;
+        IOException? failure = null;
+        try
+        {
+            addresses = await names.ResolveAsync(uri.IdnHost, ct);
+        }
+        catch (IOException e)
+        {
+            addresses = []; // the A lookup failed (a timeout, say): an AAAA lookup may still reach an IPv6-only tracker
+            failure = e;
+        }
+
         if (addresses.Length == 0 && PathFactories.BindAddressFor(net, AddressFamily.InterNetworkV6) is not null)
         {
             addresses = await names.ResolveAsync(uri.IdnHost, ct, AddressFamily.InterNetworkV6);
@@ -92,7 +103,7 @@ internal sealed class BoundUdpTrackerConnection(Uri uri, TorrentNetworkConfig ne
 
         return addresses.Length > 0
             ? new IPEndPoint(addresses[0], uri.Port)
-            : throw new IOException($"Tracker {uri.Host} has no address this VPN path can reach. An IPv6-only tracker needs an IPv6 address on the VPN adapter.");
+            : throw failure ?? new IOException($"Tracker {uri.Host} has no address this VPN path can reach. An IPv6-only tracker needs an IPv6 address on the VPN adapter.");
     }
 
     public ReusableTask<ScrapeResponse> ScrapeAsync(ScrapeRequest parameters, CancellationToken token) =>
