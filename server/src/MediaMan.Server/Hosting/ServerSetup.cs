@@ -27,6 +27,8 @@ using MediaMan.Server.Torrents;
 using MediaMan.Torrents;
 using MediaMan.Torrents.Network;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Serilog;
@@ -37,6 +39,9 @@ namespace MediaMan.Server.Hosting;
 /// <summary>DI and pipeline wiring for the server host.</summary>
 public static class ServerSetup
 {
+    /// <summary>The ASP.NET Core Data Protection key ring, under the data directory.</summary>
+    public const string DataProtectionKeysFolder = "data-protection-keys";
+
     public const string LogFileName = "mediaman.log";
 
     /// <summary>
@@ -165,6 +170,10 @@ public static class ServerSetup
         // Bearer tokens are validated exactly as AccessTokens validates them, times included (IClock). No authority is
         // set, so nothing is fetched. PermissionEnforcement turns the result into 401s and 403s.
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        // AddAuthentication registers Data Protection, whose startup service writes a key ring even though MediaMan never
+        // protects anything with it; keep that ring in the data directory, not the account-wide profile (SPEC §9 portability).
+        services.AddOptions<KeyManagementOptions>().Configure<IOptions<MediaManOptions>, ILoggerFactory>((o, mm, logs) =>
+            o.XmlRepository = new FileSystemXmlRepository(new DirectoryInfo(Path.Combine(mm.Value.DataDirectory, DataProtectionKeysFolder)), logs));
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme).Configure<AccessTokens>((o, tokens) =>
         {
             o.TokenValidationParameters = tokens.ValidationParameters;

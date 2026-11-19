@@ -1,5 +1,9 @@
 using MediaMan.Data;
+using MediaMan.Server.Hosting;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace MediaMan.Server.Tests;
 
@@ -30,5 +34,17 @@ public sealed class InstallKeyHostingTests
         (await File.ReadAllBytesAsync(keyPath, Ct)).Should().Equal(key);
         protectedSecret.Should().NotContain("socks5-password");
         second.Services.GetRequiredService<ISecretProtector>().Unprotect(protectedSecret).Should().Be("socks5-password");
+    }
+
+    [Fact]
+    public async Task Data_protection_keys_stay_in_the_data_directory()
+    {
+        await using var factory = new MediaManFactory();
+        (await factory.CreateClient().GetAsync("/health", Ct)).EnsureSuccessStatusCode();
+
+        var folder = Path.Combine(factory.DataDirectory, ServerSetup.DataProtectionKeysFolder);
+        var repository = factory.Services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository;
+        repository.Should().BeOfType<FileSystemXmlRepository>().Which.Directory.FullName.Should().Be(new DirectoryInfo(folder).FullName);
+        Directory.GetFiles(folder, "key-*.xml").Should().NotBeEmpty(); // the startup service created the ring here
     }
 }
