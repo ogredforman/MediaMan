@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using MonoTorrent;
 using MonoTorrent.Connections.Tracker;
@@ -101,9 +102,17 @@ internal sealed class BoundUdpTrackerConnection(Uri uri, TorrentNetworkConfig ne
             addresses = await names.ResolveAsync(uri.IdnHost, ct, AddressFamily.InterNetworkV6);
         }
 
-        return addresses.Length > 0
-            ? new IPEndPoint(addresses[0], uri.Port)
-            : throw failure ?? new IOException($"Tracker {uri.Host} has no address this VPN path can reach. An IPv6-only tracker needs an IPv6 address on the VPN adapter.");
+        if (addresses.Length > 0)
+        {
+            return new IPEndPoint(addresses[0], uri.Port);
+        }
+
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Throw(failure); // keeps the A lookup's stack trace
+        }
+
+        throw new IOException($"Tracker {uri.Host} has no address this VPN path can reach. An IPv6-only tracker needs an IPv6 address on the VPN adapter.");
     }
 
     public ReusableTask<ScrapeResponse> ScrapeAsync(ScrapeRequest parameters, CancellationToken token) =>
