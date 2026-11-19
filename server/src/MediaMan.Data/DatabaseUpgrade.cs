@@ -76,6 +76,13 @@ public static class DatabaseUpgrade
         await using (context.ConfigureAwait(false))
         {
             applied = [.. await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)];
+            var known = context.Database.GetMigrations().ToHashSet(StringComparer.Ordinal);
+            var unknown = applied.Where(m => !known.Contains(m)).ToList();
+            if (unknown.Count > 0)
+            {
+                throw Downgrade(databasePath, backupDirectory, unknown[^1], known);
+            }
+
             pending = [.. await context.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)];
             if (pending.Count == 0)
             {
@@ -162,6 +169,35 @@ public static class DatabaseUpgrade
             .. Directory.EnumerateFiles(backupDirectory, $"{BackupPrefix}*{BackupInfix}*{BackupExtension}")
                 .OrderByDescending(Path.GetFileName, StringComparer.Ordinal),
         ];
+    }
+
+    /// <summary>
+    /// A newer MediaMan upgraded this database, so this build must not touch it. Points at the newest pre-upgrade copy
+    /// taken before a migration this build knows, which this build can open.
+    /// </summary>
+    private static DatabaseUpgradeException Downgrade(
+        string databasePath,
+        string backupDirectory,
+        string newest,
+        HashSet<string> known)
+    {
+        var usable = BackupsIn(backupDirectory).FirstOrDefault(path =>
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            var at = name.IndexOf(BackupInfix, StringComparison.Ordinal);
+
+            // Migration ids hold no '-', so anything after one is the "-2" that keeps copy names apart.
+            return at >= 0 && known.Contains(name[(at + BackupInfix.Length)..].Split('-')[0]);
+        });
+        var restore = usable is null
+            ? $"There is no copy this version can open in {backupDirectory}, so to keep your library install the newer " +
+              "MediaMan version again."
+            : $"To keep using this version instead, close MediaMan, replace {databasePath} with the copy at {usable} (made " +
+              $"before that update; changes since then are lost), delete {databasePath}-wal and {databasePath}-shm if they " +
+              "exist, and start MediaMan again.";
+        return new DatabaseUpgradeException(
+            $"MediaMan didn't start because a newer version of MediaMan has updated its database (to {newest}), and this " +
+            $"older version can't use it. Nothing was changed. Install the newer MediaMan version again. {restore}");
     }
 
     /// <summary>A consistent single-file copy (VACUUM INTO reads through the WAL), written aside and then renamed.</summary>

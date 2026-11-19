@@ -159,6 +159,50 @@ public class DatabaseUpgradeTests
         (await File.ReadAllTextAsync(existing, Ct)).Should().Be("earlier");
     }
 
+    private const string FutureMigration = "29991231000000_FromANewerMediaMan";
+
+    /// <summary>An up-to-date database that a newer MediaMan then migrated one step further.</summary>
+    private static async Task<TempDatabase> NewerDatabaseAsync()
+    {
+        var db = await TempDatabase.CreateMigratedAsync(Ct);
+        using var raw = OpenRaw(db.Path);
+        await ScalarAsync(raw, $"INSERT INTO \"__EFMigrationsHistory\" VALUES ('{FutureMigration}', '99.0.0');");
+        return db;
+    }
+
+    [Fact]
+    public async Task A_database_a_newer_version_upgraded_is_refused_and_the_usable_copy_named()
+    {
+        await using var db = await NewerDatabaseAsync();
+        var backups = BackupsOf(db);
+        Directory.CreateDirectory(backups);
+        var usable = Path.Combine(backups, $"mediaman-20260102-000000Z-before-{VersionPreferences}-2.db");
+        await File.WriteAllTextAsync(usable, "usable", Ct);
+        await File.WriteAllTextAsync(Path.Combine(backups, $"mediaman-20260101-000000Z-before-{ScanTimes}.db"), "older", Ct);
+        await File.WriteAllTextAsync(Path.Combine(backups, $"mediaman-20260103-000000Z-before-{FutureMigration}.db"), "newer", Ct);
+
+        var act = () => UpgradeAsync(db);
+
+        (await act.Should().ThrowAsync<DatabaseUpgradeException>()).Which.Message
+            .Should().Contain("newer version").And.Contain(FutureMigration).And.Contain("Nothing was changed")
+            .And.Contain($"the copy at {usable} ");
+        DatabaseUpgrade.BackupsIn(backups).Should().HaveCount(3, "no copy is made or pruned");
+        using var raw = OpenRaw(db.Path);
+        (await ScalarAsync(raw, LastMigrationSql)).Should().Be(FutureMigration);
+    }
+
+    [Fact]
+    public async Task A_database_a_newer_version_upgraded_is_refused_even_without_copies()
+    {
+        await using var db = await NewerDatabaseAsync();
+
+        var act = () => UpgradeAsync(db);
+
+        (await act.Should().ThrowAsync<DatabaseUpgradeException>()).Which.Message
+            .Should().Contain("no copy this version can open").And.Contain("install the newer MediaMan version again");
+        Directory.Exists(BackupsOf(db)).Should().BeFalse();
+    }
+
     private const string LastMigrationSql =
         "SELECT \"MigrationId\" FROM \"__EFMigrationsHistory\" ORDER BY \"MigrationId\" DESC LIMIT 1;";
 
