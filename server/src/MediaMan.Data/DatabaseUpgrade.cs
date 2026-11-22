@@ -190,8 +190,7 @@ public static class DatabaseUpgrade
             return at >= 0 && known.Contains(name[(at + BackupInfix.Length)..].Split('-')[0]);
         });
         var restore = usable is null
-            ? $"There is no copy this version can open in {backupDirectory}, so to keep your library install the newer " +
-              "MediaMan version again."
+            ? $"There is no copy this version can open in {backupDirectory}."
             : $"To keep using this version instead, close MediaMan, replace {databasePath} with the copy at {usable} (made " +
               $"before that update; changes since then are lost), delete {databasePath}-wal and {databasePath}-shm if they " +
               "exist, and start MediaMan again.";

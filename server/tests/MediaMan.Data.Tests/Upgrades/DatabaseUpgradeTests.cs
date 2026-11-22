@@ -199,7 +199,7 @@ public class DatabaseUpgradeTests
         var act = () => UpgradeAsync(db);
 
         (await act.Should().ThrowAsync<DatabaseUpgradeException>()).Which.Message
-            .Should().Contain("no copy this version can open").And.Contain("install the newer MediaMan version again");
+            .Should().Contain("no copy this version can open").And.Contain("Install the newer MediaMan version again", Exactly.Once());
         Directory.Exists(BackupsOf(db)).Should().BeFalse();
     }
 
