@@ -18,6 +18,7 @@ export interface ServerCommand {
 
 /** A spawned server, narrowed so tests can stand in for a real child process. */
 export interface ServerChild {
+  /** SIGTERM asks the server to exit (closing its stdin, which also works on Windows); SIGKILL ends it. */
   kill(signal: 'SIGTERM' | 'SIGKILL'): void;
   /** Called once, when the process exits or fails to start. */
   onExit(listener: (code: number | null, error?: Error) => void): void;
@@ -110,7 +111,7 @@ export class ServerProcess implements IServerProcess {
     this.healthTimeoutMs = options.healthTimeoutMs ?? 30_000;
     this.pollIntervalMs = options.pollIntervalMs ?? 250;
     this.stopGraceMs = options.stopGraceMs ?? 5_000;
-    this.spawnServer = options.spawn ?? spawnChild;
+    this.spawnServer = options.spawn ?? spawnServerChild;
     this.fetchFn = options.fetch ?? fetch;
     this.startFailureHint =
       options.startFailureHint ?? 'Check the server output, and that MEDIAMAN_SERVER_PATH points at a working server build.';
@@ -140,7 +141,8 @@ export class ServerProcess implements IServerProcess {
     if (await settlesWithin(exit, this.stopGraceMs)) return;
     this.log(`The server didn't exit within ${String(this.stopGraceMs / 1000)} s; killing it.`);
     child.kill('SIGKILL');
-    await exit;
+    // Never hold the app's quit for good on a process that won't report its end.
+    if (!(await settlesWithin(exit, this.stopGraceMs))) this.log("The server still hasn't reported its exit; quitting anyway.");
   }
 
   private async run(): Promise<{ baseUrl: string }> {
@@ -152,7 +154,10 @@ export class ServerProcess implements IServerProcess {
     let exitDetail: string | undefined;
     let fatal: string | undefined;
     this.exited = false;
-    const env: NodeJS.ProcessEnv = { ...(this.options.env ?? process.env), MediaMan__Server__Port: String(this.port) };
+    const env: NodeJS.ProcessEnv = { ...(this.options.env ?? process.env), MediaMan__Server__Port: String(this.port),
+      // The server stops when this app closes its stdin, or dies (PLAN 3.5.15).
+      MediaMan__Server__StopWhenStdinCloses: 'true',
+    };
     if (this.options.allowedOrigin) env.MediaMan__AllowedOrigins__0 = this.options.allowedOrigin;
     const child = this.spawnServer(this.options.command, env, (line) => {
       if (line.startsWith(SERVER_FATAL_PREFIX)) fatal = line.slice(SERVER_FATAL_PREFIX.length).trim();
@@ -204,8 +209,13 @@ export class ServerProcess implements IServerProcess {
   }
 }
 
-function spawnChild(command: ServerCommand, env: NodeJS.ProcessEnv, log: (line: string) => void): ServerChild {
-  const child = spawn(command.command, command.args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+/** Spawns the server with its output logged line by line and stdin held open as the stop request. */
+export function spawnServerChild(command: ServerCommand, env: NodeJS.ProcessEnv, log: (line: string) => void): ServerChild {
+  // stdin stays open and unwritten: closing it is the request to stop, and it closes on its own if this app dies.
+  const child = spawn(command.command, command.args, { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  child.stdin.on('error', () => {
+    // The server is already gone; there is nothing to tell it.
+  });
   // Whole lines, however the output is chunked, so a MEDIAMAN-FATAL line arrives in one piece.
   for (const stream of [child.stdout, child.stderr]) {
     createInterface({ input: stream, crlfDelay: Infinity }).on('line', (line) => {
@@ -214,14 +224,26 @@ function spawnChild(command: ServerCommand, env: NodeJS.ProcessEnv, log: (line: 
   }
   return {
     kill: (signal) => {
+      if (signal === 'SIGTERM') {
+        child.stdin.end();
+        // On Windows SIGTERM is an instant kill with no clean shutdown, so closing stdin is the whole request there.
+        if (process.platform === 'win32') return;
+      }
       child.kill(signal);
     },
     onExit: (listener) => {
       let done = false;
-      // 'close' comes after the output has been read, so a last MEDIAMAN-FATAL line is seen before the exit.
-      child.once('close', (code) => {
+      const finish = (code: number | null): void => {
         if (!done) listener(code);
         done = true;
+      };
+      // 'close' comes after the output has been read, so a last MEDIAMAN-FATAL line is seen before the exit. A process
+      // the server started (ffprobe) can hold copies of the output pipes open, so 'exit' plus a moment ends the wait.
+      child.once('close', finish);
+      child.once('exit', (code) => {
+        setTimeout(() => {
+          finish(code);
+        }, CLOSE_AFTER_EXIT_MS).unref();
       });
       child.once('error', (error) => {
         if (!done) listener(null, error);
@@ -230,6 +252,9 @@ function spawnChild(command: ServerCommand, env: NodeJS.ProcessEnv, log: (line: 
     },
   };
 }
+
+/** How long after the server exits to wait for its output pipes to close. */
+const CLOSE_AFTER_EXIT_MS = 1_000;
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {

@@ -7,7 +7,7 @@ import { registerBridge, type MpvChoice } from './bridge.js';
 import { folderDialogOptions, openExistingFolder, pickedFolder } from './openFolder.js';
 import { bundledTools } from './bundled.js';
 import { DesktopSettings, executableOf, mpvPathFrom, mpvSettingFrom } from './desktopSettings.js';
-import { startLocalServer, stopServerOnQuit } from './localServer.js';
+import { secondLaunchAction, startLocalServer, stopOnQuit, type QuitStop } from './localServer.js';
 import { checkMpvExecutable } from './mpvCheck.js';
 import { mpvAssetsIn, MpvPlayer } from './mpvPlayer.js';
 import { followedWindow, OverlayWindow } from './overlayWindow.js';
@@ -36,6 +36,11 @@ import {
   windowIconPath,
 } from './window.js';
 
+// One MediaMan at a time: a second launch hands over to the running one (`second-instance` below) and exits, so two
+// apps never share the profile and the server's port.
+const primary = app.requestSingleInstanceLock();
+if (!primary) app.exit(0);
+
 // Chromium reads its switches at startup, before the app is ready.
 for (const name of chromiumSwitches(process.platform)) app.commandLine.appendSwitch(name);
 
@@ -53,6 +58,9 @@ let serverUrl: string | undefined;
 let player: PlayerHost | undefined;
 let mainWindow: BrowserWindow | undefined;
 let overlay: OverlayWindow | undefined;
+/** The window opens once the server has started; a second launch before then waits for it. */
+let started = false;
+let quitting = false;
 const preloadPath = path.join(import.meta.dirname, '..', 'preload', 'index.cjs');
 
 /**
@@ -145,6 +153,7 @@ async function chooseMpv(settings: DesktopSettings): Promise<MpvChoice> {
 }
 
 void app.whenReady().then(async () => {
+  if (!primary) return;
   const menu = applicationMenuTemplate(process.platform, app.name);
   Menu.setApplicationMenu(menu === null ? null : Menu.buildFromTemplate(menu));
   const tokens = new TokenStore(path.join(app.getPath('userData'), 'servers.json'), safeStorageCipher(safeStorage));
@@ -211,24 +220,45 @@ void app.whenReady().then(async () => {
     return;
   }
 
+  started = true;
   createMainWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
   });
 });
 
+app.on('second-instance', () => {
+  const action = secondLaunchAction(quitting, mainWindow !== undefined && !mainWindow.isDestroyed());
+  if (action === 'relaunch') app.relaunch();
+  else if (action === 'open') {
+    // Not while the server is still starting: the window opens after it.
+    if (started) createMainWindow();
+  } else if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+});
+
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-// Stop the server this app started before exiting; quitting again once it has stopped goes through.
-const stopServer = stopServerOnQuit(
-  () => server,
+// Stop MPV and the server this app started before exiting; quitting again once they have stopped goes through.
+const stopParts = stopOnQuit(
+  () => {
+    const stops: QuitStop[] = [];
+    const host = player;
+    if (host) stops.push({ name: 'MPV', stop: () => host.stop() });
+    const running = server;
+    if (running) stops.push({ name: 'the MediaMan server', stop: () => running.stop() });
+    return stops;
+  },
   () => {
     app.quit();
   },
 );
 app.on('before-quit', (event) => {
-  void player?.stop();
-  stopServer(event);
+  quitting = true;
+  stopParts(event);
 });

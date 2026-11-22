@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeServerProcess } from '../fakes/fakeServerProcess.js';
-import { startLocalServer, stopServerOnQuit, type QuitEvent } from './localServer.js';
+import { secondLaunchAction, startLocalServer, stopOnQuit, type QuitEvent } from './localServer.js';
 import type { ServerCommand } from './serverProcess.js';
 
 const bundled: ServerCommand = { command: '/install/resources/server/MediaMan.Server', args: [] };
@@ -50,17 +50,26 @@ describe('startLocalServer', () => {
   });
 });
 
-describe('stopServerOnQuit', () => {
-  it('holds the first quit until the server stopped, then quits once more and lets that through', async () => {
+describe('stopOnQuit', () => {
+  it('holds the first quit until MPV and the server stopped, then quits once more and lets that through', async () => {
     const fake = new FakeServerProcess();
     await fake.start();
+    const stopPlayer = vi.fn(() => Promise.resolve());
     const quit = vi.fn();
-    const onQuit = stopServerOnQuit(() => fake, quit);
+    const onQuit = stopOnQuit(
+      () => [
+        { name: 'MPV', stop: stopPlayer },
+        { name: 'the MediaMan server', stop: () => fake.stop() },
+      ],
+      quit,
+    );
 
     const first = quitEvent();
     onQuit(first);
     expect(first.prevented).toBe(1);
+    expect(quit).not.toHaveBeenCalled();
     await settled();
+    expect(stopPlayer).toHaveBeenCalledTimes(1);
     expect(fake.stopCalls).toBe(1);
     expect(fake.running).toBe(false);
     expect(quit).toHaveBeenCalledTimes(1);
@@ -71,26 +80,57 @@ describe('stopServerOnQuit', () => {
     expect(fake.stopCalls).toBe(1);
   });
 
-  it('quits even when stopping fails, and says so', async () => {
+  it('waits for the slowest part before quitting', async () => {
+    let finishPlayer = (): void => undefined;
+    const player = new Promise<void>((resolve) => {
+      finishPlayer = resolve;
+    });
+    const fake = new FakeServerProcess();
+    await fake.start();
+    const quit = vi.fn();
+
+    stopOnQuit(() => [{ name: 'MPV', stop: () => player }, { name: 'the MediaMan server', stop: () => fake.stop() }], quit)(quitEvent());
+    await settled();
+    expect(fake.running).toBe(false);
+    expect(quit).not.toHaveBeenCalled();
+
+    finishPlayer();
+    await settled();
+    expect(quit).toHaveBeenCalledTimes(1);
+  });
+
+  it('quits even when stopping fails, and says what failed', async () => {
     const failing = new FakeServerProcess();
     failing.stop = () => Promise.reject(new Error('access denied'));
     const quit = vi.fn();
     const log = vi.fn();
 
-    stopServerOnQuit(() => failing, quit, log)(quitEvent());
+    stopOnQuit(() => [{ name: 'the MediaMan server', stop: () => failing.stop() }], quit, log)(quitEvent());
     await settled();
 
     expect(log).toHaveBeenCalledWith('Could not stop the MediaMan server: access denied');
     expect(quit).toHaveBeenCalledTimes(1);
   });
 
-  it('lets every quit through without a server', () => {
+  it('lets every quit through with nothing to stop', () => {
     const quit = vi.fn();
     const event = quitEvent();
 
-    stopServerOnQuit(() => undefined, quit)(event);
+    stopOnQuit(() => [], quit)(event);
 
     expect(event.prevented).toBe(0);
     expect(quit).not.toHaveBeenCalled();
+  });
+});
+
+describe('secondLaunchAction', () => {
+  it('shows the running window, or opens one when there is none', () => {
+    expect(secondLaunchAction(false, true)).toBe('focus');
+    expect(secondLaunchAction(false, false)).toBe('open');
+  });
+
+  it('starts afresh once a quitting app has exited', () => {
+    expect(secondLaunchAction(true, true)).toBe('relaunch');
+    expect(secondLaunchAction(true, false)).toBe('relaunch');
   });
 });

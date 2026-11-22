@@ -8,6 +8,7 @@ import {
   resolveServerCommand,
   resolveServerPort,
   ServerProcess,
+  spawnServerChild,
   type ServerChild,
   type ServerCommand,
 } from './serverProcess.js';
@@ -16,11 +17,14 @@ import {
 class FakeChild implements ServerChild {
   readonly signals: string[] = [];
   ignoreTerm = false;
+  /** Never reports an exit, as when the server's pipes stay held open. */
+  silent = false;
   private listener: ((code: number | null, error?: Error) => void) | undefined;
   private pendingExit: [number | null, Error | undefined] | undefined;
 
   kill(signal: 'SIGTERM' | 'SIGKILL'): void {
     this.signals.push(signal);
+    if (this.silent) return;
     if (signal === 'SIGKILL' || !this.ignoreTerm) this.exit(signal === 'SIGKILL' ? null : 0);
   }
 
@@ -99,7 +103,11 @@ describe('ServerProcess', () => {
 
     expect(spawned).toHaveLength(1);
     expect(spawned[0]?.command).toEqual({ command: 'dotnet', args: ['MediaMan.Server.dll'] });
-    expect(spawned[0]?.env).toEqual({ PATH: '/bin', MediaMan__Server__Port: '9123' });
+    expect(spawned[0]?.env).toEqual({
+      PATH: '/bin',
+      MediaMan__Server__Port: '9123',
+      MediaMan__Server__StopWhenStdinCloses: 'true',
+    });
     expect(health.urls.at(-1)).toBe('http://127.0.0.1:9123/health');
   });
 
@@ -111,6 +119,7 @@ describe('ServerProcess', () => {
     expect(spawned[0]?.env).toEqual({
       PATH: '/bin',
       MediaMan__Server__Port: '9123',
+      MediaMan__Server__StopWhenStdinCloses: 'true',
       MediaMan__AllowedOrigins__0: 'http://localhost:5173',
     });
   });
@@ -212,6 +221,17 @@ describe('ServerProcess', () => {
     expect(child.signals).toEqual(['SIGTERM', 'SIGKILL']);
   });
 
+  it("still finishes stopping when the server never reports its exit, so quitting can't hang", async () => {
+    const { server, child, logged } = setUp({ healthyAfterSpawn: true });
+    await server.start();
+    child.silent = true;
+
+    await server.stop();
+
+    expect(child.signals).toEqual(['SIGTERM', 'SIGKILL']);
+    expect(logged.at(-1)).toBe("The server still hasn't reported its exit; quitting anyway.");
+  });
+
   it('does nothing on stop when the server already exited', async () => {
     const { server, child } = setUp({ healthyAfterSpawn: true });
     await server.start();
@@ -220,6 +240,43 @@ describe('ServerProcess', () => {
     await server.stop();
 
     expect(child.signals).toEqual([]);
+  });
+});
+
+// A real child process (Node standing in for the server), since stdin and pipe handling is what's under test.
+describe('spawnServerChild', () => {
+  function spawnNode(script: string) {
+    const lines: string[] = [];
+    const child = spawnServerChild({ command: process.execPath, args: ['-e', script] }, process.env, (line) => lines.push(line));
+    const exited = new Promise<number | null>((resolve) => {
+      child.onExit((code) => {
+        resolve(code);
+      });
+    });
+    return { child, exited, lines };
+  }
+
+  it('asks the server to stop by closing its stdin, which works on Windows too', async () => {
+    const { child, exited, lines } = spawnNode(
+      "console.log('ready'); process.stdin.resume(); process.stdin.on('end', () => { console.log('stopping'); process.exit(7); });",
+    );
+
+    await expect.poll(() => lines).toContain('ready');
+    child.kill('SIGTERM');
+
+    expect(await exited).toBe(7);
+    expect(lines).toContain('stopping');
+  });
+
+  it("reports the exit even while a process the server started still holds its output open", async () => {
+    const { child, exited } = spawnNode(
+      "require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 4000)'], { stdio: 'inherit' }); console.log('ready'); process.stdin.resume(); process.stdin.on('end', () => process.exit(0));",
+    );
+    const started = Date.now();
+    child.kill('SIGTERM');
+
+    expect(await exited).toBe(0);
+    expect(Date.now() - started).toBeLessThan(3_000);
   });
 });
 

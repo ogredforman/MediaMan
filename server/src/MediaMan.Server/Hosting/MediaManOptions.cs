@@ -65,6 +65,9 @@ public sealed class ServerOptions
     public ServerMode Mode { get; set; } = ServerMode.Local;
 
     public int Port { get; set; } = DefaultPort;
+
+    /// <summary>Stop when standard input closes: set by the desktop app that starts the server (PLAN 3.5.15).</summary>
+    public bool StopWhenStdinCloses { get; set; }
 }
 
 /// <summary>Metadata provider settings (SPEC §8 metadata [M]); Settings → Metadata edits them in PLAN 2.22.</summary>

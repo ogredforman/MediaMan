@@ -116,6 +116,14 @@ public static class ServerSetup
         services.AddHostedService<ScanScheduler>();
         services.AddHostedService<VpnGateWorker>();
         services.AddHostedService<DownloadEventRelay>();
+        if (section.Get<MediaManOptions>()?.Server.StopWhenStdinCloses == true)
+        {
+            services.AddHostedService(sp => new StopOnStdinClose(
+                Console.OpenStandardInput(),
+                sp.GetRequiredService<IHostApplicationLifetime>(),
+                sp.GetRequiredService<ILogger<StopOnStdinClose>>()));
+        }
+
         return services;
     }
 
