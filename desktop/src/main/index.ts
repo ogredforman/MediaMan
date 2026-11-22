@@ -42,7 +42,7 @@ const primary = app.requestSingleInstanceLock();
 if (!primary) app.exit(0);
 
 // Chromium reads its switches at startup, before the app is ready.
-for (const name of chromiumSwitches(process.platform)) app.commandLine.appendSwitch(name);
+if (primary) for (const name of chromiumSwitches(process.platform)) app.commandLine.appendSwitch(name);
 
 // Only a packaged app has the server and MPV in its resources folder; unpackaged runs use the dev overrides or PATH.
 const bundled = app.isPackaged ? bundledTools(process.resourcesPath, process.platform) : undefined;
@@ -61,6 +61,8 @@ let overlay: OverlayWindow | undefined;
 /** The window opens once the server has started; a second launch before then waits for it. */
 let started = false;
 let quitting = false;
+// app.relaunch() queues a new instance each call; repeated second launches during one quit want only one.
+let relaunchQueued = false;
 const preloadPath = path.join(import.meta.dirname, '..', 'preload', 'index.cjs');
 
 /**
@@ -227,38 +229,43 @@ void app.whenReady().then(async () => {
   });
 });
 
-app.on('second-instance', () => {
-  const action = secondLaunchAction(quitting, mainWindow !== undefined && !mainWindow.isDestroyed());
-  if (action === 'relaunch') app.relaunch();
-  else if (action === 'open') {
-    // Not while the server is still starting: the window opens after it.
-    if (started) createMainWindow();
-  } else if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-  }
-});
+// app.exit(0) above doesn't stop this module, so a second launch must not register these.
+if (primary) {
+  app.on('second-instance', () => {
+    const action = secondLaunchAction(quitting, mainWindow !== undefined && !mainWindow.isDestroyed());
+    if (action === 'relaunch') {
+      if (!relaunchQueued) app.relaunch();
+      relaunchQueued = true;
+    } else if (action === 'open') {
+      // Not while the server is still starting: the window opens after it.
+      if (started) createMainWindow();
+    } else if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
 
-// Stop MPV and the server this app started before exiting; quitting again once they have stopped goes through.
-const stopParts = stopOnQuit(
-  () => {
-    const stops: QuitStop[] = [];
-    const host = player;
-    if (host) stops.push({ name: 'MPV', stop: () => host.stop() });
-    const running = server;
-    if (running) stops.push({ name: 'the MediaMan server', stop: () => running.stop() });
-    return stops;
-  },
-  () => {
-    app.quit();
-  },
-);
-app.on('before-quit', (event) => {
-  quitting = true;
-  stopParts(event);
-});
+  // Stop MPV and the server this app started before exiting; quitting again once they have stopped goes through.
+  const stopParts = stopOnQuit(
+    () => {
+      const stops: QuitStop[] = [];
+      const host = player;
+      if (host) stops.push({ name: 'MPV', stop: () => host.stop() });
+      const running = server;
+      if (running) stops.push({ name: 'the MediaMan server', stop: () => running.stop() });
+      return stops;
+    },
+    () => {
+      app.quit();
+    },
+  );
+  app.on('before-quit', (event) => {
+    quitting = true;
+    stopParts(event);
+  });
+}

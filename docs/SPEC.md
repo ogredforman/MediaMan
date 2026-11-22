@@ -487,7 +487,7 @@ Permissions: `library.view`, `library.manage`, `metadata.edit`, `downloads.reque
 | Real-time updates | Server-Sent Events | Scan progress, downloads, VPN status |
 | API contract | OpenAPI 3.1 in `contracts/openapi.yaml` | TS client generated; server conformance tested |
 | Web UI | React + Vite + TypeScript, TanStack Query, TanStack Router, Tailwind | Installable as a PWA; the server serves the built UI under `/app/`, the API stays at the root (ADR 0009) |
-| Desktop | Electron (TypeScript) | Local mode spawns the server; MPV over JSON IPC |
+| Desktop | Electron (TypeScript) | Local mode spawns the server; MPV over JSON IPC; one instance at a time (a second launch focuses it); the spawned server also stops when the app's stdin pipe closes |
 | Player | MPV drawn inside the app window, controls in a React overlay window | Separate process embedded with `--wid` on Windows and Linux (Linux on X11/XWayland); libmpv through a small N-API addon on macOS; bundled per platform (ADR 0011) |
 | Indexers | Cardigann YAML engine + Torznab client | Optional FlareSolverr |
 | Metadata | TMDB (primary), AniList (anime), fanart.tv (logos), OpenSubtitles (subs) | |

@@ -154,7 +154,9 @@ export class ServerProcess implements IServerProcess {
     let exitDetail: string | undefined;
     let fatal: string | undefined;
     this.exited = false;
-    const env: NodeJS.ProcessEnv = { ...(this.options.env ?? process.env), MediaMan__Server__Port: String(this.port),
+    const env: NodeJS.ProcessEnv = {
+      ...(this.options.env ?? process.env),
+      MediaMan__Server__Port: String(this.port),
       // The server stops when this app closes its stdin, or dies (PLAN 3.5.15).
       MediaMan__Server__StopWhenStdinCloses: 'true',
     };
