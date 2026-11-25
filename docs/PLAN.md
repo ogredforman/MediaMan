@@ -304,9 +304,9 @@ the Parked review at the end of Stage 3. Downloads page changes wait for Stage 4
 - [x] **3.5.19a** Review follow-ups for 3.5.19: `server/src/MediaMan.Server/LibraryApi/LibraryQueries.cs` `ProbedRuntime` takes the show median over specials too; leave them out unless they are all there is, as `MetadataImporter` does; `server/src/MediaMan.Library/Importing/MetadataImporter.cs:174` the show runtime is the median of only the seasons fetched in its first import and is never recomputed; recompute it when later seasons are fetched.
 
 **Exit criteria:**
-- Stage 3's exit criteria hold: on Windows with a real VPN, a magnet downloads through the VPN only, is imported, appears in the library without a scan, and plays.
-- A new user sets up a library, a Managed library and the VPN path without typing a path or picking an adapter by name.
-- The server writes a log file in its data directory, and nothing it stores lands outside that directory.
+- [x] Stage 3's exit criteria hold: on Windows with a real VPN, a magnet downloads through the VPN only, is imported, appears in the library without a scan, and plays.
+- [x] A new user sets up a library, a Managed library and the VPN path without typing a path or picking an adapter by name.
+- [x] The server writes a log file in its data directory, and nothing it stores lands outside that directory.
 
 ---
 
