@@ -4,7 +4,7 @@
 > *scope per stage*, and *exit criteria*. Each stage ends in a runnable, usable state. Don't pull
 > later-stage work forward.
 
-**Current stage: Stage 3.5 — Downloads that just work**
+**Current stage: Stage 4 — MVP: indexers and "Get"**
 
 Task IDs are `<stage>.<task>` (e.g. `1.5`). A stage inserted between two others gets a dotted ID
 (Stage `1.5`, tasks `1.5.1`, ...), and a task inserted after another gets a letter (`1.5.13b`).
@@ -321,10 +321,11 @@ the Parked review at the end of Stage 3. Downloads page changes wait for Stage 4
 - [ ] **4.5** Add Torznab indexers (Jackett/Prowlarr) behind `IIndexer`, with fixture tests (SPEC §8 indexers [M]).
 - [ ] **4.6** Add optional FlareSolverr per indexer behind `IIndexerHttp`, with fake-driven tests for solved and unsolved challenges (SPEC §8 indexers [M]).
 - [ ] **4.7** Build Settings → Indexers (one-click definition import, the indexer list with health, Torznab and FlareSolverr setup) and the optional indexer import step in the setup wizard (SPEC §7.1, §11).
-- [ ] **4.8** Add catalog search: a TMDB search API for titles not in the library, the "Not in library" section in search results, and a detail page for catalog-only titles. Show Get on catalog titles and on missing episodes of library titles (SPEC §8 browsing [M], §11).
+- [ ] **4.8** Add catalog search: a TMDB search API for titles not in the library, the "Not in library" section in search results, and a detail page for catalog-only titles. Show Get on catalog titles (missing episodes and collection films are 4.11b) (SPEC §8 browsing [M], §11).
 - [ ] **4.9** Implement `IQualityClassifier`: resolution, dynamic range, codec, source, audio and language from `ParsedRelease`, and the bitrate tier from size ÷ runtime against the editable tier table. Add table-driven tests at the tier boundaries (SPEC §8 quality [M]).
 - [ ] **4.10** Build the Get search service (a service, not UI code, so automation can reuse it, SPEC §4) and its API: search every enabled indexer in parallel with a 15 s timeout each, discard releases that don't match the title, season or episode, classify, rank by chip matches then seeders, flag dangerous releases, and report failed sources with reasons. Choosing a result with `downloads.create` starts a Download linked to the title. Add tests on the fakes, conformance tests and permission-table rows (SPEC §7.6).
 - [ ] **4.11** Build the Get dialog: chips pre-filled from the last choice or a saved profile, live re-ranking as chips change, quality badges, size, seeders and indexer per result, red dangerous flags, an "n sources failed" notice, and a whole season or chosen episodes for shows. Add component tests with MSW (SPEC §7.6, §11).
+- [ ] **4.11b** Get for what a library title is missing: on a show's detail page, list the episodes and seasons TMDB knows that have no file (marked as missing, no Play) with Get on each episode and season; on a movie's detail page, list the other films of its TMDB collection (e.g. the rest of a trilogy) with Play for those in the library and Get for the rest. Get opens the 4.11 dialog scoped to that episode, season or film. Storing a movie's collection is a data model change, so plan first, and add collections to SPEC §11 title detail (SPEC §7.6, §11).
 - [ ] **4.12** Add saved quality profiles and the last-used chips per user, and Settings → Quality with the editable tier table (SPEC §8 quality [M], §11).
 - [ ] **4.13** Add advanced raw search across indexers, with results that download the same way (SPEC §8 indexers [M]).
 
