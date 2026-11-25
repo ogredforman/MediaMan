@@ -85,6 +85,9 @@ export const mockAccount: Account = {
   passwordChangeRequired: false,
 };
 
+/** `mockAccount`'s current password, checked by `PUT /account/password`. */
+export const mockAccountPassword = 'old password';
+
 /** A new install's password policy (SPEC §7.11). */
 export const defaultPasswordPolicy: PasswordPolicy = { requirePasswords: true, strongPasswords: false };
 
@@ -148,6 +151,9 @@ export function createSettingsStore() {
         if (failure !== undefined) return passwordInvalid('newPassword', failure);
         if (!mustChangePassword && account.hasPassword && (currentPassword ?? '') === '') {
           return passwordInvalid('currentPassword', 'Enter your current password.');
+        }
+        if (!mustChangePassword && account.hasPassword && currentPassword !== mockAccountPassword) {
+          return passwordInvalid('currentPassword', "That isn't your current password.");
         }
         mustChangePassword = false;
         return new HttpResponse(null, { status: 204 });

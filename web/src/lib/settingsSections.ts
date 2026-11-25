@@ -9,6 +9,7 @@ export interface SettingsSection {
     | '/settings/metadata'
     | '/settings/server'
     | '/settings/security'
+    | '/settings/account'
     | '/settings/about';
   label: string;
   /** What the section needs; undefined means every signed-in user sees it. */
@@ -25,6 +26,7 @@ export const settingsSections: readonly SettingsSection[] = [
   { to: '/settings/metadata', label: 'Metadata', permission: 'settings.manage' },
   { to: '/settings/server', label: 'Server', permission: 'server.control' },
   { to: '/settings/security', label: 'Security', superadminOnly: true },
+  { to: '/settings/account', label: 'Account' },
   { to: '/settings/about', label: 'About and licences' },
 ];
 

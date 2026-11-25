@@ -27,6 +27,7 @@ describe('Settings sections', () => {
       'Metadata',
       'Server',
       'Security',
+      'Account',
       'About and licences',
     ]);
     expect(await screen.findByRole('heading', { name: 'Libraries' })).toBeInTheDocument();
@@ -38,7 +39,7 @@ describe('Settings sections', () => {
 
     expect(await screen.findByRole('heading', { name: 'Playback' })).toBeInTheDocument();
     const nav = await settingsNav();
-    expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(['Playback', 'About and licences']);
+    expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(['Playback', 'Account', 'About and licences']);
   });
 
   it("hides Security from an account that isn't the Superadmin, even with every permission", async () => {

@@ -24,6 +24,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppShowsRouteImport } from './routes/_app/shows'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsAboutRouteImport } from './routes/_app/settings.about'
+import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings.account'
 import { Route as AppSettingsLibrariesRouteImport } from './routes/_app/settings.libraries'
 import { Route as AppSettingsMetadataRouteImport } from './routes/_app/settings.metadata'
 import { Route as AppSettingsPlaybackRouteImport } from './routes/_app/settings.playback'
@@ -106,6 +107,11 @@ const AppSettingsAboutRoute = AppSettingsAboutRouteImport.update({
   path: '/about',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsAccountRoute = AppSettingsAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsLibrariesRoute = AppSettingsLibrariesRouteImport.update({
   id: '/libraries',
   path: '/libraries',
@@ -156,6 +162,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRouteWithChildren
   '/shows': typeof AppShowsRoute
   '/settings/about': typeof AppSettingsAboutRoute
+  '/settings/account': typeof AppSettingsAccountRoute
   '/settings/libraries': typeof AppSettingsLibrariesRoute
   '/settings/metadata': typeof AppSettingsMetadataRoute
   '/settings/playback': typeof AppSettingsPlaybackRoute
@@ -178,6 +185,7 @@ export interface FileRoutesByTo {
   '/shows': typeof AppShowsRoute
   '/': typeof AppIndexRoute
   '/settings/about': typeof AppSettingsAboutRoute
+  '/settings/account': typeof AppSettingsAccountRoute
   '/settings/libraries': typeof AppSettingsLibrariesRoute
   '/settings/metadata': typeof AppSettingsMetadataRoute
   '/settings/playback': typeof AppSettingsPlaybackRoute
@@ -203,6 +211,7 @@ export interface FileRoutesById {
   '/_app/shows': typeof AppShowsRoute
   '/_app/': typeof AppIndexRoute
   '/_app/settings/about': typeof AppSettingsAboutRoute
+  '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/libraries': typeof AppSettingsLibrariesRoute
   '/_app/settings/metadata': typeof AppSettingsMetadataRoute
   '/_app/settings/playback': typeof AppSettingsPlaybackRoute
@@ -228,6 +237,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shows'
     | '/settings/about'
+    | '/settings/account'
     | '/settings/libraries'
     | '/settings/metadata'
     | '/settings/playback'
@@ -250,6 +260,7 @@ export interface FileRouteTypes {
     | '/shows'
     | '/'
     | '/settings/about'
+    | '/settings/account'
     | '/settings/libraries'
     | '/settings/metadata'
     | '/settings/playback'
@@ -274,6 +285,7 @@ export interface FileRouteTypes {
     | '/_app/shows'
     | '/_app/'
     | '/_app/settings/about'
+    | '/_app/settings/account'
     | '/_app/settings/libraries'
     | '/_app/settings/metadata'
     | '/_app/settings/playback'
@@ -400,6 +412,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsAboutRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/account': {
+      id: '/_app/settings/account'
+      path: '/account'
+      fullPath: '/settings/account'
+      preLoaderRoute: typeof AppSettingsAccountRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/libraries': {
       id: '/_app/settings/libraries'
       path: '/libraries'
@@ -454,6 +473,7 @@ declare module '@tanstack/react-router' {
 
 interface AppSettingsRouteChildren {
   AppSettingsAboutRoute: typeof AppSettingsAboutRoute
+  AppSettingsAccountRoute: typeof AppSettingsAccountRoute
   AppSettingsLibrariesRoute: typeof AppSettingsLibrariesRoute
   AppSettingsMetadataRoute: typeof AppSettingsMetadataRoute
   AppSettingsPlaybackRoute: typeof AppSettingsPlaybackRoute
@@ -465,6 +485,7 @@ interface AppSettingsRouteChildren {
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsAboutRoute: AppSettingsAboutRoute,
+  AppSettingsAccountRoute: AppSettingsAccountRoute,
   AppSettingsLibrariesRoute: AppSettingsLibrariesRoute,
   AppSettingsMetadataRoute: AppSettingsMetadataRoute,
   AppSettingsPlaybackRoute: AppSettingsPlaybackRoute,
