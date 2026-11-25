@@ -156,6 +156,7 @@ export const mockTitleDetails: Record<string, TitleDetail> = {
             name: 'Pilot',
             playableId: episodePlayableId(1),
             airDate: '2005-03-24',
+            runtimeMinutes: 23,
             overview: 'A documentary crew arrives at the Scranton branch.',
             versions: [
               { mediaFileId: fileId(11), fileName: 'The.Office.S01E01-E02.720p.WEB-DL.mkv', sizeBytes: 900_000_000, status: 'matched', part: 1, width: 1280, height: 720, source: 'WEB-DL' },

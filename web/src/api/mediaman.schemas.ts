@@ -1327,6 +1327,8 @@ export interface Episode {
   name?: string;
   overview?: string;
   airDate?: string;
+  /** The provider's runtime, else the probed duration of the version Play uses (shared evenly by a multi-episode file). */
+  runtimeMinutes?: number;
   still?: ArtworkRef;
   playableId?: string;
   versions: MediaVersion[];
@@ -1394,6 +1396,7 @@ export interface TitleDetail {
   genres: string[];
   poster?: ArtworkRef;
   overview?: string;
+  /** Minutes. The provider's runtime (a show's typical episode, else the median of its episodes'), else one from the probed files. */
   runtimeMinutes?: number;
   externalIds: ExternalIds;
   backdrop?: ArtworkRef;

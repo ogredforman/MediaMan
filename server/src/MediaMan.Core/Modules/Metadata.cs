@@ -84,7 +84,8 @@ public sealed record EpisodeDetails(
     string? Name,
     string? Overview,
     DateOnly? AirDate,
-    string? StillUrl);
+    string? StillUrl,
+    int? RuntimeMinutes = null);
 
 public sealed record ArtworkRef(ArtworkType Type, string Url, string? Language);
 

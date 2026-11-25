@@ -3603,6 +3603,7 @@ components:
           type: string
         runtimeMinutes:
           type: integer
+          description: Minutes. The provider's runtime (a show's typical episode, else the median of its episodes'), else one from the probed files.
         externalIds:
           $ref: '#/components/schemas/ExternalIds'
         backdrop:
@@ -3739,6 +3740,9 @@ components:
         airDate:
           type: string
           format: date
+        runtimeMinutes:
+          type: integer
+          description: The provider's runtime, else the probed duration of the version Play uses (shared evenly by a multi-episode file).
         still:
           $ref: '#/components/schemas/ArtworkRef'
         playableId:

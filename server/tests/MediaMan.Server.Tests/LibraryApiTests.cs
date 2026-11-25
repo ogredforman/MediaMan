@@ -213,6 +213,20 @@ public sealed class LibraryApiTests(LibraryApiTests.SeededHost host) : IClassFix
     }
 
     [Fact]
+    public async Task Runtimes_fall_back_to_the_probed_files_when_the_provider_has_none()
+    {
+        var casablanca = await GetAsync<TitleDetail>($"/titles/{_seed.CasablancaId}");
+        casablanca.RuntimeMinutes.Should().Be(117, "its one file runs 7020 s");
+
+        var office = await GetAsync<TitleDetail>($"/titles/{_seed.OfficeId}");
+        var episodes = office.Seasons![1].Episodes;
+        episodes[0].RuntimeMinutes.Should().Be(22, "the provider's runtime wins");
+        episodes[1].RuntimeMinutes.Should().Be(59, "a two-episode file of 7020 s gives each half");
+        episodes[2].RuntimeMinutes.Should().BeNull("no provider runtime and no file");
+        office.RuntimeMinutes.Should().Be(41, "the median of 22 and 59, rounded up");
+    }
+
+    [Fact]
     public async Task Absent_values_are_omitted_rather_than_null()
     {
         using var response = await _client.GetAsync(new Uri($"/titles/{_seed.OfficeId}", UriKind.Relative), Ct);
@@ -325,6 +339,7 @@ public sealed class LibraryApiTests(LibraryApiTests.SeededHost host) : IClassFix
         public Guid AlienPlayableId { get; private set; }
         public Guid OfficeId { get; private set; }
         public Guid OfficeDoubleFileId { get; private set; }
+        public Guid CasablancaId { get; private set; }
 
         public static async Task<Seed> CreateAsync(MediaManDbContext db, CancellationToken ct)
         {
@@ -351,7 +366,8 @@ public sealed class LibraryApiTests(LibraryApiTests.SeededHost host) : IClassFix
             seed.AddVersion(db, alien.PlayableId, "Alien.1979.2160p.UHD.BluRay.x265-GRP.mkv", Probe(3840, 2160, "HDR10"),
                 new ParsedRelease { Source = "BluRay", Group = "GRP" });
 
-            Describe(db, seed.Movie(db, "Casablanca", 1942, MediaFileStatus.Matched).TitleId, 8.6, "Drama", "Romance", "Drama");
+            seed.CasablancaId = seed.Movie(db, "Casablanca", 1942, MediaFileStatus.Matched).TitleId;
+            Describe(db, seed.CasablancaId, 8.6, "Drama", "Romance", "Drama");
             Describe(db, seed.Movie(db, "Brick", 2005, MediaFileStatus.Matched).TitleId, 7.3, "Drama", "Mystery");
             Describe(db, seed.Movie(db, "Dune", 2021, MediaFileStatus.Matched).TitleId, null, "Science Fiction");
             Describe(db, seed.Movie(db, "Gone Movie", 2000, MediaFileStatus.Missing).TitleId, 9.9, "Drama");
@@ -402,6 +418,7 @@ public sealed class LibraryApiTests(LibraryApiTests.SeededHost host) : IClassFix
             db.Episodes.Add(new Episode { Id = Guid.CreateVersion7(), SeasonId = specials.Id, Number = 1, Name = "Special" });
 
             var e1 = episodes.Single(e => e.Number == 1);
+            e1.RuntimeMinutes = 22;
             var e2 = episodes.Single(e => e.Number == 2);
             db.Artwork.AddRange(
                 new Artwork { Id = Guid.CreateVersion7(), SeasonId = s1.Id, Type = ArtworkType.Poster, Url = "https://img.example/office-s1.jpg" },

@@ -147,7 +147,7 @@ public sealed class TmdbMetadataProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task Season_details_map_episodes_with_air_dates_and_stills()
+    public async Task Season_details_map_episodes_with_air_dates_stills_and_runtimes()
     {
         using var provider = Provider();
 
@@ -162,7 +162,8 @@ public sealed class TmdbMetadataProviderTests : IDisposable
             "Pilot",
             season.Episodes[0].Overview,
             new DateOnly(2008, 1, 20),
-            $"{Image}/w300/ydlY3iPfeOAvu8gVqrxPoMvzNCn.jpg"));
+            $"{Image}/w300/ydlY3iPfeOAvu8gVqrxPoMvzNCn.jpg",
+            59));
         season.Episodes[0].Overview.Should().StartWith("When an unassuming high school chemistry teacher");
     }
 

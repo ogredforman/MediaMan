@@ -61,6 +61,7 @@ public class Episode
     public string? Name { get; set; }
     public string? Overview { get; set; }
     public DateOnly? AirDate { get; set; }
+    public int? RuntimeMinutes { get; set; }
 }
 
 /// <summary>

@@ -169,6 +169,10 @@ public sealed class MetadataImporter(MediaManDbContext db, IMetadataProvider pro
             StageSeason(title.Id, season, storedSeasons, storedEpisodes);
         }
 
+        // TMDB often sends no episode_run_time; the regular episodes' median stands in (specials only if that's all there is).
+        var runtimeSeasons = fetched.Values.Any(s => s.Number > 0) ? fetched.Values.Where(s => s.Number > 0) : fetched.Values;
+        title.RuntimeMinutes ??= Runtimes.Median(runtimeSeasons.SelectMany(s => s.Episodes).Select(e => e.RuntimeMinutes));
+
         var playables = new List<Playable>();
         foreach (var (seasonNumber, episodeNumber) in targets)
         {
@@ -249,8 +253,9 @@ public sealed class MetadataImporter(MediaManDbContext db, IMetadataProvider pro
 
         foreach (var e in details.Episodes)
         {
-            if (storedEpisodes.Any(x => x.SeasonId == season.Id && x.Number == e.Number))
+            if (storedEpisodes.FirstOrDefault(x => x.SeasonId == season.Id && x.Number == e.Number) is { } stored)
             {
+                stored.RuntimeMinutes ??= e.RuntimeMinutes;
                 continue;
             }
 
@@ -263,6 +268,7 @@ public sealed class MetadataImporter(MediaManDbContext db, IMetadataProvider pro
                 Name = e.Name,
                 Overview = e.Overview,
                 AirDate = e.AirDate,
+                RuntimeMinutes = e.RuntimeMinutes,
             };
             db.Episodes.Add(episode);
             storedEpisodes.Add(episode);

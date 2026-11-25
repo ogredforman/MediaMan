@@ -102,7 +102,7 @@ The design must not preclude:
 | MediaFile | A video file found on disk | id, libraryId, path, sizeBytes, mtime, addedAt (when a scan first found it; Recently Added), probe (container, streams, duration, HDR format), parsed (ParsedRelease), status (Pending/Matched/NeedsAttention/Ignored/Missing), attentionReason (e.g. unreadable), missingSince |
 | Title | A movie or show | id, kind (Movie/Show), name, year, overview, genres[], rating, runtime, externalIds (tmdb, imdb, tvdb, anilist), artwork refs |
 | Season | A season of a show | id, titleId, number, name, overview, poster |
-| Episode | One episode | id, seasonId, number, absoluteNumber?, name, overview, airDate, still |
+| Episode | One episode | id, seasonId, number, absoluteNumber?, name, overview, airDate, runtime?, still |
 | Playable | A movie Title or an Episode: the thing a user watches | id, kind (Movie/Episode), titleId?, episodeId? (exactly one set; ADR 0002) |
 | FileLink | Links a MediaFile to the Playables it contains | mediaFileId, playableId, part (for multi-episode files) |
 | Artwork | A cached image | id, titleId? / seasonId? / episodeId? (exactly one owner; ADR 0002), type (poster/backdrop/logo/still), url, localPath, dominantColor |

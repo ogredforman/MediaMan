@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using MediaMan.Core;
 using MediaMan.Core.Domain;
 using MediaMan.Fakes;
@@ -11,6 +13,10 @@ namespace MediaMan.Library.Tests;
 public sealed class MetadataImporterTests : IAsyncLifetime
 {
     private static readonly MatcherOptions _noDelays = new() { RetryDelays = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero] };
+    private static readonly JsonSerializerOptions _fixtureJson = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
 
     private readonly FakeMetadataProvider _provider = new();
     private readonly FakeClock _clock = new();
@@ -102,6 +108,34 @@ public sealed class MetadataImporterTests : IAsyncLifetime
         playable.EpisodeId.Should().Be(episodes[1].Id, "only episodes with files get a Playable");
         (await context.FileLinks.SingleAsync(Ct)).Should().Match<FileLink>(l => l.MediaFileId == file && l.PlayableId == playable.Id);
         _provider.SeasonRequests.Should().Equal((new ExternalId(ExternalProviders.Tmdb, "tv/1396"), 1));
+    }
+
+    [Fact]
+    public async Task Show_without_a_runtime_takes_its_episodes_median_and_episodes_keep_theirs()
+    {
+        var fixtures = Directory.CreateTempSubdirectory("mediaman-runtimes-");
+        try
+        {
+            int[] runtimes = [58, 48, 48, 47, 49, 48, 47];
+            var show = MetadataFixture.Parse(await File.ReadAllTextAsync(Path.Combine(FakeMetadataProvider.DefaultFixtureDirectory, "tmdb-1396.json"), Ct));
+            show = show with
+            {
+                RuntimeMinutes = null,
+                Seasons = [.. show.Seasons.Select(s => s.Number != 1 ? s : s with { Episodes = [.. s.Episodes.Select((e, i) => e with { RuntimeMinutes = runtimes[i] })] })],
+            };
+            await File.WriteAllTextAsync(Path.Combine(fixtures.FullName, "tmdb-1396.json"), JsonSerializer.Serialize(show, _fixtureJson), Ct);
+            await AddFileAsync("Shows/Breaking Bad/Season 1/Breaking.Bad.S01E02.720p.mkv");
+
+            await MatchAndImportAsync(new FakeMetadataProvider(fixtures.FullName));
+
+            await using var context = _db.CreateContext();
+            (await context.Titles.SingleAsync(Ct)).RuntimeMinutes.Should().Be(48);
+            (await context.Episodes.OrderBy(e => e.Number).Select(e => e.RuntimeMinutes).ToListAsync(Ct)).Should().Equal(58, 48, 48, 47, 49, 48, 47);
+        }
+        finally
+        {
+            fixtures.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -286,18 +320,19 @@ public sealed class MetadataImporterTests : IAsyncLifetime
         return (season.Number, episode);
     }
 
-    private async Task<ImportResult> MatchAndImportAsync() => await ImportAsync((await MatchAsync()).Decisions);
+    private async Task<ImportResult> MatchAndImportAsync(FakeMetadataProvider? provider = null) =>
+        await ImportAsync((await MatchAsync(provider)).Decisions, provider);
 
-    private async Task<MatchRunResult> MatchAsync()
+    private async Task<MatchRunResult> MatchAsync(FakeMetadataProvider? provider = null)
     {
         await using var context = _db.CreateContext();
-        return await new LibraryMatcher(context, _provider, _clock, _noDelays).MatchPendingAsync(_libraryId, Ct);
+        return await new LibraryMatcher(context, provider ?? _provider, _clock, _noDelays).MatchPendingAsync(_libraryId, Ct);
     }
 
-    private async Task<ImportResult> ImportAsync(IReadOnlyList<MatchDecision> decisions)
+    private async Task<ImportResult> ImportAsync(IReadOnlyList<MatchDecision> decisions, FakeMetadataProvider? provider = null)
     {
         await using var context = _db.CreateContext();
-        return await new MetadataImporter(context, _provider, _clock, _noDelays).ImportAsync(decisions, Ct);
+        return await new MetadataImporter(context, provider ?? _provider, _clock, _noDelays).ImportAsync(decisions, Ct);
     }
 
     private async Task<Guid> AddFileAsync(string relativePath)

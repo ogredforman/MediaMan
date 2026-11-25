@@ -237,6 +237,9 @@ namespace MediaMan.Data.Migrations
                     b.Property<string>("Overview")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("RuntimeMinutes")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("SeasonId")
                         .HasColumnType("TEXT");
 

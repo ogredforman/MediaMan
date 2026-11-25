@@ -81,6 +81,7 @@ public sealed record FixtureEpisode
     public string? Overview { get; init; }
     public string? AirDate { get; init; }
     public string? StillUrl { get; init; }
+    public int? RuntimeMinutes { get; init; }
 
     public EpisodeDetails ToDetails() => new(
         Number,
@@ -88,5 +89,6 @@ public sealed record FixtureEpisode
         Name,
         Overview,
         AirDate is null ? null : DateOnly.ParseExact(AirDate, "yyyy-MM-dd", CultureInfo.InvariantCulture),
-        StillUrl);
+        StillUrl,
+        RuntimeMinutes);
 }

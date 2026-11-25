@@ -204,9 +204,10 @@ function EpisodeList({ season, choice }: { season: Season; choice: VersionChoice
               <h3 className="font-semibold">
                 {episode.number}. {name}
               </h3>
-              {episode.airDate !== undefined && (
-                <p className="text-sm text-fg-muted">
-                  <time dateTime={episode.airDate}>{formatAirDate(episode.airDate)}</time>
+              {(episode.airDate !== undefined || episode.runtimeMinutes !== undefined) && (
+                <p className="flex gap-3 text-sm text-fg-muted">
+                  {episode.airDate !== undefined && <time dateTime={episode.airDate}>{formatAirDate(episode.airDate)}</time>}
+                  {episode.runtimeMinutes !== undefined && <span>{formatDuration(episode.runtimeMinutes)}</span>}
                 </p>
               )}
               {episode.overview !== undefined && <p className="text-fg-muted">{episode.overview}</p>}

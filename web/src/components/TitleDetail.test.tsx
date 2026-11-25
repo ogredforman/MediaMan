@@ -456,6 +456,7 @@ describe('TitleDetail', () => {
     const pilot = within(panel).getByRole('list', { name: 'Versions of Pilot' });
     expect(pilot).toHaveTextContent('The.Office.S01E01-E02.720p.WEB-DL.mkv');
     expect(pilot).toHaveTextContent('Episodes 1–2 in one file');
+    expect(pilot.closest('li')).toHaveTextContent('23m');
     expect(within(panel).getByRole('list', { name: 'Versions of Diversity Day' })).toHaveTextContent(
       'Episodes 1–2 in one file',
     );

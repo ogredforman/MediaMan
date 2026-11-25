@@ -137,6 +137,7 @@ public sealed record EpisodeDto(
     string? Name,
     string? Overview,
     DateOnly? AirDate,
+    int? RuntimeMinutes,
     ArtworkRef? Still,
     Guid? PlayableId,
     IReadOnlyList<MediaVersion> Versions,

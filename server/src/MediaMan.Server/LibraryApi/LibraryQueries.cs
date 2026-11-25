@@ -1,6 +1,7 @@
 using MediaMan.Auth;
 using MediaMan.Core.Domain;
 using MediaMan.Data;
+using MediaMan.Library.Importing;
 using MediaMan.Playback.Progress;
 using MediaMan.Playback.Versions;
 using MediaMan.Server.Scanning;
@@ -293,7 +294,7 @@ public sealed class LibraryQueries(MediaManDbContext db, ScanCoordinator scans, 
         var ext = title.ExternalIds;
         return new TitleDetail(
             title.Id, Wire.Name(title.Kind), title.Name, title.Year, title.Rating, title.Genres, Art(ArtworkType.Poster),
-            title.Overview, title.RuntimeMinutes, new ExternalIdsDto(ext.Tmdb, ext.Imdb, ext.Tvdb, ext.AniList),
+            title.Overview, title.RuntimeMinutes ?? ProbedRuntime(movie, seasons), new ExternalIdsDto(ext.Tmdb, ext.Imdb, ext.Tvdb, ext.AniList),
             Art(ArtworkType.Backdrop), Art(ArtworkType.Logo), movie, seasons,
             preference is null ? null : new VersionPreferenceDto(preference.MediaFileId, preference.Resolution, preference.HdrFormat),
             showPlay);
@@ -342,6 +343,7 @@ public sealed class LibraryQueries(MediaManDbContext db, ScanCoordinator scans, 
         var stillByEpisode = artwork.Where(a => a.EpisodeId != null && a.Type == ArtworkType.Still)
             .GroupBy(a => a.EpisodeId!.Value).ToDictionary(g => g.Key, g => g.First());
         var episodesBySeason = episodes.ToLookup(e => e.SeasonId);
+        var episodesPerFile = versions.Values.SelectMany(v => v.Versions).GroupBy(v => v.MediaFileId).ToDictionary(g => g.Key, g => g.Count());
 
         // Episodes Play can start (a version that isn't missing), as Home counts them.
         var seasonNumbers = seasons.ToDictionary(s => s.Id, s => s.Number);
@@ -374,7 +376,8 @@ public sealed class LibraryQueries(MediaManDbContext db, ScanCoordinator scans, 
                 var found = playableId is { } p ? versions.GetValueOrDefault(p) : null;
                 var watch = playableId is { } w ? WatchOf(watches, w, found) : default;
                 return new EpisodeDto(
-                    e.Id, e.Number, e.AbsoluteNumber, e.Name, e.Overview, e.AirDate, Ref(stillByEpisode.GetValueOrDefault(e.Id)),
+                    e.Id, e.Number, e.AbsoluteNumber, e.Name, e.Overview, e.AirDate,
+                    e.RuntimeMinutes ?? EpisodeRuntime(found, episodesPerFile), Ref(stillByEpisode.GetValueOrDefault(e.Id)),
                     playableId, found?.Versions ?? [], found?.Selected, watch.ResumeSeconds, watch.Watched);
             })]))];
         return (dtos, play);
@@ -414,6 +417,18 @@ public sealed class LibraryQueries(MediaManDbContext db, ScanCoordinator scans, 
                         picked?.Probe?.Duration?.TotalSeconds);
                 });
     }
+
+    /// <summary>A runtime from the files when the provider has none: the movie's played version, or the median of the episodes' runtimes.</summary>
+    private static int? ProbedRuntime(MoviePlayable? movie, IReadOnlyList<SeasonDto>? seasons) =>
+        movie is not null
+            ? Runtimes.FromSeconds(movie.Versions.FirstOrDefault(v => v.MediaFileId == movie.SelectedMediaFileId)?.DurationSeconds)
+            : Runtimes.Median(seasons?.SelectMany(s => s.Episodes).Select(e => e.RuntimeMinutes) ?? []);
+
+    /// <summary>The played version's probed minutes, split evenly across the episodes a multi-episode file holds.</summary>
+    private static int? EpisodeRuntime(PlayableVersions? found, Dictionary<Guid, int> episodesPerFile) =>
+        found?.SelectedDurationSeconds is { } seconds && found.Selected is { } file
+            ? Runtimes.FromSeconds(seconds / episodesPerFile.GetValueOrDefault(file, 1))
+            : null;
 
     private sealed record PlayableVersions(IReadOnlyList<MediaVersion> Versions, Guid? Selected, double? SelectedDurationSeconds);
 

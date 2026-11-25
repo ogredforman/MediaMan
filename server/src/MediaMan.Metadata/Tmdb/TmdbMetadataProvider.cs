@@ -121,7 +121,8 @@ public sealed class TmdbMetadataProvider(
                     TextOrNull(e.Name),
                     TextOrNull(e.Overview),
                     DateOnly.TryParseExact(e.AirDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var aired) ? aired : null,
-                    ImageUrl(e.StillPath, ArtworkType.Still)))
+                    ImageUrl(e.StillPath, ArtworkType.Still),
+                    e.Runtime is > 0 ? e.Runtime : null))
                 .ToList() ?? [],
         };
     }

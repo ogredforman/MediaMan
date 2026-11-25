@@ -47,7 +47,7 @@ internal sealed record TmdbTitle(
     TmdbExternalIds? ExternalIds,
     TmdbImages? Images);
 
-internal sealed record TmdbEpisode(int EpisodeNumber, string? Name, string? Overview, string? AirDate, string? StillPath);
+internal sealed record TmdbEpisode(int EpisodeNumber, string? Name, string? Overview, string? AirDate, string? StillPath, int? Runtime);
 
 internal sealed record TmdbSeason(
     int SeasonNumber,
