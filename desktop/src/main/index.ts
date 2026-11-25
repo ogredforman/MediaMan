@@ -234,8 +234,10 @@ if (primary) {
   app.on('second-instance', () => {
     const action = secondLaunchAction(quitting, mainWindow !== undefined && !mainWindow.isDestroyed());
     if (action === 'relaunch') {
-      if (!relaunchQueued) app.relaunch();
-      relaunchQueued = true;
+      if (!relaunchQueued) {
+        app.relaunch();
+        relaunchQueued = true;
+      }
     } else if (action === 'open') {
       // Not while the server is still starting: the window opens after it.
       if (started) createMainWindow();
