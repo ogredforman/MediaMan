@@ -157,6 +157,41 @@ public sealed class ArtworkCache(MediaManDbContext db, IImageDownloader download
         return true;
     }
 
+    /// <summary>
+    /// Deletes cached image files whose Artwork row is gone and returns how many. Only files named by an Artwork id are
+    /// considered, so temp files and anything else in the folder stay; a cache inside an External root is left alone
+    /// (SPEC §5).
+    /// </summary>
+    public async Task<int> PruneOrphanFilesAsync(CancellationToken ct)
+    {
+        if (!Directory.Exists(options.Directory) || await IsInsideExternalRootAsync(ct))
+        {
+            return 0;
+        }
+
+        var known = (await db.Artwork.AsNoTracking().Select(a => a.Id).ToListAsync(ct)).ToHashSet();
+        var deleted = 0;
+        foreach (var file in Directory.EnumerateFiles(options.Directory))
+        {
+            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out var id) || known.Contains(id))
+            {
+                continue;
+            }
+
+            try
+            {
+                File.Delete(file);
+                deleted++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // e.g. the file is open in another process; the next scan tries again
+            }
+        }
+
+        return deleted;
+    }
+
     private async Task<bool> IsInsideExternalRootAsync(CancellationToken ct)
     {
         var roots = await db.Libraries.AsNoTracking()

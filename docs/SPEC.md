@@ -177,6 +177,7 @@ User 1─* SavedQualityProfile
 5. If the score is at or above the confidence threshold (default 0.85), link the file to the Playable(s)
    and fetch any missing metadata and artwork. Otherwise create a MatchReview with the top candidates.
 6. Missing files are marked `Missing`. Their FileLinks are kept for 30 days, so a remounted drive restores them without losing watch state.
+   After each scan, Playables with no FileLinks are pruned, then Seasons with no Playables and Titles with neither (Episodes and Artwork go with them), and cached artwork files whose Artwork row is gone are deleted. A Playable watched in the last 90 days is kept, so a library added again gets its watch history back; a Title a Download targets is kept. Only rows and the artwork cache are touched.
 7. Provider errors (network, rate limit) retry with backoff. Affected files stay `Pending` and are retried on the next scan, never marked wrong.
 8. File watchers trigger incremental scans. Periodic full scans (default every 6 h) cover network shares where file watching is unreliable.
 

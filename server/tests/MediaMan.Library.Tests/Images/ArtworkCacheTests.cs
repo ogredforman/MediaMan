@@ -139,6 +139,57 @@ public sealed class ArtworkCacheTests : IAsyncLifetime
         (await context.Artwork.SingleAsync(a => a.Id == poster, Ct)).LocalPath.Should().BeNull();
     }
 
+    [Fact]
+    public async Task Pruning_deletes_only_files_whose_artwork_row_is_gone()
+    {
+        var poster = await AddArtworkAsync(ArtworkType.Poster, "https://img.example/poster.jpg");
+        Directory.CreateDirectory(CacheDirectory);
+        var kept = poster.ToString("N") + ".bmp";
+        var orphan = Guid.CreateVersion7().ToString("N") + ".jpg";
+        var temp = orphan + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        foreach (var name in new[] { kept, orphan, temp, "notes.txt" })
+        {
+            await File.WriteAllTextAsync(Path.Combine(CacheDirectory, name), "x", Ct);
+        }
+
+        (await PruneAsync(CacheDirectory)).Should().Be(1);
+
+        Directory.GetFiles(CacheDirectory).Select(Path.GetFileName).Should().BeEquivalentTo(kept, temp, "notes.txt");
+    }
+
+    [Fact]
+    public async Task Pruning_leaves_a_cache_inside_an_external_library_alone()
+    {
+        // SPEC §5: nothing under an External root is ever deleted, even files that look like our cache.
+        var media = Path.Combine(_root, "media");
+        await using (var context = _db.CreateContext())
+        {
+            context.Libraries.Add(new Core.Domain.Library
+            {
+                Id = Guid.CreateVersion7(),
+                Name = "Media",
+                Kind = LibraryKind.External,
+                ContentType = ContentType.Mixed,
+                RootPaths = [media],
+            });
+            await context.SaveChangesAsync(Ct);
+        }
+
+        var inside = Path.Combine(media, "cache", "artwork");
+        Directory.CreateDirectory(inside);
+        var file = Path.Combine(inside, Guid.CreateVersion7().ToString("N") + ".jpg");
+        await File.WriteAllTextAsync(file, "x", Ct);
+
+        (await PruneAsync(inside)).Should().Be(0);
+        File.Exists(file).Should().BeTrue();
+    }
+
+    private async Task<int> PruneAsync(string directory)
+    {
+        await using var context = _db.CreateContext();
+        return await new ArtworkCache(context, _images, new ArtworkCacheOptions { Directory = directory }).PruneOrphanFilesAsync(Ct);
+    }
+
     private async Task<ArtworkCacheResult> CacheMissingAsync(string? directory = null)
     {
         await using var context = _db.CreateContext();

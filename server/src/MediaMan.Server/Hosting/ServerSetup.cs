@@ -4,6 +4,7 @@ using MediaMan.Auth;
 using MediaMan.Core;
 using MediaMan.Core.Modules;
 using MediaMan.Data;
+using MediaMan.Library.Housekeeping;
 using MediaMan.Library.Images;
 using MediaMan.Library.Importing;
 using MediaMan.Library.Matching;
@@ -263,6 +264,7 @@ public static class ServerSetup
         services.AddScoped(sp => ActivatorUtilities.CreateInstance<LibraryMatcher>(sp));
         services.AddScoped(sp => ActivatorUtilities.CreateInstance<MetadataImporter>(sp));
         services.AddScoped(sp => ActivatorUtilities.CreateInstance<MatchFixer>(sp));
+        services.AddScoped(sp => ActivatorUtilities.CreateInstance<LibraryHousekeeper>(sp));
         services.AddSingleton<ScanCoordinator>();
         services.AddSingleton<IFileWatcher, FileSystemFileWatcher>();
     }

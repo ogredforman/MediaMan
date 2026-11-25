@@ -1,5 +1,6 @@
 using MediaMan.Core;
 using MediaMan.Data;
+using MediaMan.Library.Housekeeping;
 using MediaMan.Library.Images;
 using MediaMan.Library.Importing;
 using MediaMan.Library.Matching;
@@ -10,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MediaMan.Server.Scanning;
 
 /// <summary>
-/// Runs queued library scans one at a time: scan, match, import, then cache artwork (SPEC §7.2). Each phase gets its
+/// Runs queued library scans one at a time: scan, match, import, cache artwork, then prune what no file points to (SPEC §6, §7.2). Each phase gets its
 /// own DI scope, so a phase starts from a clean change tracker and only ids pass between them. The library records when
 /// a scan starts and finishes, so <see cref="ScanScheduler"/> can resume an interrupted one and time the next.
 /// </summary>
@@ -59,6 +60,7 @@ public sealed partial class ScanWorker(ScanCoordinator coordinator, IServiceScop
                 LogArtworkFailed(logger, artwork.Failed, libraryId);
             }
 
+            await HousekeepAsync(libraryId, ct);
             await RecordFinishAsync(libraryId, ct);
             coordinator.Finish(libraryId, succeeded: true, Counts(scan, match, import), error: null);
         }
@@ -84,6 +86,27 @@ public sealed partial class ScanWorker(ScanCoordinator coordinator, IServiceScop
         var now = clock.UtcNow;
         return InScopeAsync((MediaManDbContext db) => db.Libraries.Where(l => l.Id == libraryId)
             .ExecuteUpdateAsync(s => s.SetProperty(l => l.ScanStartedAt, now), ct));
+    }
+
+    // Prunes rows and cached images no file points to any more (SPEC §6). Housekeeping failing is logged, not thrown:
+    // the scan itself succeeded, and the next one prunes again.
+    private async Task HousekeepAsync(Guid libraryId, CancellationToken ct)
+    {
+        try
+        {
+            var rows = await InScopeAsync((LibraryHousekeeper h) => h.PruneAsync(ct));
+            var files = await InScopeAsync((ArtworkCache a) => a.PruneOrphanFilesAsync(ct));
+            if (rows.Playables + rows.Seasons + rows.Titles + files > 0)
+            {
+                LogPruned(logger, rows.Titles, rows.Seasons, rows.Playables, files, libraryId);
+            }
+        }
+#pragma warning disable CA1031 // Logged; pruning is cleanup and must not fail a finished scan.
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            LogHousekeepingFailed(logger, ex, libraryId);
+        }
     }
 
     // A failed scan counts as finished too: retrying it at every startup would only fail again, and the next periodic
@@ -126,6 +149,12 @@ public sealed partial class ScanWorker(ScanCoordinator coordinator, IServiceScop
     // Not a scan failure: the images are fetched again on the next scan or when a client asks for them.
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Count} artwork images couldn't be fetched while scanning library {LibraryId}")]
     private static partial void LogArtworkFailed(ILogger logger, int count, Guid libraryId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Pruned {Titles} titles, {Seasons} seasons, {Playables} playables and {Files} artwork files no file points to, after scanning library {LibraryId}")]
+    private static partial void LogPruned(ILogger logger, int titles, int seasons, int playables, int files, Guid libraryId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't prune the library after scanning library {LibraryId}; the next scan tries again")]
+    private static partial void LogHousekeepingFailed(ILogger logger, Exception exception, Guid libraryId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't record when the scan of library {LibraryId} finished")]
     private static partial void LogRecordFailed(ILogger logger, Exception exception, Guid libraryId);
