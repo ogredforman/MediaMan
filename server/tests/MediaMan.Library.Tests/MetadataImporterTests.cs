@@ -111,7 +111,7 @@ public sealed class MetadataImporterTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Show_without_a_runtime_takes_its_episodes_median_and_episodes_keep_theirs()
+    public async Task Show_without_a_runtime_takes_its_episodes_median_recomputed_as_seasons_arrive()
     {
         var fixtures = Directory.CreateTempSubdirectory("mediaman-runtimes-");
         try
@@ -121,7 +121,7 @@ public sealed class MetadataImporterTests : IAsyncLifetime
             show = show with
             {
                 RuntimeMinutes = null,
-                Seasons = [.. show.Seasons.Select(s => s.Number != 1 ? s : s with { Episodes = [.. s.Episodes.Select((e, i) => e with { RuntimeMinutes = runtimes[i] })] })],
+                Seasons = [.. show.Seasons.Select(s => s with { Episodes = [.. s.Episodes.Select((e, i) => e with { RuntimeMinutes = s.Number == 1 ? runtimes[i] : 60 })] })],
             };
             await File.WriteAllTextAsync(Path.Combine(fixtures.FullName, "tmdb-1396.json"), JsonSerializer.Serialize(show, _fixtureJson), Ct);
             await AddFileAsync("Shows/Breaking Bad/Season 1/Breaking.Bad.S01E02.720p.mkv");
@@ -129,8 +129,14 @@ public sealed class MetadataImporterTests : IAsyncLifetime
             await MatchAndImportAsync(new FakeMetadataProvider(fixtures.FullName));
 
             await using var context = _db.CreateContext();
-            (await context.Titles.SingleAsync(Ct)).RuntimeMinutes.Should().Be(48);
+            (await context.Titles.SingleAsync(Ct)).RuntimeMinutes.Should().Be(48, "only season 1 is fetched so far");
             (await context.Episodes.OrderBy(e => e.Number).Select(e => e.RuntimeMinutes).ToListAsync(Ct)).Should().Equal(58, 48, 48, 47, 49, 48, 47);
+
+            await AddFileAsync("Shows/Breaking Bad/Season 2/Breaking.Bad.S02E01.720p.mkv");
+            await MatchAndImportAsync(new FakeMetadataProvider(fixtures.FullName));
+
+            await using var after = _db.CreateContext();
+            (await after.Titles.SingleAsync(Ct)).RuntimeMinutes.Should().Be(58, "season 2's six 60-minute episodes join the median");
         }
         finally
         {

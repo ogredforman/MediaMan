@@ -15,6 +15,13 @@ public sealed class RuntimesTests
         Runtimes.Median(minutes.Select(m => (int?)m).Append(null)).Should().Be(expected);
 
     [Theory]
+    [InlineData(new[] { 0, 90, 1, 40, 1, 44 }, 42)]
+    [InlineData(new[] { 0, 90, 0, 30, 1, 0 }, 60)]
+    [InlineData(new int[0], null)]
+    public void Show_median_leaves_out_specials_unless_they_are_all_there_is(int[] seasonMinutePairs, int? expected) =>
+        Runtimes.ShowMedian(seasonMinutePairs.Chunk(2).Select(p => (p[0], (int?)p[1]))).Should().Be(expected);
+
+    [Theory]
     [InlineData(null, null)]
     [InlineData(0.0, null)]
     [InlineData(89.0, 1)]

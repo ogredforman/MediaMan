@@ -418,11 +418,11 @@ public sealed class LibraryQueries(MediaManDbContext db, ScanCoordinator scans, 
                 });
     }
 
-    /// <summary>A runtime from the files when the provider has none: the movie's played version, or the median of the episodes' runtimes.</summary>
+    /// <summary>A runtime from the files when the provider has none: the movie's played version, or the median of the regular episodes' runtimes.</summary>
     private static int? ProbedRuntime(MoviePlayable? movie, IReadOnlyList<SeasonDto>? seasons) =>
         movie is not null
             ? Runtimes.FromSeconds(movie.Versions.FirstOrDefault(v => v.MediaFileId == movie.SelectedMediaFileId)?.DurationSeconds)
-            : Runtimes.Median(seasons?.SelectMany(s => s.Episodes).Select(e => e.RuntimeMinutes) ?? []);
+            : Runtimes.ShowMedian(seasons?.SelectMany(s => s.Episodes.Select(e => (s.Number, e.RuntimeMinutes))) ?? []);
 
     /// <summary>The played version's probed minutes, split evenly across the episodes a multi-episode file holds.</summary>
     private static int? EpisodeRuntime(PlayableVersions? found, Dictionary<Guid, int> episodesPerFile) =>

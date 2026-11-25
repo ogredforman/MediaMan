@@ -169,9 +169,12 @@ public sealed class MetadataImporter(MediaManDbContext db, IMetadataProvider pro
             StageSeason(title.Id, season, storedSeasons, storedEpisodes);
         }
 
-        // TMDB often sends no episode_run_time; the regular episodes' median stands in (specials only if that's all there is).
-        var runtimeSeasons = fetched.Values.Any(s => s.Number > 0) ? fetched.Values.Where(s => s.Number > 0) : fetched.Values;
-        title.RuntimeMinutes ??= Runtimes.Median(runtimeSeasons.SelectMany(s => s.Episodes).Select(e => e.RuntimeMinutes));
+        // TMDB often sends no episode_run_time; the median of every stored episode stands in, recomputed as later seasons arrive.
+        if (fetched.Count > 0)
+        {
+            var seasonNumbers = storedSeasons.Values.ToDictionary(s => s.Id, s => s.Number);
+            title.RuntimeMinutes = Runtimes.ShowMedian(storedEpisodes.Select(e => (seasonNumbers[e.SeasonId], e.RuntimeMinutes))) ?? title.RuntimeMinutes;
+        }
 
         var playables = new List<Playable>();
         foreach (var (seasonNumber, episodeNumber) in targets)
