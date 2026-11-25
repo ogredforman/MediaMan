@@ -11,9 +11,10 @@ using Microsoft.EntityFrameworkCore;
 namespace MediaMan.Server.Scanning;
 
 /// <summary>
-/// Runs queued library scans one at a time: scan, match, import, cache artwork, then prune what no file points to (SPEC §6, §7.2). Each phase gets its
-/// own DI scope, so a phase starts from a clean change tracker and only ids pass between them. The library records when
-/// a scan starts and finishes, so <see cref="ScanScheduler"/> can resume an interrupted one and time the next.
+/// Runs queued library scans one at a time: scan, match, import, cache artwork, then prune what no file points to
+/// (SPEC §6, §7.2). Each phase gets its own DI scope, so a phase starts from a clean change tracker and only ids pass
+/// between them. The library records when a scan starts and finishes, so <see cref="ScanScheduler"/> can resume an
+/// interrupted one and time the next.
 /// </summary>
 public sealed partial class ScanWorker(ScanCoordinator coordinator, IServiceScopeFactory scopes, IClock clock, ILogger<ScanWorker> logger)
     : BackgroundService

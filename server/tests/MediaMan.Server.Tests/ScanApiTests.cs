@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -5,6 +6,7 @@ using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Data;
 using MediaMan.Fakes;
+using MediaMan.Library.Housekeeping;
 using MediaMan.Playback.Probing;
 using MediaMan.Server.LibraryApi;
 using MediaMan.Server.Scanning;
@@ -12,6 +14,7 @@ using MediaMan.Server.Tests.Conformance;
 using MediaMan.Server.Torrents;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace MediaMan.Server.Tests;
 
@@ -254,6 +257,49 @@ public sealed class ScanApiTests : IAsyncLifetime
         (await probing.Should().ThrowAsync<InvalidOperationException>()).WithMessage($"*'{ffprobe}'*MediaMan:Tools:FfprobePath*");
     }
 
+    [Fact]
+    public async Task A_failing_housekeeping_step_is_logged_and_the_scan_still_succeeds()
+    {
+        var logs = new CapturingLoggerProvider();
+        await using var factory = new MediaManFactory
+        {
+            ConfigureServices = s =>
+            {
+                s.AddSingleton<IMetadataProvider>(new FakeMetadataProvider());
+                s.AddSingleton<IMediaProbe>(new FakeMediaProbe());
+                s.AddScoped<LibraryHousekeeper>(_ => throw new InvalidOperationException("prune broke"));
+                s.AddSingleton<ILoggerProvider>(logs);
+            },
+        };
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            db.Libraries.Add(new Core.Domain.Library
+            {
+                Id = _libraryId,
+                Name = "Media",
+                Kind = LibraryKind.External,
+                ContentType = ContentType.Mixed,
+                RootPaths = [_media],
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var coordinator = factory.Services.GetRequiredService<ScanCoordinator>();
+        coordinator.Request(_libraryId);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        while (coordinator.Get(_libraryId).LastScan is null)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
+        }
+
+        coordinator.Get(_libraryId).LastScan!.Outcome.Should().Be("succeeded");
+        logs.Entries.Should().ContainSingle(e => e.Message.StartsWith("Couldn't prune", StringComparison.Ordinal))
+            .Which.Should().Match<(LogLevel Level, string Message, Exception? Exception)>(e =>
+                e.Level == LogLevel.Warning && e.Exception != null && e.Exception.Message == "prune broke");
+    }
+
     private async Task ScanAndWaitAsync()
     {
         using var response = await _client.PostAsync(new Uri($"/libraries/{_libraryId}/scan", UriKind.Relative), null, Ct);
@@ -347,5 +393,27 @@ public sealed class ScanApiTests : IAsyncLifetime
         }
 
         public void Dispose() => _reader.Dispose();
+    }
+
+    /// <summary>Records every log entry, so a test can check what was logged.</summary>
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        public ConcurrentQueue<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new Logger(Entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(ConcurrentQueue<(LogLevel, string, Exception?)> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                entries.Enqueue((logLevel, formatter(state, exception), exception));
+        }
     }
 }
