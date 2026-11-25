@@ -355,7 +355,7 @@ User 1─* SavedQualityProfile
 **Metadata and artwork**
 - [P] Title, overview, year, genres, rating, poster, backdrop, and season and episode data from TMDB (faked in [P]).
 - [M] Real TMDB with the shipped key, overridable in settings; responses cached for 7 days.
-- [M] Artwork cached locally, with the dominant color extracted for hero tinting.
+- [M] Artwork cached locally, with the dominant color extracted for hero tinting. TMDB images are fetched at `w780` (posters), `w1280` (backdrops) and `w300` (stills), logos at `original`; artwork cached at `original` before that is refetched on the next scan.
 - [L] fanart.tv title logos and extra backdrops.
 - [L] OpenSubtitles search and download for any Playable.
 

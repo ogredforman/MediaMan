@@ -190,6 +190,40 @@ public sealed class ArtworkCacheTests : IAsyncLifetime
         return await new ArtworkCache(context, _images, new ArtworkCacheOptions { Directory = directory }).PruneOrphanFilesAsync(Ct);
     }
 
+    [Fact]
+    public async Task Repointing_refetches_matching_artwork_over_the_same_file_and_leaves_the_rest()
+    {
+        var poster = await AddArtworkAsync(ArtworkType.Poster, "https://img.example/original/poster.jpg");
+        var logo = await AddArtworkAsync(ArtworkType.Logo, "https://img.example/original/logo.svg");
+        var other = await AddArtworkAsync(ArtworkType.Backdrop, "https://elsewhere.example/original/backdrop.jpg");
+        await CacheMissingAsync();
+        _images.Serve("w780", TestImages.Solid("#405060"));
+        var prefixes = new Dictionary<ArtworkType, string>
+        {
+            [ArtworkType.Poster] = "https://img.example/w780/",
+            [ArtworkType.Backdrop] = "https://img.example/w1280/",
+        };
+
+        int moved;
+        await using (var context = _db.CreateContext())
+        {
+            var cache = new ArtworkCache(context, _images, new ArtworkCacheOptions { Directory = CacheDirectory });
+            moved = await cache.RepointAsync("https://img.example/original/", prefixes, Ct);
+            (await cache.RepointAsync("https://img.example/original/", prefixes, Ct)).Should().Be(0, "it's done once");
+        }
+
+        moved.Should().Be(1);
+        (await CacheMissingAsync()).Should().Be(new ArtworkCacheResult(1, 0));
+        await using var check = _db.CreateContext();
+        var rows = await check.Artwork.ToDictionaryAsync(a => a.Id, Ct);
+        rows[poster].Url.Should().Be("https://img.example/w780/poster.jpg");
+        rows[poster].DominantColor.Should().Be("#405060");
+        rows[logo].Url.Should().Be("https://img.example/original/logo.svg");
+        rows[other].Url.Should().Be("https://elsewhere.example/original/backdrop.jpg");
+        Directory.GetFiles(CacheDirectory).Select(Path.GetFileName).Should().BeEquivalentTo(
+            rows[poster].LocalPath, rows[logo].LocalPath, rows[other].LocalPath);
+    }
+
     private async Task<ArtworkCacheResult> CacheMissingAsync(string? directory = null)
     {
         await using var context = _db.CreateContext();

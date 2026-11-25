@@ -5,6 +5,7 @@ using MediaMan.Library.Images;
 using MediaMan.Library.Importing;
 using MediaMan.Library.Matching;
 using MediaMan.Library.Scanning;
+using MediaMan.Metadata.Tmdb;
 using MediaMan.Server.LibraryApi;
 using Microsoft.EntityFrameworkCore;
 
@@ -55,6 +56,8 @@ public sealed partial class ScanWorker(ScanCoordinator coordinator, IServiceScop
             coordinator.Enter(libraryId, ScanPhase.Importing);
             import = await InScopeAsync((MetadataImporter i) => i.ImportAsync(match.Decisions, ct));
             coordinator.Enter(libraryId, ScanPhase.Artwork);
+            // Artwork cached at TMDB's original size before PLAN 3.5.18 is refetched at the smaller sizes.
+            await InScopeAsync((ArtworkCache a) => a.RepointAsync(TmdbOptions.OriginalImageBaseUrl, TmdbOptions.ResizedImageBaseUrls, ct));
             var artwork = await InScopeAsync((ArtworkCache a) => a.CacheMissingAsync(ct));
             if (artwork.Failed > 0)
             {

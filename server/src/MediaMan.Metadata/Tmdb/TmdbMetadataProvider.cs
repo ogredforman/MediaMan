@@ -113,7 +113,7 @@ public sealed class TmdbMetadataProvider(
             Number = details.SeasonNumber,
             Name = TextOrNull(details.Name),
             Overview = TextOrNull(details.Overview),
-            PosterUrl = ImageUrl(details.PosterPath),
+            PosterUrl = ImageUrl(details.PosterPath, ArtworkType.Poster),
             Episodes = details.Episodes?
                 .Select(e => new EpisodeDetails(
                     e.EpisodeNumber,
@@ -121,7 +121,7 @@ public sealed class TmdbMetadataProvider(
                     TextOrNull(e.Name),
                     TextOrNull(e.Overview),
                     DateOnly.TryParseExact(e.AirDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var aired) ? aired : null,
-                    ImageUrl(e.StillPath)))
+                    ImageUrl(e.StillPath, ArtworkType.Still)))
                 .ToList() ?? [],
         };
     }
@@ -159,7 +159,7 @@ public sealed class TmdbMetadataProvider(
                 (kind == TitleKind.Show ? r.Name : r.Title) ?? string.Empty,
                 YearOf(kind == TitleKind.Show ? r.FirstAirDate : r.ReleaseDate),
                 TextOrNull(r.Overview),
-                ImageUrl(r.PosterPath)))
+                ImageUrl(r.PosterPath, ArtworkType.Poster)))
             .Where(c => c.Name.Length > 0)
             .ToList();
     }
@@ -167,12 +167,12 @@ public sealed class TmdbMetadataProvider(
     private List<ArtworkRef> ArtworkOf(TmdbTitle title)
     {
         var artwork = new List<ArtworkRef>();
-        if (ImageUrl(title.PosterPath) is { } poster)
+        if (ImageUrl(title.PosterPath, ArtworkType.Poster) is { } poster)
         {
             artwork.Add(new ArtworkRef(ArtworkType.Poster, poster, LanguageOf(title.Images?.Posters, title.PosterPath)));
         }
 
-        if (ImageUrl(title.BackdropPath) is { } backdrop)
+        if (ImageUrl(title.BackdropPath, ArtworkType.Backdrop) is { } backdrop)
         {
             artwork.Add(new ArtworkRef(ArtworkType.Backdrop, backdrop, LanguageOf(title.Images?.Backdrops, title.BackdropPath)));
         }
@@ -180,7 +180,7 @@ public sealed class TmdbMetadataProvider(
         // TMDB returns logos best-voted first; prefer one in the configured language over a textless one.
         var language = options.Language.Split('-')[0];
         var logo = title.Images?.Logos?.FirstOrDefault(l => l.Iso6391 == language) ?? (title.Images?.Logos is [var best, ..] ? best : null);
-        if (logo is not null && ImageUrl(logo.FilePath) is { } logoUrl)
+        if (logo is not null && ImageUrl(logo.FilePath, ArtworkType.Logo) is { } logoUrl)
         {
             artwork.Add(new ArtworkRef(ArtworkType.Logo, logoUrl, TextOrNull(logo.Iso6391)));
         }
@@ -191,8 +191,8 @@ public sealed class TmdbMetadataProvider(
     private static string? LanguageOf(IReadOnlyList<TmdbImage>? images, string? path) =>
         TextOrNull(images?.FirstOrDefault(i => i.FilePath == path)?.Iso6391);
 
-    private string? ImageUrl(string? path) =>
-        string.IsNullOrWhiteSpace(path) ? null : options.ImageBaseUrl.TrimEnd('/') + "/" + path.TrimStart('/');
+    private static string? ImageUrl(string? path, ArtworkType type) =>
+        string.IsNullOrWhiteSpace(path) ? null : TmdbOptions.ImageBaseUrl + TmdbOptions.ImageSize(type) + "/" + path.TrimStart('/');
 
     private static int? YearOf(string? date) =>
         date is { Length: >= 4 } && int.TryParse(date.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year)

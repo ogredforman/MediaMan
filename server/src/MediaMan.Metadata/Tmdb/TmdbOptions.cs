@@ -1,3 +1,5 @@
+using MediaMan.Core.Domain;
+
 namespace MediaMan.Metadata.Tmdb;
 
 /// <summary>How <see cref="TmdbMetadataProvider"/> reaches TMDB (SPEC §8 metadata [M]).</summary>
@@ -26,8 +28,28 @@ public sealed class TmdbOptions
 
     public Uri BaseUrl { get; init; } = new("https://api.themoviedb.org/3/");
 
-    /// <summary>Prefix for TMDB image paths; 2.2 caches the images locally.</summary>
-    public string ImageBaseUrl { get; init; } = "https://image.tmdb.org/t/p/original";
+    /// <summary>Prefix for TMDB image paths, before the size (SPEC §9 footprint).</summary>
+    public const string ImageBaseUrl = "https://image.tmdb.org/t/p/";
+
+    /// <summary>
+    /// The TMDB size each artwork type is fetched at: big enough for a 4K screen's card or hero, a fraction of <c>original</c>.
+    /// Logos stay <c>original</c>, since many are SVG and a sized one is a PNG.
+    /// </summary>
+    public static string ImageSize(ArtworkType type) => type switch
+    {
+        ArtworkType.Poster => "w780",
+        ArtworkType.Backdrop => "w1280",
+        ArtworkType.Still => "w300",
+        _ => "original",
+    };
+
+    /// <summary>The URL prefix artwork cached before PLAN 3.5.18 has, fetched at <c>original</c>.</summary>
+    public const string OriginalImageBaseUrl = ImageBaseUrl + "original/";
+
+    /// <summary>The prefix each resized artwork type now has, for refetching artwork cached at <c>original</c>.</summary>
+    public static IReadOnlyDictionary<ArtworkType, string> ResizedImageBaseUrls { get; } =
+        new[] { ArtworkType.Poster, ArtworkType.Backdrop, ArtworkType.Still }
+            .ToDictionary(t => t, t => ImageBaseUrl + ImageSize(t) + "/");
 
     /// <summary>Language for names, overviews and artwork, as a TMDB language tag.</summary>
     public string Language { get; init; } = "en-US";

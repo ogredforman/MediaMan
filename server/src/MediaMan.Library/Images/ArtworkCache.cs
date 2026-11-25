@@ -73,6 +73,25 @@ public sealed class ArtworkCache(MediaManDbContext db, IImageDownloader download
         return new ArtworkCacheResult(cached, pending.Count - cached);
     }
 
+    /// <summary>
+    /// Moves Artwork rows whose URL starts with <paramref name="fromPrefix"/> to their type's prefix in
+    /// <paramref name="toPrefix"/> and marks them uncached, so the next <see cref="CacheMissingAsync"/> refetches them
+    /// over the same file name. Returns how many rows moved; once done, it matches nothing (SPEC §9 footprint).
+    /// </summary>
+    public async Task<int> RepointAsync(string fromPrefix, IReadOnlyDictionary<ArtworkType, string> toPrefix, CancellationToken ct)
+    {
+        var types = toPrefix.Keys.ToList();
+        var rows = await db.Artwork.Where(a => a.Url.StartsWith(fromPrefix) && types.Contains(a.Type)).ToListAsync(ct);
+        foreach (var artwork in rows)
+        {
+            artwork.Url = toPrefix[artwork.Type] + artwork.Url[fromPrefix.Length..];
+            artwork.LocalPath = null;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return rows.Count;
+    }
+
     /// <summary>The cached file for an Artwork row, fetching it first if it isn't cached or the file has gone.</summary>
     public async Task<ArtworkLookup> GetAsync(Guid artworkId, CancellationToken ct)
     {

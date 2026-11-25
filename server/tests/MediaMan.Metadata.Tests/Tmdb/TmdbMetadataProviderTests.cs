@@ -16,7 +16,7 @@ public sealed class TmdbMetadataProviderTests : IDisposable
     private const string Matrix = "movie/603?append_to_response=external_ids,images&include_image_language=en,null&language=en-US";
     private const string BreakingBad = "tv/1396?append_to_response=external_ids,images&include_image_language=en,null&language=en-US";
     private const string BreakingBadSeason1 = "tv/1396/season/1?language=en-US";
-    private const string Image = "https://image.tmdb.org/t/p/original";
+    private const string Image = "https://image.tmdb.org/t/p";
 
     private readonly string _cacheDirectory = Path.Combine(Path.GetTempPath(), "mediaman-tests", Guid.NewGuid().ToString("N"));
     private readonly FakeClock _clock = new();
@@ -62,7 +62,7 @@ public sealed class TmdbMetadataProviderTests : IDisposable
             "The Matrix",
             1999,
             results[0].Overview,
-            $"{Image}/dXNAPwY7VrqMAo51EKhhCJfaGb5.jpg"));
+            $"{Image}/w780/dXNAPwY7VrqMAo51EKhhCJfaGb5.jpg"));
         results[0].Overview.Should().StartWith("Set in the 22nd century");
         results.Select(r => r.Id.Value).Should().StartWith(["movie/603", "movie/684431", "movie/684428", "movie/604"])
             .And.OnlyHaveUniqueItems();
@@ -123,10 +123,10 @@ public sealed class TmdbMetadataProviderTests : IDisposable
         matrix.ExternalIds.Should().Equal(ExternalId.Parse("imdb:tt0133093"));
         matrix.Seasons.Should().BeEmpty();
         matrix.Artwork.Should().Equal(
-            new ArtworkRef(ArtworkType.Poster, $"{Image}/dXNAPwY7VrqMAo51EKhhCJfaGb5.jpg", "en"),
+            new ArtworkRef(ArtworkType.Poster, $"{Image}/w780/dXNAPwY7VrqMAo51EKhhCJfaGb5.jpg", "en"),
             new ArtworkRef(ArtworkType.Backdrop, matrix.Artwork[1].Url, null),
-            new ArtworkRef(ArtworkType.Logo, $"{Image}/xslT5YyQOaqcVKAZxcoq2YbcbEf.svg", "en"));
-        matrix.Artwork[1].Url.Should().StartWith(Image + "/");
+            new ArtworkRef(ArtworkType.Logo, $"{Image}/original/xslT5YyQOaqcVKAZxcoq2YbcbEf.svg", "en"));
+        matrix.Artwork[1].Url.Should().StartWith(Image + "/w1280/");
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class TmdbMetadataProviderTests : IDisposable
             "Pilot",
             season.Episodes[0].Overview,
             new DateOnly(2008, 1, 20),
-            $"{Image}/ydlY3iPfeOAvu8gVqrxPoMvzNCn.jpg"));
+            $"{Image}/w300/ydlY3iPfeOAvu8gVqrxPoMvzNCn.jpg"));
         season.Episodes[0].Overview.Should().StartWith("When an unassuming high school chemistry teacher");
     }
 
