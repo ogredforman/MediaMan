@@ -1,0 +1,38 @@
+{
+  "total": 3,
+  "data": [
+    {
+      "id": 9001,
+      "name": "Sintel.2010.1080p.BluRay.x264-FIXTURE",
+      "category": "movies",
+      "info_hash": "4444444444444444444444444444444444444444",
+      "size": 1288490188,
+      "seeders": 230,
+      "leechers": 14,
+      "added": "2026-08-02T12:00:00Z",
+      "imdb": "tt1727587"
+    },
+    {
+      "id": 9002,
+      "name": "Sintel.2010.2160p.UHD.BluRay.x265.10bit.HDR.DTS-HD.MA.5.1-FIXTURE",
+      "category": "movies",
+      "info_hash": "5555555555555555555555555555555555555555",
+      "size": 16106127360,
+      "seeders": 9,
+      "leechers": 2,
+      "added": "2026-11-11T06:30:00Z",
+      "imdb": "tt1727587"
+    },
+    {
+      "id": 9003,
+      "name": "Fixture.Show.S01.1080p.WEB-DL.AAC2.0.H.264-FIXTURE",
+      "category": "tv",
+      "info_hash": "6666666666666666666666666666666666666666",
+      "size": 9663676416,
+      "seeders": 0,
+      "leechers": 1,
+      "added": "2026-05-19T20:15:00Z",
+      "imdb": null
+    }
+  ]
+}

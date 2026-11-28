@@ -1,0 +1,63 @@
+---
+# Fixture Cardigann definition for a public JSON API tracker (hand-written; no real site).
+id: examplejson
+name: Example JSON
+description: "Fixture public tracker with a JSON search API"
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://examplejson.invalid/
+
+caps:
+  categorymappings:
+    - {id: movies, cat: Movies, desc: "Movies"}
+    - {id: tv, cat: TV, desc: "TV"}
+  modes:
+    search: [q]
+    tv-search: [q, season, ep]
+    movie-search: [q, imdbid, tmdbid]
+
+settings: []
+
+search:
+  paths:
+    - path: api/v1/torrents
+      response:
+        type: json
+  inputs:
+    query: "{{ .Keywords }}"
+    imdb: "{{ .Query.IMDBID }}"
+    tmdb: "{{ .Query.TMDBID }}"
+    category: "{{ range .Categories }}{{.}},{{end}}"
+  rows:
+    selector: data
+    count:
+      selector: total
+  fields:
+    category:
+      selector: category
+    title:
+      selector: name
+    details:
+      selector: id
+      filters:
+        - name: prepend
+          args: "torrent/"
+    infohash:
+      selector: info_hash
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      selector: added
+    imdbid:
+      selector: imdb
+      optional: true
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1
