@@ -1,0 +1,89 @@
+using MediaMan.Indexers.Cardigann;
+
+namespace MediaMan.Indexers.Tests.Cardigann;
+
+public class CardigannTemplateTests
+{
+    private static readonly Dictionary<string, object?> _vars = new()
+    {
+        [".Keywords"] = "the matrix",
+        [".Query.IMDBID"] = "tt0133093",
+        [".Query.Season"] = null,
+        [".Config.username"] = "alice",
+        [".Config.freeleech"] = "True",
+        [".Config.sort"] = "seeders",
+        [".Config.empty"] = "",
+        [".Categories"] = new List<string> { "1", "2" },
+        [".NoCategories"] = new List<string>(),
+        [".True"] = "True",
+        [".False"] = null,
+    };
+
+    [Theory]
+    [InlineData("browse.php", "browse.php")]
+    [InlineData("{{ .Config.username }}", "alice")]
+    [InlineData("{{.Keywords}}", "the matrix")]
+    [InlineData("{{ .Missing }}", "")]
+    [InlineData("{{ if .Query.IMDBID }}{{ .Query.IMDBID }}{{ else }}{{ .Keywords }}{{ end }}", "tt0133093")]
+    [InlineData("{{ if .Query.Season }}s{{ else }}none{{ end }}", "none")]
+    [InlineData("{{ if .Config.empty }}a{{ else if .Config.freeleech }}b{{ else }}c{{ end }}", "b")]
+    [InlineData("{{ if and .Config.freeleech .Config.empty }}y{{ else }}n{{ end }}", "n")]
+    [InlineData("{{ if or .Config.empty .Config.freeleech }}y{{ else }}n{{ end }}", "y")]
+    [InlineData("{{ if not .Config.empty }}y{{ end }}", "y")]
+    [InlineData("{{ if eq .Config.sort \"added\" \"seeders\" }}y{{ else }}n{{ end }}", "y")]
+    [InlineData("{{ if ne .Config.sort \"seeders\" }}y{{ else }}n{{ end }}", "n")]
+    [InlineData("{{ if and (eq .Config.sort \"seeders\") (not .False) }}y{{ end }}", "y")]
+    [InlineData("{{ range .Categories }}c{{.}}=1&{{end}}", "c1=1&c2=1&")]
+    [InlineData("{{ range .NoCategories }}c{{.}}{{ else }}all{{ end }}", "all")]
+    [InlineData("{{ join .Categories \",\" }}", "1,2")]
+    [InlineData("{{ re_replace .Keywords \"\\\\s+\" \".\" }}", "the.matrix")]
+    [InlineData("{{ re_replace .Keywords `\\s+` \"+\" }}", "the+matrix")]
+    [InlineData("a {{- .Config.username -}} b", "aaliceb")]
+    [InlineData("{{/* a comment */}}x", "x")]
+    [InlineData("{{ if .True }}{{ .Config.freeleech }}{{ end }}", "True")]
+    public void Renders_the_supported_subset(string template, string expected)
+    {
+        CardigannTemplate.Render(template, _vars).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("{{ .Keywords", "no closing")]
+    [InlineData("{{ if .Keywords }}x", "no {{ end }}")]
+    [InlineData("{{ range .Categories }}x", "no {{ end }}")]
+    [InlineData("x{{ end }}", "unexpected")]
+    [InlineData("{{ \"unclosed }}", "unclosed string")]
+    [InlineData("{{ .Keywords | urlquery }}", "can't read")]
+    [InlineData("{{ printf \"%s\" .Keywords }}", "'printf'")]
+    public void Rejects_templates_outside_the_subset(string template, string message)
+    {
+        var render = () => CardigannTemplate.Render(template, _vars);
+
+        render.Should().Throw<CardigannDefinitionException>().WithMessage($"*{message}*");
+    }
+
+    [Theory]
+    [InlineData("re_replace", "(?i)\\bS0*(\\d+)E0*(\\d+)\\b|S$1E$2", "show s01e002", "show S1E2")]
+    [InlineData("replace", "-| ", "a-b", "a b")]
+    [InlineData("append", "!", "a", "a!")]
+    [InlineData("prepend", ">", "a", ">a")]
+    [InlineData("trim", "", "  a  ", "a")]
+    [InlineData("trim", "*", "**a**", "a")]
+    [InlineData("tolower", "", "AbC", "abc")]
+    [InlineData("toupper", "", "AbC", "ABC")]
+    [InlineData("urlencode", "", "a b&c", "a+b%26c")]
+    [InlineData("diacritics", "replace", "Amélie Poulain", "Amelie Poulain")]
+    public void Applies_keyword_filters(string name, string args, string input, string expected)
+    {
+        var filter = new CardigannFilter { Name = name, Args = args.Contains('|') ? args.Split('|').ToList<object>() : args };
+
+        CardigannFilters.Apply(input, [filter]).Should().Be(expected);
+    }
+
+    [Fact]
+    public void An_unknown_filter_is_reported()
+    {
+        var apply = () => CardigannFilters.Apply("a", [new CardigannFilter { Name = "fuzzy" }]);
+
+        apply.Should().Throw<CardigannDefinitionException>().WithMessage("*'fuzzy'*");
+    }
+}

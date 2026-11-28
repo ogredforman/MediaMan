@@ -21,3 +21,4 @@ old one's status is changed to `Superseded by NNNN`.
 | 0010 | [Windows installer: electron-builder NSIS, pinned official MPV, source archives with each release](0010-windows-installer.md) | Accepted |
 | 0011 | [Play inside the app window: MPV embedded with --wid under a React overlay window](0011-in-window-playback.md) | Accepted |
 | 0012 | [Torrent engine: MonoTorrent in-process, with every network factory replaced](0012-torrent-engine.md) | Accepted |
+| 0013 | [Cardigann engine: YamlDotNet, AngleSharp and our own template subset](0013-cardigann-engine.md) | Accepted |

@@ -3,4 +3,9 @@
   <ItemGroup>
     <ProjectReference Include="..\MediaMan.Core\MediaMan.Core.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AngleSharp" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
 </Project>

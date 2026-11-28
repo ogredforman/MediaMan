@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html>
+<head><title>Example HTML :: Login</title></head>
+<body>
+  <div class="error">Invalid username or password</div>
+  <form id="login" method="post" action="login.php">
+    <input type="hidden" name="csrf" value="fixture-csrf-token">
+    <input type="text" name="username">
+    <input type="password" name="password">
+    <input type="checkbox" name="keeplogged" value="1">
+    <input type="submit" value="Log in">
+  </form>
+</body>
+</html>

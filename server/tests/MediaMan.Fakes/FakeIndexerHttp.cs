@@ -35,16 +35,20 @@ public sealed class FakeIndexerHttp(string? fixtureDirectory = null) : IIndexerH
         }
     }
 
-    /// <summary>Serves the fixture file (HTML, JSON or XML by extension) for URLs containing <paramref name="urlPart"/>.</summary>
-    public FakeIndexerHttp Serve(string urlPart, string fixture)
+    /// <summary>
+    /// Serves the fixture file (HTML, JSON or XML by extension) for URLs containing <paramref name="urlPart"/>, with optional response
+    /// <paramref name="headers"/> (e.g. <c>Set-Cookie</c>).
+    /// </summary>
+    public FakeIndexerHttp Serve(string urlPart, string fixture, IReadOnlyDictionary<string, string>? headers = null)
     {
         var (body, mediaType) = LoadFixture(fixture);
-        return Add(urlPart, _ => Content(HttpStatusCode.OK, body, mediaType));
+        return Add(urlPart, _ => WithHeaders(Content(HttpStatusCode.OK, body, mediaType), headers));
     }
 
     /// <summary>Serves <paramref name="body"/> for URLs containing <paramref name="urlPart"/>.</summary>
-    public FakeIndexerHttp ServeContent(string urlPart, string body, string mediaType, HttpStatusCode status = HttpStatusCode.OK) =>
-        Add(urlPart, _ => Content(status, body, mediaType));
+    public FakeIndexerHttp ServeContent(
+        string urlPart, string body, string mediaType, HttpStatusCode status = HttpStatusCode.OK, IReadOnlyDictionary<string, string>? headers = null) =>
+        Add(urlPart, _ => WithHeaders(Content(status, body, mediaType), headers));
 
     /// <summary>Answers with a Cloudflare challenge (403 or 503) whether or not FlareSolverr is used.</summary>
     public FakeIndexerHttp Block(string urlPart, HttpStatusCode status = HttpStatusCode.Forbidden) =>
@@ -78,7 +82,8 @@ public sealed class FakeIndexerHttp(string? fixtureDirectory = null) : IIndexerH
         Func<IndexerHttpOptions, HttpResponseMessage>? respond;
         lock (_gate)
         {
-            _requests.Add(new FakeIndexerRequest(req.Method, url, body, o));
+            var cookie = req.Headers.TryGetValues("Cookie", out var cookies) ? string.Join("; ", cookies) : null;
+            _requests.Add(new FakeIndexerRequest(req.Method, url, body, o, cookie));
             respond = _rules.LastOrDefault(r => url.AbsoluteUri.Contains(r.UrlPart, StringComparison.Ordinal)).Respond;
         }
 
@@ -113,6 +118,16 @@ public sealed class FakeIndexerHttp(string? fixtureDirectory = null) : IIndexerH
     private static HttpResponseMessage Content(HttpStatusCode status, string body, string mediaType) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, mediaType) };
 
+    private static HttpResponseMessage WithHeaders(HttpResponseMessage response, IReadOnlyDictionary<string, string>? headers)
+    {
+        foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+        {
+            response.Headers.TryAddWithoutValidation(name, value);
+        }
+
+        return response;
+    }
+
     private static HttpResponseMessage Cloudflare(HttpStatusCode status)
     {
         var response = Content(status, ChallengePage, "text/html");
@@ -122,5 +137,5 @@ public sealed class FakeIndexerHttp(string? fixtureDirectory = null) : IIndexerH
     }
 }
 
-/// <summary>One request <see cref="FakeIndexerHttp"/> received; <see cref="Body"/> is the request content as text.</summary>
-public sealed record FakeIndexerRequest(HttpMethod Method, Uri Url, string? Body, IndexerHttpOptions Options);
+/// <summary>One request <see cref="FakeIndexerHttp"/> received; <see cref="Body"/> is the request content as text, <see cref="Cookie"/> its Cookie header.</summary>
+public sealed record FakeIndexerRequest(HttpMethod Method, Uri Url, string? Body, IndexerHttpOptions Options, string? Cookie = null);
