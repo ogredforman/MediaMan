@@ -88,6 +88,27 @@ public class CardigannLoginTests
     }
 
     [Fact]
+    public async Task A_same_origin_redirect_keeps_the_authorization_header()
+    {
+        var http = new FakeIndexerHttp()
+            .ServeContent("start", "", "text/html", HttpStatusCode.Found, new Dictionary<string, string> { ["Location"] = "/landing" })
+            .Serve("landing", "examplehtml-index.html");
+
+        await new CardigannSession(http, _direct).FetchAsync(
+            new HttpRequestMessage(HttpMethod.Get, "https://examplehtml.invalid/start")
+            {
+                Headers = { Authorization = new AuthenticationHeaderValue("Bearer", "secret") },
+            }, Ct);
+
+        http.Requests.Select(r => r.Url.AbsoluteUri).Should().Equal(
+            "https://examplehtml.invalid/start", "https://examplehtml.invalid/landing");
+        foreach (var r in http.Requests)
+        {
+            r.Headers.Should().ContainKey("Authorization").WhoseValue.Should().Be("Bearer secret");
+        }
+    }
+
+    [Fact]
     public async Task A_307_repeats_the_post_and_a_redirect_loop_stops_after_the_limit()
     {
         var http = new FakeIndexerHttp()
