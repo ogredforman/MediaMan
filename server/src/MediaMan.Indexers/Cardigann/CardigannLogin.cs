@@ -67,8 +67,15 @@ public sealed class CardigannSession(IIndexerHttp http, IndexerHttpOptions optio
                             Content = body is null ? null : new ByteArrayContent(body) { Headers = { ContentType = bodyType } },
                         }
                         : new HttpRequestMessage(HttpMethod.Get, next);
+                    // Credentials go only to the origin they were meant for, as HttpClient does.
+                    var crossOrigin = Uri.Compare(at, next, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) != 0;
                     foreach (var (name, values) in headers)
                     {
+                        if (crossOrigin && name.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
                         request.Headers.TryAddWithoutValidation(name, values);
                     }
 

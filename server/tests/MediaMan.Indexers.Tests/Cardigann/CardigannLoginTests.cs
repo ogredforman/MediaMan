@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using MediaMan.Core.Modules;
 using MediaMan.Fakes;
 using MediaMan.Indexers.Cardigann;
@@ -57,7 +58,33 @@ public class CardigannLoginTests
         http.Requests.Select(r => (r.Method, r.Url.AbsoluteUri, r.Cookie)).Should().Equal(
             (HttpMethod.Post, "https://examplehtml.invalid/login.php", null),
             (HttpMethod.Get, "https://examplehtml.invalid/index.php", "session=abc123"));
-        http.Requests.Should().OnlyContain(r => r.Headers!["Referer"] == "https://examplehtml.invalid/login.php");
+        foreach (var r in http.Requests)
+        {
+            r.Headers.Should().ContainKey("Referer").WhoseValue.Should().Be("https://examplehtml.invalid/login.php");
+        }
+    }
+
+    [Fact]
+    public async Task A_cross_origin_redirect_drops_the_authorization_header_but_keeps_the_others()
+    {
+        var http = new FakeIndexerHttp()
+            .ServeContent("start", "", "text/html", HttpStatusCode.Found, new Dictionary<string, string> { ["Location"] = "https://other.invalid/landing" })
+            .Serve("landing", "examplehtml-index.html");
+
+        await new CardigannSession(http, _direct).FetchAsync(
+            new HttpRequestMessage(HttpMethod.Get, "https://examplehtml.invalid/start")
+            {
+                Headers =
+                {
+                    Authorization = new AuthenticationHeaderValue("Bearer", "secret"),
+                    Referrer = new Uri("https://examplehtml.invalid/"),
+                },
+            }, Ct);
+
+        http.Requests.Should().HaveCount(2);
+        http.Requests[0].Headers.Should().ContainKey("Authorization");
+        http.Requests[1].Url.Host.Should().Be("other.invalid");
+        http.Requests[1].Headers.Should().NotContainKey("Authorization").And.ContainKey("Referer");
     }
 
     [Fact]
