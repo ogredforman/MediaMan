@@ -18,14 +18,24 @@ public sealed record SkippedDefinition(string Key, string Reason);
 
 public sealed record DefinitionImportResult(string SourceUrl, int Added, int Updated, int Unchanged, IReadOnlyList<SkippedDefinition> Skipped);
 
-/// <summary>Parsed definitions by id and version, so listing hundreds of them doesn't re-read every YAML each time.</summary>
+/// <summary>The parsed definition per id at its current version, so listing hundreds of them doesn't re-read every YAML each time.</summary>
 public sealed class IndexerDefinitionCache
 {
-    private readonly ConcurrentDictionary<(Guid, string), CardigannDefinition> _parsed = new();
+    private readonly ConcurrentDictionary<Guid, (string Version, CardigannDefinition Parsed)> _parsed = new();
 
     /// <exception cref="CardigannDefinitionException">The stored YAML can't be loaded (it loaded when imported).</exception>
-    public CardigannDefinition Get(IndexerDefinition row) =>
-        _parsed.GetOrAdd((row.Id, row.Version), _ => CardigannDefinitionLoader.Load(row.Yaml));
+    public CardigannDefinition Get(IndexerDefinition row)
+    {
+        if (_parsed.TryGetValue(row.Id, out var cached) && cached.Version == row.Version)
+        {
+            return cached.Parsed;
+        }
+
+        // An updated definition replaces the old parse rather than sitting next to it.
+        var parsed = CardigannDefinitionLoader.Load(row.Yaml);
+        _parsed[row.Id] = (row.Version, parsed);
+        return parsed;
+    }
 }
 
 /// <summary>Imports and updates Cardigann definitions from a URL (SPEC §8 indexers [M]).</summary>

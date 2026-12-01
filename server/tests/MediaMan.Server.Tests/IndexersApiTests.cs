@@ -131,6 +131,28 @@ public sealed class IndexersApiTests
     }
 
     [Fact]
+    public async Task Settings_an_updated_definition_no_longer_declares_are_not_returned()
+    {
+        await using var factory = new MediaManFactory();
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+        var definitionId = await DefinitionIdAsync(client, "examplehtml");
+        using var created = await client.PostAsJsonAsync("/indexers", new
+        {
+            name = "Example",
+            definitionId,
+            settings = new Dictionary<string, string> { ["username"] = "me", ["freeleech"] = "True" },
+        }, Ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+
+        var yaml = await File.ReadAllTextAsync(Path.Combine(MediaMan.Fakes.FakeDefinitionSource.DefaultFixtureDirectory, "examplehtml.yml"), Ct);
+        factory.Definitions.Add("examplehtml", yaml.Replace("name: freeleech", "name: halfleech", StringComparison.Ordinal));
+        (await ImportAsync(client, new { url = "https://example.test/defs.zip" })).GetProperty("updated").GetInt32().Should().Be(1);
+
+        var indexer = await client.GetFromJsonAsync<JsonElement>($"/indexers/{id}", Ct);
+        indexer.GetProperty("settings").EnumerateObject().Select(p => p.Name).Should().Equal("username");
+    }
+
+    [Fact]
     public async Task A_text_setting_named_like_a_credential_is_a_secret_too()
     {
         // Community definitions declare API keys and cookies as plain `text`.

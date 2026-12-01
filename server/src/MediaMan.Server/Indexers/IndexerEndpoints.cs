@@ -41,6 +41,8 @@ public static class IndexerEndpoints
     private static async Task<Results<Ok<DefinitionImportResult>, ValidationProblem, ProblemHttpResult>> ImportAsync(
         ImportDefinitionsRequest request, IndexerDefinitionService definitions, CancellationToken ct)
     {
+        // Any http(s) address is accepted, internal ones too, for indexers.manage holders: the body is only parsed as a zip
+        // or YAML, a failed download reports its status alone, and a page that isn't a definition is skipped with a parse error.
         Uri url;
         if (string.IsNullOrWhiteSpace(request.Url))
         {

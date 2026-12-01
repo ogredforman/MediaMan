@@ -242,8 +242,10 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
     private static IndexerDto ToDto(Indexer row, (IndexerDefinition Row, CardigannDefinition Parsed)? definition)
     {
         var secrets = SecretNames(definition?.Parsed);
-        // Without its definition nothing says which values are secret, so none are shown.
-        var shown = definition is null ? [] : row.Settings;
+        // Without its definition nothing says which values are secret, so none are shown; values a replaced definition
+        // no longer declares stay saved (a later version may bring them back) but aren't shown.
+        HashSet<string> declared = definition is null ? [] : definition.Value.Parsed.Settings.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        var shown = row.Settings.Where(s => declared.Contains(s.Key)).ToList();
         return new IndexerDto(
             row.Id,
             row.Name,
@@ -253,7 +255,7 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
             row.Enabled,
             row.UseFlareSolverr,
             shown.Where(s => !secrets.Contains(s.Key)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal),
-            [.. shown.Keys.Where(secrets.Contains).Order(StringComparer.Ordinal)],
+            [.. shown.Select(s => s.Key).Where(secrets.Contains).Order(StringComparer.Ordinal)],
             row.Health is { } h ? new IndexerHealthDto(Wire.Name(h.Status), h.Message, h.CheckedAt, h.LastSuccessAt, h.LastError, h.LastErrorAt) : null);
     }
 }

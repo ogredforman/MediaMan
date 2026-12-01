@@ -31,7 +31,9 @@ public sealed class HttpDefinitionSource(HttpClient http) : IDefinitionSource
         }
 
         var key = Path.GetFileNameWithoutExtension(source.AbsolutePath);
-        return [new DefinitionFile(key, null, System.Text.Encoding.UTF8.GetString(body), source)];
+        // Through a StreamReader, as the zip path, so a leading UTF-8 BOM is dropped.
+        using var reader = new StreamReader(new MemoryStream(body));
+        return [new DefinitionFile(key, null, await reader.ReadToEndAsync(ct), source)];
     }
 
     private async Task<byte[]> DownloadAsync(Uri source, CancellationToken ct)

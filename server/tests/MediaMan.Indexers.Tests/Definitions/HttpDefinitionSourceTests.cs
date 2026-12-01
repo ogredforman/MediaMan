@@ -34,6 +34,16 @@ public class HttpDefinitionSourceTests
     }
 
     [Fact]
+    public async Task A_single_yaml_file_drops_a_leading_byte_order_mark()
+    {
+        var body = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes("id: sitename")).ToArray();
+
+        var files = await Source(body).FetchAsync(new Uri("https://defs.test/one/sitename.yml"), Ct);
+
+        files.Single().Yaml.Should().Be("id: sitename");
+    }
+
+    [Fact]
     public async Task An_archive_that_unpacks_too_large_or_a_failed_download_throws()
     {
         // Compresses to a few KB but unpacks past the cap.
