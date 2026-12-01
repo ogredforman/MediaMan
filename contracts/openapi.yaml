@@ -432,6 +432,173 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
 
+  /indexer-definitions:
+    get:
+      operationId: listIndexerDefinitions
+      summary: Every imported Cardigann definition with the settings it takes (SPEC §8 indexers).
+      tags: [indexers]
+      x-permission: indexers.manage
+      responses:
+        '200':
+          description: The definitions, sorted by name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndexerDefinitionList'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /indexer-definitions/import:
+    post:
+      operationId: importIndexerDefinitions
+      summary: Imports definitions from a URL, or the community package; importing again updates them (SPEC §8 indexers).
+      description: |
+        New definitions are added and changed ones replaced, matched by key; indexers using a replaced definition use the
+        new one. Definitions that can't be used are listed in `skipped` and the rest still import.
+      tags: [indexers]
+      x-permission: indexers.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportDefinitionsRequest'
+      responses:
+        '200':
+          description: What the import changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DefinitionImportResult'
+        '400':
+          description: The URL isn't an absolute http(s) URL (`bad_request`); `errors.url` says why.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: >-
+            The definitions couldn't be downloaded (`indexers.source_unavailable`), e.g. the site is down or the file is
+            too large. Nothing changed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /indexers:
+    get:
+      operationId: listIndexers
+      summary: Every configured indexer with its health (SPEC §8 indexers).
+      tags: [indexers]
+      x-permission: indexers.manage
+      responses:
+        '200':
+          description: The indexers, sorted by name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndexerList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createIndexer
+      summary: Adds a Cardigann indexer from an imported definition.
+      description: >-
+        Secret settings (type `password`, or named `apikey`, `api_key`, `cookie`, `passkey`, `pin`, `token` or `sid`) are
+        stored encrypted with the per-install key and never returned (SPEC §9).
+      tags: [indexers]
+      x-permission: indexers.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndexerCreateRequest'
+      responses:
+        '201':
+          description: The indexer is added.
+          headers:
+            Location:
+              description: The new indexer's URL.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Indexer'
+        '400':
+          description: >-
+            Some fields are invalid (`indexers.invalid`); `errors` is keyed by field (`name`, `definitionId`,
+            `settings.<name>`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /indexers/{indexerId}:
+    parameters:
+      - $ref: '#/components/parameters/IndexerId'
+    get:
+      operationId: getIndexer
+      summary: Gets one indexer.
+      tags: [indexers]
+      x-permission: indexers.manage
+      responses:
+        '200':
+          description: The indexer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Indexer'
+        '404':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    patch:
+      operationId: updateIndexer
+      summary: Renames, configures, enables or disables an indexer.
+      tags: [indexers]
+      x-permission: indexers.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndexerUpdateRequest'
+      responses:
+        '200':
+          description: The indexer as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Indexer'
+        '400':
+          description: Some fields are invalid (`indexers.invalid`); `errors` is keyed by field as for `createIndexer`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteIndexer
+      summary: Removes an indexer and its saved settings.
+      tags: [indexers]
+      x-permission: indexers.manage
+      responses:
+        '204':
+          description: The indexer is removed.
+        '404':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
   /downloads:
     get:
       operationId: listDownloads
@@ -2096,6 +2263,13 @@ components:
       schema:
         type: string
         format: uuid
+    IndexerId:
+      name: indexerId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     MediaFileId:
       name: mediaFileId
       in: path
@@ -3138,6 +3312,209 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Download'
+
+    IndexerDefinitionList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IndexerDefinition'
+
+    IndexerDefinition:
+      type: object
+      description: An imported Cardigann definition, sorted by name in lists (SPEC §6.1).
+      required: [id, key, name, version, sourceUrl, settings]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        key:
+          type: string
+          description: The definition's file name without `.yml`, unique.
+        name:
+          type: string
+        version:
+          type: string
+          description: The source's version, else a hash of the YAML; it changes when the definition does.
+        sourceUrl:
+          type: string
+          description: Where the definition was imported from.
+        settings:
+          type: array
+          description: The fields an indexer using this definition is configured with, in the definition's order.
+          items:
+            $ref: '#/components/schemas/IndexerDefinitionSetting'
+
+    IndexerDefinitionSetting:
+      type: object
+      required: [name, type]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          description: >-
+            The Cardigann field type, e.g. `text`, `password`, `checkbox`, `select`,
+            or `info` (a note to show, not a value).
+        label:
+          type: string
+        default:
+          type: string
+        options:
+          type: object
+          description: For `select`, the values and their labels.
+          additionalProperties:
+            type: string
+
+    ImportDefinitionsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          description: >-
+            An http(s) URL of a zip of `*.yml` definitions or of one definition. Left out, the community package
+            `https://indexers.prowlarr.com/master/11/package.zip` is used.
+
+    DefinitionImportResult:
+      type: object
+      required: [sourceUrl, added, updated, unchanged, skipped]
+      additionalProperties: false
+      properties:
+        sourceUrl:
+          type: string
+        added:
+          type: integer
+          minimum: 0
+        updated:
+          type: integer
+          minimum: 0
+        unchanged:
+          type: integer
+          minimum: 0
+        skipped:
+          type: array
+          description: Definitions that can't be used, with the reason; any already imported stay as they were.
+          items:
+            type: object
+            required: [key, reason]
+            additionalProperties: false
+            properties:
+              key:
+                type: string
+              reason:
+                type: string
+
+    IndexerList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Indexer'
+
+    Indexer:
+      type: object
+      description: A configured torrent search source, sorted by name in lists (SPEC §6.1).
+      required: [id, name, type, enabled, useFlareSolverr, settings, secretsSet]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        type:
+          type: string
+          enum: [cardigann, torznab]
+        definitionId:
+          type: string
+          format: uuid
+          description: The Cardigann definition; absent for Torznab or when the definition was removed.
+        definitionKey:
+          type: string
+        enabled:
+          type: boolean
+        useFlareSolverr:
+          type: boolean
+        settings:
+          type: object
+          description: The saved values of the non-secret settings.
+          additionalProperties:
+            type: string
+        secretsSet:
+          type: array
+          description: The names of the secret settings (see `createIndexer`) that have a value; their values are never returned.
+          items:
+            type: string
+        health:
+          $ref: '#/components/schemas/IndexerHealth'
+
+    IndexerHealth:
+      type: object
+      required: [status, checkedAt]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [unknown, healthy, degraded, failing]
+        message:
+          type: string
+        checkedAt:
+          type: string
+          format: date-time
+
+    IndexerCreateRequest:
+      type: object
+      required: [name, definitionId]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        definitionId:
+          type: string
+          format: uuid
+        settings:
+          type: object
+          description: Values by setting name; names the definition doesn't declare are refused.
+          additionalProperties:
+            type: string
+        enabled:
+          type: boolean
+          default: true
+        useFlareSolverr:
+          type: boolean
+          default: false
+
+    IndexerUpdateRequest:
+      type: object
+      additionalProperties: false
+      description: Fields left out stay as they are.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        settings:
+          type: object
+          description: >-
+            Replaces the saved values. A secret setting left out keeps its saved value; set it to an empty string to
+            clear it.
+          additionalProperties:
+            type: string
+        enabled:
+          type: boolean
+        useFlareSolverr:
+          type: boolean
 
     AdoptDownloadsResult:
       type: object

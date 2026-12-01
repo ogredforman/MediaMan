@@ -1,0 +1,208 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using MediaMan.Data;
+using MediaMan.Server.Tests.Conformance;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MediaMan.Server.Tests;
+
+/// <summary>Definition import and indexer management (SPEC §8 indexers [M]) on <see cref="MediaMan.Fakes.FakeDefinitionSource"/>.</summary>
+public sealed class IndexersApiTests
+{
+    private const string Password = "the tracker password";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Importing_adds_the_definitions_and_importing_again_updates_only_changed_ones()
+    {
+        await using var factory = new MediaManFactory();
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+
+        var first = await ImportAsync(client, new { });
+        first.GetProperty("sourceUrl").GetString().Should().Be("https://indexers.prowlarr.com/master/11/package.zip");
+        first.GetProperty("added").GetInt32().Should().Be(2);
+        factory.Definitions.Requests.Should().ContainSingle();
+
+        var yaml = await File.ReadAllTextAsync(Path.Combine(MediaMan.Fakes.FakeDefinitionSource.DefaultFixtureDirectory, "examplejson.yml"), Ct);
+        factory.Definitions.Add("examplejson", yaml.Replace("name: ", "name: Renamed ", StringComparison.Ordinal))
+            .Add("broken", "id: broken\nlinks: [not a site]");
+        var second = await ImportAsync(client, new { url = "https://example.test/defs.zip" });
+        second.GetProperty("added").GetInt32().Should().Be(0);
+        second.GetProperty("updated").GetInt32().Should().Be(1);
+        second.GetProperty("unchanged").GetInt32().Should().Be(1);
+        second.GetProperty("skipped").EnumerateArray().Single().GetProperty("key").GetString().Should().Be("broken");
+
+        using var list = await client.GetAsync(new Uri("/indexer-definitions", UriKind.Relative), Ct);
+        await ContractDocument.Instance.AssertConformsAsync(list, Ct);
+        var items = (await list.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").EnumerateArray().ToList();
+        items.Select(i => i.GetProperty("key").GetString()).Should().BeEquivalentTo(["examplehtml", "examplejson"]);
+        var json = items.Single(i => i.GetProperty("key").GetString() == "examplejson");
+        json.GetProperty("name").GetString().Should().StartWith("Renamed ");
+        json.GetProperty("sourceUrl").GetString().Should().Be("https://example.test/defs.zip");
+        items.Single(i => i.GetProperty("key").GetString() == "examplehtml").GetProperty("settings").EnumerateArray()
+            .Select(s => s.GetProperty("type").GetString()).Should().Equal("text", "password", "checkbox");
+    }
+
+    [Fact]
+    public async Task A_failed_download_or_a_bad_url_changes_nothing()
+    {
+        await using var factory = new MediaManFactory();
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+
+        factory.Definitions.FailNext();
+        using var failed = await client.PostAsJsonAsync("/indexer-definitions/import", new { }, Ct);
+        failed.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+        await ContractDocument.Instance.AssertConformsAsync(failed, Ct);
+        (await failed.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().Should().Be("indexers.source_unavailable");
+
+        using var bad = await client.PostAsJsonAsync("/indexer-definitions/import", new { url = "ftp://example.test/defs.zip" }, Ct);
+        bad.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await ContractDocument.Instance.AssertConformsAsync(bad, Ct);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().IndexerDefinitions.CountAsync(Ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task An_indexer_stores_its_password_encrypted_and_never_returns_it()
+    {
+        await using var factory = new MediaManFactory();
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+        var definitionId = await DefinitionIdAsync(client, "examplehtml");
+
+        using var created = await client.PostAsJsonAsync("/indexers", new
+        {
+            name = " Example ",
+            definitionId,
+            settings = new Dictionary<string, string> { ["username"] = "me", ["password"] = Password, ["freeleech"] = "True" },
+        }, Ct);
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        await ContractDocument.Instance.AssertConformsAsync(created, Ct);
+        (await created.Content.ReadAsStringAsync(Ct)).Should().NotContain(Password);
+        var indexer = await created.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var id = indexer.GetProperty("id").GetGuid();
+        created.Headers.Location!.ToString().Should().Be($"/indexers/{id}");
+        indexer.GetProperty("name").GetString().Should().Be("Example");
+        indexer.GetProperty("type").GetString().Should().Be("cardigann");
+        indexer.GetProperty("enabled").GetBoolean().Should().BeTrue();
+        indexer.GetProperty("definitionKey").GetString().Should().Be("examplehtml");
+        indexer.GetProperty("settings").EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(["username", "freeleech"]);
+        indexer.GetProperty("secretsSet").EnumerateArray().Select(s => s.GetString()).Should().Equal("password");
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var row = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Indexers.SingleAsync(i => i.Id == id, Ct);
+            row.Settings["password"].Should().NotBe(Password);
+            scope.ServiceProvider.GetRequiredService<ISecretProtector>().Unprotect(row.Settings["password"]).Should().Be(Password);
+        }
+
+        // A save without the password keeps it; disabling is a PATCH too.
+        using var updated = await client.PatchAsJsonAsync($"/indexers/{id}", new
+        {
+            enabled = false,
+            settings = new Dictionary<string, string> { ["username"] = "you" },
+        }, Ct);
+        updated.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ContractDocument.Instance.AssertConformsAsync(updated, Ct);
+        var after = await updated.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        after.GetProperty("enabled").GetBoolean().Should().BeFalse();
+        after.GetProperty("settings").GetProperty("username").GetString().Should().Be("you");
+        after.GetProperty("settings").TryGetProperty("freeleech", out _).Should().BeFalse("settings replaces the saved values");
+        after.GetProperty("secretsSet").EnumerateArray().Select(s => s.GetString()).Should().Equal("password");
+
+        // An empty password clears it.
+        using var cleared = await client.PatchAsJsonAsync($"/indexers/{id}", new { settings = new Dictionary<string, string> { ["password"] = "" } }, Ct);
+        (await cleared.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("secretsSet").GetArrayLength().Should().Be(0);
+
+        using var list = await client.GetAsync(new Uri("/indexers", UriKind.Relative), Ct);
+        await ContractDocument.Instance.AssertConformsAsync(list, Ct);
+        using var one = await client.GetAsync(new Uri($"/indexers/{id}", UriKind.Relative), Ct);
+        await ContractDocument.Instance.AssertConformsAsync(one, Ct);
+
+        (await client.DeleteAsync(new Uri($"/indexers/{id}", UriKind.Relative), Ct)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using var gone = await client.GetAsync(new Uri($"/indexers/{id}", UriKind.Relative), Ct);
+        gone.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await ContractDocument.Instance.AssertConformsAsync(gone, Ct);
+        (await client.DeleteAsync(new Uri($"/indexers/{id}", UriKind.Relative), Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PatchAsJsonAsync($"/indexers/{id}", new { enabled = true }, Ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_text_setting_named_like_a_credential_is_a_secret_too()
+    {
+        // Community definitions declare API keys and cookies as plain `text`.
+        await using var factory = new MediaManFactory();
+        var yaml = await File.ReadAllTextAsync(Path.Combine(MediaMan.Fakes.FakeDefinitionSource.DefaultFixtureDirectory, "examplejson.yml"), Ct);
+        factory.Definitions.Add("keyed", yaml.Replace("settings: []", "settings:\n  - name: apikey\n    type: text\n  - name: info_key\n    type: info_key", StringComparison.Ordinal));
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+        var definitionId = await DefinitionIdAsync(client, "keyed");
+
+        using var created = await client.PostAsJsonAsync("/indexers", new
+        {
+            name = "Keyed",
+            definitionId,
+            settings = new Dictionary<string, string> { ["apikey"] = Password },
+        }, Ct);
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        (await created.Content.ReadAsStringAsync(Ct)).Should().NotContain(Password);
+        var indexer = await created.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        indexer.GetProperty("secretsSet").EnumerateArray().Select(s => s.GetString()).Should().Equal("apikey");
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var row = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Indexers.SingleAsync(Ct);
+        row.Settings["apikey"].Should().NotBe(Password);
+
+        using var info = await client.PostAsJsonAsync("/indexers", new
+        {
+            name = "Keyed",
+            definitionId,
+            settings = new Dictionary<string, string> { ["info_key"] = "x" },
+        }, Ct);
+        info.StatusCode.Should().Be(HttpStatusCode.BadRequest, "an info_* field is a note, not a value");
+    }
+
+    [Fact]
+    public async Task Invalid_fields_are_reported_by_field()
+    {
+        await using var factory = new MediaManFactory();
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+        var definitionId = await DefinitionIdAsync(client, "examplehtml");
+
+        using var missing = await client.PostAsJsonAsync("/indexers", new { name = " ", definitionId = Guid.NewGuid() }, Ct);
+        missing.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await ContractDocument.Instance.AssertConformsAsync(missing, Ct);
+        var problem = await missing.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        problem.GetProperty("code").GetString().Should().Be("indexers.invalid");
+        problem.GetProperty("errors").EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(["name", "definitionId"]);
+
+        using var unknown = await client.PostAsJsonAsync("/indexers", new
+        {
+            name = "Example",
+            definitionId,
+            settings = new Dictionary<string, string> { ["apikey"] = "x" },
+        }, Ct);
+        unknown.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await unknown.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors").TryGetProperty("settings.apikey", out _).Should().BeTrue();
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Indexers.CountAsync(Ct)).Should().Be(0);
+    }
+
+    private static async Task<JsonElement> ImportAsync(HttpClient client, object body)
+    {
+        using var response = await client.PostAsJsonAsync("/indexer-definitions/import", body, Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+    }
+
+    private static async Task<Guid> DefinitionIdAsync(HttpClient client, string key)
+    {
+        await ImportAsync(client, new { });
+        var list = await client.GetFromJsonAsync<JsonElement>("/indexer-definitions", Ct);
+        return list.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("key").GetString() == key).GetProperty("id").GetGuid();
+    }
+}

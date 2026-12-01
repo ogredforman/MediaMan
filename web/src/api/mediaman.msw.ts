@@ -59,6 +59,7 @@ import {
   getAdoptDownloadsResponseMock,
   getCompleteSetupResponseMock,
   getCreateDownloadResponseMock,
+  getCreateIndexerResponseMock,
   getCreateLibraryResponseMock,
   getCreatePlaybackSessionResponseMock,
   getCreateProfileResponseMock,
@@ -69,6 +70,7 @@ import {
   getGetEventsResponseMock,
   getGetHealthResponseMock,
   getGetHomeResponseMock,
+  getGetIndexerResponseMock,
   getGetLibraryResponseMock,
   getGetMetadataSettingsResponseMock,
   getGetPasswordPolicyResponseMock,
@@ -79,10 +81,13 @@ import {
   getGetTorrentSettingsResponseMock,
   getGetVpnSettingsResponseMock,
   getGetVpnStatusResponseMock,
+  getImportIndexerDefinitionsResponseMock,
   getListAttentionFilesResponseMock,
   getListDownloadsResponseMock,
   getListFoldersResponseMock,
   getListGenresResponseMock,
+  getListIndexerDefinitionsResponseMock,
+  getListIndexersResponseMock,
   getListLibrariesResponseMock,
   getListNetworkInterfacesResponseMock,
   getListProfilesResponseMock,
@@ -107,6 +112,7 @@ import {
   getSetVpnSettingsResponseMock,
   getStartLibraryScanResponseMock,
   getStreamMediaFileResponseMock,
+  getUpdateIndexerResponseMock,
   getUpdateLibraryResponseMock,
   getUpdateProfileResponseMock
 } from './mediaman.faker';
@@ -117,6 +123,7 @@ import type {
   AttentionFilePage,
   AuthTokens,
   CatalogSearchResult,
+  DefinitionImportResult,
   Download,
   DownloadList,
   EventEnvelope,
@@ -124,6 +131,9 @@ import type {
   GenreList,
   Health,
   Home,
+  Indexer,
+  IndexerDefinitionList,
+  IndexerList,
   Library,
   LibraryPage,
   LibrarySearchResults,
@@ -144,7 +154,7 @@ import type {
   WatchProgress
 } from './mediaman.schemas';
 
-export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetVpnSettingsResponseMock, getSetVpnSettingsResponseMock, getOptOutOfVpnResponseMock, getListNetworkInterfacesResponseMock, getGetTorrentSettingsResponseMock, getSetTorrentSettingsResponseMock, getGetVpnStatusResponseMock, getRunVpnLeakCheckResponseMock, getForgetVpnExposedAddressesResponseMock, getListDownloadsResponseMock, getCreateDownloadResponseMock, getGetDownloadResponseMock, getPauseDownloadResponseMock, getResumeDownloadResponseMock, getSetDownloadFilePriorityResponseMock, getSetDownloadLimitsResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListFoldersResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getAdoptDownloadsResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
+export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetVpnSettingsResponseMock, getSetVpnSettingsResponseMock, getOptOutOfVpnResponseMock, getListNetworkInterfacesResponseMock, getGetTorrentSettingsResponseMock, getSetTorrentSettingsResponseMock, getGetVpnStatusResponseMock, getRunVpnLeakCheckResponseMock, getForgetVpnExposedAddressesResponseMock, getListIndexerDefinitionsResponseMock, getImportIndexerDefinitionsResponseMock, getListIndexersResponseMock, getCreateIndexerResponseMock, getGetIndexerResponseMock, getUpdateIndexerResponseMock, getListDownloadsResponseMock, getCreateDownloadResponseMock, getGetDownloadResponseMock, getPauseDownloadResponseMock, getResumeDownloadResponseMock, getSetDownloadFilePriorityResponseMock, getSetDownloadLimitsResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListFoldersResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getAdoptDownloadsResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -347,6 +357,88 @@ export const getForgetVpnExposedAddressesMockHandler = (overrideResponse?: VpnSt
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getForgetVpnExposedAddressesResponseMock(),
       { status: 202
+      })
+  }, options)
+}
+
+export const getListIndexerDefinitionsMockHandler = (overrideResponse?: IndexerDefinitionList | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<IndexerDefinitionList> | IndexerDefinitionList), options?: RequestHandlerOptions) => {
+  return http.get('*/indexer-definitions', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListIndexerDefinitionsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getImportIndexerDefinitionsMockHandler = (overrideResponse?: DefinitionImportResult | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<DefinitionImportResult> | DefinitionImportResult), options?: RequestHandlerOptions) => {
+  return http.post('*/indexer-definitions/import', async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getImportIndexerDefinitionsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getListIndexersMockHandler = (overrideResponse?: IndexerList | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<IndexerList> | IndexerList), options?: RequestHandlerOptions) => {
+  return http.get('*/indexers', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListIndexersResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getCreateIndexerMockHandler = (overrideResponse?: Indexer | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<Indexer> | Indexer), options?: RequestHandlerOptions) => {
+  return http.post('*/indexers', async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getCreateIndexerResponseMock(),
+      { status: 201
+      })
+  }, options)
+}
+
+export const getGetIndexerMockHandler = (overrideResponse?: Indexer | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<Indexer> | Indexer), options?: RequestHandlerOptions) => {
+  return http.get('*/indexers/:indexerId', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetIndexerResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getUpdateIndexerMockHandler = (overrideResponse?: Indexer | ((info: Parameters<Parameters<typeof http.patch>[1]>[0]) => Promise<Indexer> | Indexer), options?: RequestHandlerOptions) => {
+  return http.patch('*/indexers/:indexerId', async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getUpdateIndexerResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getDeleteIndexerMockHandler = (overrideResponse?: void | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.delete('*/indexers/:indexerId', async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
       })
   }, options)
 }
@@ -903,6 +995,13 @@ export const getMediaManAPIMock = () => [
   getGetVpnStatusMockHandler(),
   getRunVpnLeakCheckMockHandler(),
   getForgetVpnExposedAddressesMockHandler(),
+  getListIndexerDefinitionsMockHandler(),
+  getImportIndexerDefinitionsMockHandler(),
+  getListIndexersMockHandler(),
+  getCreateIndexerMockHandler(),
+  getGetIndexerMockHandler(),
+  getUpdateIndexerMockHandler(),
+  getDeleteIndexerMockHandler(),
   getListDownloadsMockHandler(),
   getCreateDownloadMockHandler(),
   getGetDownloadMockHandler(),

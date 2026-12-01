@@ -400,7 +400,7 @@ Permissions: `library.view`, `library.manage`, `metadata.edit`, `downloads.reque
 - [M] Import on completion (7.7).
 
 **Indexers and search**
-- [M] Import Cardigann YAML definitions from a URL (one-click on first setup), and update them.
+- [M] Import Cardigann YAML definitions from a URL (one-click on first setup), and update them. The one-click source is the community package `https://indexers.prowlarr.com/master/11/package.zip` (Prowlarr's Cardigann v11 definitions).
 - [M] Torznab indexers (Jackett/Prowlarr).
 - [M] Optional FlareSolverr per indexer.
 - [M] Advanced raw search across indexers.
@@ -708,7 +708,6 @@ UX rules:
 - **Assumed: seeding defaults of ratio 2.0 or 7 days, whichever comes first.** Blocks managed-import timing.
 - **Assumed: transcode cache in a temp folder capped at 10 GB, oldest evicted first.** Blocks the browser playback design (PLAN Stage 5).
 - **Assumed: IP ban thresholds** (a ban after 3 lockouts or 50 failed requests from one address within an hour; 1 h, 24 h, 7 days; strikes expire after 30 days). Blocks nothing; tuned with real use.
-- **Exact community definitions URL to offer at first setup.** Blocks the indexer import UX.
 
 ## 14. Guidance for AI agents
 

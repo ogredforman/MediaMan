@@ -964,6 +964,153 @@ export interface DownloadList {
   items: Download[];
 }
 
+/**
+ * For `select`, the values and their labels.
+ */
+export type IndexerDefinitionSettingOptions = {[key: string]: string};
+
+export interface IndexerDefinitionSetting {
+  name: string;
+  /** The Cardigann field type, e.g. `text`, `password`, `checkbox`, `select`, or `info` (a note to show, not a value). */
+  type: string;
+  label?: string;
+  default?: string;
+  /** For `select`, the values and their labels. */
+  options?: IndexerDefinitionSettingOptions;
+}
+
+/**
+ * An imported Cardigann definition, sorted by name in lists (SPEC §6.1).
+ */
+export interface IndexerDefinition {
+  id: string;
+  /** The definition's file name without `.yml`, unique. */
+  key: string;
+  name: string;
+  /** The source's version, else a hash of the YAML; it changes when the definition does. */
+  version: string;
+  /** Where the definition was imported from. */
+  sourceUrl: string;
+  /** The fields an indexer using this definition is configured with, in the definition's order. */
+  settings: IndexerDefinitionSetting[];
+}
+
+export interface IndexerDefinitionList {
+  items: IndexerDefinition[];
+}
+
+export interface ImportDefinitionsRequest {
+  /** An http(s) URL of a zip of `*.yml` definitions or of one definition. Left out, the community package `https://indexers.prowlarr.com/master/11/package.zip` is used. */
+  url?: string;
+}
+
+export type DefinitionImportResultSkippedItem = {
+  key: string;
+  reason: string;
+};
+
+export interface DefinitionImportResult {
+  sourceUrl: string;
+  /** @minimum 0 */
+  added: number;
+  /** @minimum 0 */
+  updated: number;
+  /** @minimum 0 */
+  unchanged: number;
+  /** Definitions that can't be used, with the reason; any already imported stay as they were. */
+  skipped: DefinitionImportResultSkippedItem[];
+}
+
+export type IndexerType = typeof IndexerType[keyof typeof IndexerType];
+
+
+export const IndexerType = {
+  cardigann: 'cardigann',
+  torznab: 'torznab',
+} as const;
+
+export type IndexerHealthStatus = typeof IndexerHealthStatus[keyof typeof IndexerHealthStatus];
+
+
+export const IndexerHealthStatus = {
+  unknown: 'unknown',
+  healthy: 'healthy',
+  degraded: 'degraded',
+  failing: 'failing',
+} as const;
+
+export interface IndexerHealth {
+  status: IndexerHealthStatus;
+  message?: string;
+  checkedAt: string;
+}
+
+/**
+ * The saved values of the non-secret settings.
+ */
+export type IndexerSettings = {[key: string]: string};
+
+/**
+ * A configured torrent search source, sorted by name in lists (SPEC §6.1).
+ */
+export interface Indexer {
+  id: string;
+  name: string;
+  type: IndexerType;
+  /** The Cardigann definition; absent for Torznab or when the definition was removed. */
+  definitionId?: string;
+  definitionKey?: string;
+  enabled: boolean;
+  useFlareSolverr: boolean;
+  /** The saved values of the non-secret settings. */
+  settings: IndexerSettings;
+  /** The names of the secret settings (see `createIndexer`) that have a value; their values are never returned. */
+  secretsSet: string[];
+  health?: IndexerHealth;
+}
+
+export interface IndexerList {
+  items: Indexer[];
+}
+
+/**
+ * Values by setting name; names the definition doesn't declare are refused.
+ */
+export type IndexerCreateRequestSettings = {[key: string]: string};
+
+export interface IndexerCreateRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  definitionId: string;
+  /** Values by setting name; names the definition doesn't declare are refused. */
+  settings?: IndexerCreateRequestSettings;
+  enabled?: boolean;
+  useFlareSolverr?: boolean;
+}
+
+/**
+ * Replaces the saved values. A secret setting left out keeps its saved value; set it to an empty string to clear it.
+ */
+export type IndexerUpdateRequestSettings = {[key: string]: string};
+
+/**
+ * Fields left out stay as they are.
+ */
+export interface IndexerUpdateRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name?: string;
+  /** Replaces the saved values. A secret setting left out keeps its saved value; set it to an empty string to clear it. */
+  settings?: IndexerUpdateRequestSettings;
+  enabled?: boolean;
+  useFlareSolverr?: boolean;
+}
+
 export interface AdoptDownloadsResult {
   /**
      * How many downloads were adopted by this request.

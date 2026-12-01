@@ -75,6 +75,7 @@ import type {
   CreateDownloadRequest,
   CreatePlaybackSessionRequest,
   CreateProfileRequest,
+  DefinitionImportResult,
   Download,
   DownloadEngineStoppedResponse,
   DownloadLimits,
@@ -87,6 +88,12 @@ import type {
   GetSubtitleParams,
   Health,
   Home,
+  ImportDefinitionsRequest,
+  Indexer,
+  IndexerCreateRequest,
+  IndexerDefinitionList,
+  IndexerList,
+  IndexerUpdateRequest,
   Library,
   LibraryCreateRequest,
   LibraryPage,
@@ -1735,6 +1742,651 @@ export const useForgetVpnExposedAddresses = <TError = ErrorType<ProblemResponse>
         TContext
       > => {
       return useMutation(getForgetVpnExposedAddressesMutationOptions(options), queryClient);
+    }
+
+export const getListIndexerDefinitionsUrl = () => {
+
+
+
+
+  return `/indexer-definitions`
+}
+
+/**
+ * @summary Every imported Cardigann definition with the settings it takes (SPEC §8 indexers).
+ */
+export const listIndexerDefinitions = async ( options?: Parameters<typeof apiFetch>[1]): Promise<IndexerDefinitionList> => {
+
+  return apiFetch<IndexerDefinitionList>(getListIndexerDefinitionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListIndexerDefinitionsQueryKey = () => {
+    return [
+    `/indexer-definitions`
+    ] as const;
+    }
+
+
+export const getListIndexerDefinitionsQueryOptions = <TData = Awaited<ReturnType<typeof listIndexerDefinitions>>, TError = ErrorType<ProblemResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIndexerDefinitions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListIndexerDefinitionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listIndexerDefinitions>>> = ({ signal }) => listIndexerDefinitions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listIndexerDefinitions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListIndexerDefinitionsQueryResult = NonNullable<Awaited<ReturnType<typeof listIndexerDefinitions>>>
+export type ListIndexerDefinitionsQueryError = ErrorType<ProblemResponse>
+
+
+export function useListIndexerDefinitions<TData = Awaited<ReturnType<typeof listIndexerDefinitions>>, TError = ErrorType<ProblemResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIndexerDefinitions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIndexerDefinitions>>,
+          TError,
+          Awaited<ReturnType<typeof listIndexerDefinitions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListIndexerDefinitions<TData = Awaited<ReturnType<typeof listIndexerDefinitions>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIndexerDefinitions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIndexerDefinitions>>,
+          TError,
+          Awaited<ReturnType<typeof listIndexerDefinitions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListIndexerDefinitions<TData = Awaited<ReturnType<typeof listIndexerDefinitions>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIndexerDefinitions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Every imported Cardigann definition with the settings it takes (SPEC §8 indexers).
+ */
+
+export function useListIndexerDefinitions<TData = Awaited<ReturnType<typeof listIndexerDefinitions>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIndexerDefinitions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListIndexerDefinitionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getImportIndexerDefinitionsUrl = () => {
+
+
+
+
+  return `/indexer-definitions/import`
+}
+
+/**
+ * New definitions are added and changed ones replaced, matched by key; indexers using a replaced definition use the
+ * new one. Definitions that can't be used are listed in `skipped` and the rest still import.
+ * @summary Imports definitions from a URL, or the community package; importing again updates them (SPEC §8 indexers).
+ */
+export const importIndexerDefinitions = async (importDefinitionsRequest: ImportDefinitionsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<DefinitionImportResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<DefinitionImportResult>(getImportIndexerDefinitionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(importDefinitionsRequest)
+  }
+);}
+
+
+
+
+
+export const getImportIndexerDefinitionsMutationKey = () => ['importIndexerDefinitions'] as const;
+
+export const getImportIndexerDefinitionsMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importIndexerDefinitions>>, TError,ImportIndexerDefinitionsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importIndexerDefinitions>>, TError,ImportIndexerDefinitionsMutationVariables, TContext> => {
+
+const mutationKey = getImportIndexerDefinitionsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importIndexerDefinitions>>, ImportIndexerDefinitionsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  importIndexerDefinitions(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportIndexerDefinitionsMutationResult = NonNullable<Awaited<ReturnType<typeof importIndexerDefinitions>>>
+    export type ImportIndexerDefinitionsMutationBody = ImportDefinitionsRequest
+    export type ImportIndexerDefinitionsMutationError = ErrorType<Problem | ProblemResponse>
+    export type ImportIndexerDefinitionsMutationVariables = {data: ImportDefinitionsRequest}
+
+    /**
+ * @summary Imports definitions from a URL, or the community package; importing again updates them (SPEC §8 indexers).
+ */
+export const useImportIndexerDefinitions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importIndexerDefinitions>>, TError,ImportIndexerDefinitionsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof importIndexerDefinitions>>,
+        TError,
+        ImportIndexerDefinitionsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImportIndexerDefinitionsMutationOptions(options), queryClient);
+    }
+
+export const getListIndexersUrl = () => {
+
+
+
+
+  return `/indexers`
+}
+
+/**
+ * @summary Every configured indexer with its health (SPEC §8 indexers).
+ */
+export const listIndexers = async ( options?: Parameters<typeof apiFetch>[1]): Promise<IndexerList> => {
+
+  return apiFetch<IndexerList>(getListIndexersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListIndexersQueryKey = () => {
+    return [
+    `/indexers`
+    ] as const;
+    }
+
+
+export const getListIndexersQueryOptions = <TData = Awaited<ReturnType<typeof listIndexers>>, TError = ErrorType<ProblemResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIndexers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListIndexersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listIndexers>>> = ({ signal }) => listIndexers({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listIndexers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListIndexersQueryResult = NonNullable<Awaited<ReturnType<typeof listIndexers>>>
+export type ListIndexersQueryError = ErrorType<ProblemResponse>
+
+
+export function useListIndexers<TData = Awaited<ReturnType<typeof listIndexers>>, TError = ErrorType<ProblemResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIndexers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIndexers>>,
+          TError,
+          Awaited<ReturnType<typeof listIndexers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListIndexers<TData = Awaited<ReturnType<typeof listIndexers>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIndexers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIndexers>>,
+          TError,
+          Awaited<ReturnType<typeof listIndexers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListIndexers<TData = Awaited<ReturnType<typeof listIndexers>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIndexers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Every configured indexer with its health (SPEC §8 indexers).
+ */
+
+export function useListIndexers<TData = Awaited<ReturnType<typeof listIndexers>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIndexers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListIndexersQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateIndexerUrl = () => {
+
+
+
+
+  return `/indexers`
+}
+
+/**
+ * Secret settings (type `password`, or named `apikey`, `api_key`, `cookie`, `passkey`, `pin`, `token` or `sid`) are stored encrypted with the per-install key and never returned (SPEC §9).
+ * @summary Adds a Cardigann indexer from an imported definition.
+ */
+export const createIndexer = async (indexerCreateRequest: IndexerCreateRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Indexer> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<Indexer>(getCreateIndexerUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(indexerCreateRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateIndexerMutationKey = () => ['createIndexer'] as const;
+
+export const getCreateIndexerMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createIndexer>>, TError,CreateIndexerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createIndexer>>, TError,CreateIndexerMutationVariables, TContext> => {
+
+const mutationKey = getCreateIndexerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createIndexer>>, CreateIndexerMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createIndexer(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateIndexerMutationResult = NonNullable<Awaited<ReturnType<typeof createIndexer>>>
+    export type CreateIndexerMutationBody = IndexerCreateRequest
+    export type CreateIndexerMutationError = ErrorType<Problem | ProblemResponse>
+    export type CreateIndexerMutationVariables = {data: IndexerCreateRequest}
+
+    /**
+ * @summary Adds a Cardigann indexer from an imported definition.
+ */
+export const useCreateIndexer = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createIndexer>>, TError,CreateIndexerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createIndexer>>,
+        TError,
+        CreateIndexerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateIndexerMutationOptions(options), queryClient);
+    }
+
+export const getGetIndexerUrl = (indexerId: string,) => {
+
+
+
+
+  return `/indexers/${indexerId}`
+}
+
+/**
+ * @summary Gets one indexer.
+ */
+export const getIndexer = async (indexerId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Indexer> => {
+
+  return apiFetch<Indexer>(getGetIndexerUrl(indexerId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetIndexerQueryKey = (indexerId: string,) => {
+    return [
+    `/indexers/${indexerId}`
+    ] as const;
+    }
+
+
+export const getGetIndexerQueryOptions = <TData = Awaited<ReturnType<typeof getIndexer>>, TError = ErrorType<ProblemResponse>>(indexerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexer>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetIndexerQueryKey(indexerId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getIndexer>>> = ({ signal }) => getIndexer(indexerId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: indexerId !== null && indexerId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getIndexer>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIndexerQueryResult = NonNullable<Awaited<ReturnType<typeof getIndexer>>>
+export type GetIndexerQueryError = ErrorType<ProblemResponse>
+
+
+export function useGetIndexer<TData = Awaited<ReturnType<typeof getIndexer>>, TError = ErrorType<ProblemResponse>>(
+ indexerId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexer>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIndexer>>,
+          TError,
+          Awaited<ReturnType<typeof getIndexer>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIndexer<TData = Awaited<ReturnType<typeof getIndexer>>, TError = ErrorType<ProblemResponse>>(
+ indexerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexer>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIndexer>>,
+          TError,
+          Awaited<ReturnType<typeof getIndexer>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIndexer<TData = Awaited<ReturnType<typeof getIndexer>>, TError = ErrorType<ProblemResponse>>(
+ indexerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexer>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Gets one indexer.
+ */
+
+export function useGetIndexer<TData = Awaited<ReturnType<typeof getIndexer>>, TError = ErrorType<ProblemResponse>>(
+ indexerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexer>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetIndexerQueryOptions(indexerId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateIndexerUrl = (indexerId: string,) => {
+
+
+
+
+  return `/indexers/${indexerId}`
+}
+
+/**
+ * @summary Renames, configures, enables or disables an indexer.
+ */
+export const updateIndexer = async (indexerId: string,
+    indexerUpdateRequest: IndexerUpdateRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Indexer> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<Indexer>(getUpdateIndexerUrl(indexerId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(indexerUpdateRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateIndexerMutationKey = () => ['updateIndexer'] as const;
+
+export const getUpdateIndexerMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateIndexer>>, TError,UpdateIndexerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateIndexer>>, TError,UpdateIndexerMutationVariables, TContext> => {
+
+const mutationKey = getUpdateIndexerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateIndexer>>, UpdateIndexerMutationVariables> = (props) => {
+          const {indexerId,data} = props ?? {};
+
+          return  updateIndexer(indexerId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateIndexerMutationResult = NonNullable<Awaited<ReturnType<typeof updateIndexer>>>
+    export type UpdateIndexerMutationBody = IndexerUpdateRequest
+    export type UpdateIndexerMutationError = ErrorType<Problem | ProblemResponse>
+    export type UpdateIndexerMutationVariables = {indexerId: string;data: IndexerUpdateRequest}
+
+    /**
+ * @summary Renames, configures, enables or disables an indexer.
+ */
+export const useUpdateIndexer = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateIndexer>>, TError,UpdateIndexerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateIndexer>>,
+        TError,
+        UpdateIndexerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateIndexerMutationOptions(options), queryClient);
+    }
+
+export const getDeleteIndexerUrl = (indexerId: string,) => {
+
+
+
+
+  return `/indexers/${indexerId}`
+}
+
+/**
+ * @summary Removes an indexer and its saved settings.
+ */
+export const deleteIndexer = async (indexerId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteIndexerUrl(indexerId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteIndexerMutationKey = () => ['deleteIndexer'] as const;
+
+export const getDeleteIndexerMutationOptions = <TError = ErrorType<ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteIndexer>>, TError,DeleteIndexerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteIndexer>>, TError,DeleteIndexerMutationVariables, TContext> => {
+
+const mutationKey = getDeleteIndexerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteIndexer>>, DeleteIndexerMutationVariables> = (props) => {
+          const {indexerId} = props ?? {};
+
+          return  deleteIndexer(indexerId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteIndexerMutationResult = NonNullable<Awaited<ReturnType<typeof deleteIndexer>>>
+
+    export type DeleteIndexerMutationError = ErrorType<ProblemResponse>
+    export type DeleteIndexerMutationVariables = {indexerId: string}
+
+    /**
+ * @summary Removes an indexer and its saved settings.
+ */
+export const useDeleteIndexer = <TError = ErrorType<ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteIndexer>>, TError,DeleteIndexerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteIndexer>>,
+        TError,
+        DeleteIndexerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteIndexerMutationOptions(options), queryClient);
     }
 
 export const getListDownloadsUrl = () => {
