@@ -86,4 +86,14 @@ public class CardigannTemplateTests
 
         apply.Should().Throw<CardigannDefinitionException>().WithMessage("*'fuzzy'*");
     }
+
+    [Fact]
+    public void A_bad_pattern_in_a_re_replace_filter_or_template_is_a_definition_error()
+    {
+        var filter = () => CardigannFilters.Apply("a", [new CardigannFilter { Name = "re_replace", Args = new List<object> { "(", "x" } }]);
+        var template = () => CardigannTemplate.Render("{{ re_replace .Keywords \"[\" \"x\" }}", _vars);
+
+        filter.Should().Throw<CardigannDefinitionException>().WithMessage("*\"(\"*valid regular expression*");
+        template.Should().Throw<CardigannDefinitionException>().WithMessage("*\"[\"*valid regular expression*");
+    }
 }

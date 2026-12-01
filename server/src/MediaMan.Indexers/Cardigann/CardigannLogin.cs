@@ -81,7 +81,7 @@ public static class CardigannLogin
         var inputs = login.Inputs
             .Select(i => new KeyValuePair<string, string>(i.Key, CardigannTemplate.Render(i.Value, variables)))
             .ToList();
-        var url = new Uri(site, CardigannTemplate.Render(login.Path ?? "", variables));
+        var url = CardigannTemplate.Url(site, CardigannTemplate.Render(login.Path ?? "", variables));
         CardigannPage? page;
         switch ((login.Method ?? "post").ToLowerInvariant())
         {
@@ -116,8 +116,8 @@ public static class CardigannLogin
 
                 var fields = Merge(FormFields(form), inputs);
                 var action = login.SubmitPath is { } submitPath
-                    ? new Uri(site, CardigannTemplate.Render(submitPath, variables))
-                    : new Uri(formPage.Url, form.GetAttribute("action") ?? "");
+                    ? CardigannTemplate.Url(site, CardigannTemplate.Render(submitPath, variables))
+                    : CardigannTemplate.Url(formPage.Url, form.GetAttribute("action") ?? "");
                 page = await session.FetchAsync(
                     string.Equals(form.GetAttribute("method"), "get", StringComparison.OrdinalIgnoreCase)
                         ? new HttpRequestMessage(HttpMethod.Get, WithQuery(action, fields))
@@ -146,7 +146,7 @@ public static class CardigannLogin
         if (login.Test is { } test)
         {
             var testPage = await session.FetchAsync(
-                new HttpRequestMessage(HttpMethod.Get, new Uri(site, CardigannTemplate.Render(test.Path ?? "", variables))), ct);
+                new HttpRequestMessage(HttpMethod.Get, CardigannTemplate.Url(site, CardigannTemplate.Render(test.Path ?? "", variables))), ct);
             var signedIn = testPage.IsSuccess
                 && (string.IsNullOrEmpty(test.Selector) || Select(Parse(testPage.Body), test.Selector) is not null);
             if (!signedIn)

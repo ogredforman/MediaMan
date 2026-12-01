@@ -83,6 +83,25 @@ public class CardigannRequestBuilderTests
         request.Url.AbsoluteUri.Should().Be("https://mirror.invalid/sub/api/v1/torrents?query=x");
     }
 
+    [Fact]
+    public void A_path_that_is_not_a_valid_url_is_a_definition_error()
+    {
+        var definition = CardigannDefinitionLoader.Load("""
+            id: badpath
+            links: [https://bad.invalid/]
+            caps:
+              modes: {search: [q]}
+            search:
+              paths:
+                - path: "http://[bad"
+            """);
+        var config = CardigannSettings.Resolve(definition, new Dictionary<string, string>());
+
+        var build = () => CardigannRequestBuilder.Build(definition, config, new SearchQuery { Term = "x" });
+
+        build.Should().Throw<CardigannDefinitionException>().WithMessage("*\"http://[bad\"*valid URL*");
+    }
+
     private const string MultiPath = """
         id: multi
         links: [https://multi.invalid/]

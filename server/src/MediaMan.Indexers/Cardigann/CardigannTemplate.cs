@@ -409,7 +409,7 @@ public static class CardigannTemplate
             case "join":
                 return Arg(0) is IReadOnlyList<string> list ? string.Join(ToText(Arg(1)), list) : ToText(Arg(0));
             case "re_replace":
-                return Regex.Replace(ToText(Arg(0)), ToText(Arg(1)), ToText(Arg(2)), RegexOptions.None, RegexTimeout);
+                return RegexReplace(ToText(Arg(0)), ToText(Arg(1)), ToText(Arg(2)));
             default:
                 throw new CardigannDefinitionException(
                     $"The definition uses the template function '{call.Function}', which MediaMan doesn't support yet.");
@@ -424,6 +424,38 @@ public static class CardigannTemplate
         IReadOnlyList<string> list => "[" + string.Join(' ', list) + "]",
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "",
     };
+
+    /// <summary><see cref="Regex.Replace(string, string, string, RegexOptions, TimeSpan)"/> for a definition's pattern.</summary>
+    /// <exception cref="CardigannDefinitionException">The pattern isn't a valid regular expression or takes too long.</exception>
+    internal static string RegexReplace(string input, string pattern, string replacement)
+    {
+        try
+        {
+            return Regex.Replace(input, pattern, replacement, RegexOptions.None, RegexTimeout);
+        }
+        catch (RegexMatchTimeoutException e)
+        {
+            throw new CardigannDefinitionException($"The definition's pattern \"{pattern}\" took too long to run.", e);
+        }
+        catch (ArgumentException e)
+        {
+            throw new CardigannDefinitionException($"The definition's pattern \"{pattern}\" isn't a valid regular expression ({e.Message}).", e);
+        }
+    }
+
+    /// <summary>Resolves a rendered definition path against <paramref name="baseUrl"/>.</summary>
+    /// <exception cref="CardigannDefinitionException">The path doesn't make a valid URL.</exception>
+    internal static Uri Url(Uri baseUrl, string path)
+    {
+        try
+        {
+            return new Uri(baseUrl, path);
+        }
+        catch (UriFormatException e)
+        {
+            throw new CardigannDefinitionException($"The definition's path \"{path}\" isn't a valid URL ({e.Message}).", e);
+        }
+    }
 
     private static CardigannDefinitionException Unsupported(string template, string what) =>
         new($"The definition's template \"{template}\" has {what}, which MediaMan can't read.");

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace MediaMan.Indexers.Cardigann;
 
@@ -18,7 +17,7 @@ public static class CardigannFilters
         string Arg(int n) => n < args.Count ? args[n] : "";
         return filter.Name switch
         {
-            "re_replace" => Regex.Replace(value, Arg(0), Arg(1), RegexOptions.None, CardigannTemplate.RegexTimeout),
+            "re_replace" => CardigannTemplate.RegexReplace(value, Arg(0), Arg(1)),
             "replace" when Arg(0).Length > 0 => value.Replace(Arg(0), Arg(1), StringComparison.Ordinal),
             "replace" => value,
             "append" => value + Arg(0),

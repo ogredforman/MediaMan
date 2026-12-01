@@ -84,7 +84,7 @@ public static class CardigannRequestBuilder
                 }
             }
 
-            var url = new Uri(site, CardigannTemplate.Render(path.Path, variables));
+            var url = CardigannTemplate.Url(site, CardigannTemplate.Render(path.Path, variables));
             if (string.Equals(path.Method, "post", StringComparison.OrdinalIgnoreCase))
             {
                 requests.Add(new CardigannRequest(HttpMethod.Post, url, [.. pairs, .. ParseRaw(raw)]));
