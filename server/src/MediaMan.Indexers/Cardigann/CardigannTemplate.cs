@@ -427,11 +427,19 @@ public static class CardigannTemplate
 
     /// <summary><see cref="Regex.Replace(string, string, string, RegexOptions, TimeSpan)"/> for a definition's pattern.</summary>
     /// <exception cref="CardigannDefinitionException">The pattern isn't a valid regular expression or takes too long.</exception>
-    internal static string RegexReplace(string input, string pattern, string replacement)
+    internal static string RegexReplace(string input, string pattern, string replacement) =>
+        RunRegex(pattern, () => Regex.Replace(input, pattern, replacement, RegexOptions.None, RegexTimeout));
+
+    /// <summary>The first capture group of <paramref name="pattern"/> in <paramref name="input"/>; empty when it doesn't match.</summary>
+    /// <exception cref="CardigannDefinitionException">The pattern isn't a valid regular expression or takes too long.</exception>
+    internal static string RegexFirstGroup(string input, string pattern) =>
+        RunRegex(pattern, () => Regex.Match(input, pattern, RegexOptions.None, RegexTimeout).Groups[1].Value);
+
+    private static string RunRegex(string pattern, Func<string> run)
     {
         try
         {
-            return Regex.Replace(input, pattern, replacement, RegexOptions.None, RegexTimeout);
+            return run();
         }
         catch (RegexMatchTimeoutException e)
         {

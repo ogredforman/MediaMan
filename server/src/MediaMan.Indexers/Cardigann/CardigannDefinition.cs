@@ -5,7 +5,7 @@ using YamlDotNet.Serialization.NamingConventions;
 namespace MediaMan.Indexers.Cardigann;
 
 // The Cardigann YAML format (Jackett/Prowlarr). Property names map to the lower-case YAML keys; keys not modelled here
-// are ignored so community definitions load. Result rows and fields are added with the response parser (PLAN 4.3).
+// are ignored so community definitions load.
 
 /// <summary>A loaded Cardigann definition.</summary>
 public sealed class CardigannDefinition
@@ -93,6 +93,10 @@ public sealed class CardigannSearchBlock
     public Dictionary<string, string> Inputs { get; set; } = [];
     public bool AllowEmptyInputs { get; set; }
     public List<CardigannFilter> KeywordsFilters { get; set; } = [];
+    public CardigannRows? Rows { get; set; }
+
+    /// <summary>Result fields in definition order; a field's <c>text</c> can read earlier ones as <c>.Result.&lt;name&gt;</c>.</summary>
+    public Dictionary<string, CardigannField> Fields { get; set; } = [];
 
     public IEnumerable<CardigannSearchPath> AllPaths() =>
         Paths.Count > 0 ? Paths : [new CardigannSearchPath { Path = Path ?? "" }];
@@ -109,6 +113,38 @@ public sealed class CardigannSearchPath
     public List<string> Categories { get; set; } = [];
     public Dictionary<string, string> Inputs { get; set; } = [];
     public bool InheritInputs { get; set; } = true;
+    public CardigannResponse? Response { get; set; }
+}
+
+public sealed class CardigannResponse
+{
+    /// <summary><c>json</c> or <c>html</c>; <c>html</c> when absent.</summary>
+    public string? Type { get; set; }
+}
+
+public sealed class CardigannRows
+{
+    /// <summary>A CSS selector for HTML; a dotted property path to an array for JSON (<c>$</c> for the root).</summary>
+    public string Selector { get; set; } = "";
+}
+
+public sealed class CardigannField
+{
+    /// <summary>Relative to the row; the row itself when absent. A dotted property path for JSON.</summary>
+    public string? Selector { get; set; }
+    public string? Attribute { get; set; }
+
+    /// <summary>A template used instead of a selector.</summary>
+    public string? Text { get; set; }
+    public bool Optional { get; set; }
+    public string? Default { get; set; }
+
+    /// <summary>A CSS selector for child elements dropped before the text is read.</summary>
+    public string? Remove { get; set; }
+
+    /// <summary>CSS selector → value template; the first selector the element matches or contains wins, <c>*</c> matches any.</summary>
+    public Dictionary<string, string>? Case { get; set; }
+    public List<CardigannFilter> Filters { get; set; } = [];
 }
 
 public sealed class CardigannFilter

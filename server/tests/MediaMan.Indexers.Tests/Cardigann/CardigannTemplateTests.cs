@@ -72,11 +72,30 @@ public class CardigannTemplateTests
     [InlineData("toupper", "", "AbC", "ABC")]
     [InlineData("urlencode", "", "a b&c", "a+b%26c")]
     [InlineData("diacritics", "replace", "Amélie Poulain", "Amelie Poulain")]
+    [InlineData("regexp", "id=(\\d+)", "details.php?id=101", "101")]
+    [InlineData("regexp", "id=(\\d+)", "nothing", "")]
+    [InlineData("split", "/|1", "a/b/c", "b")]
+    [InlineData("split", "/|-1", "a/b/c", "c")]
+    [InlineData("split", "/|5", "a/b/c", "")]
+    [InlineData("querystring", "cat", "browse.php?x=1&cat=2#top", "2")]
+    [InlineData("querystring", "cat", "browse.php", "")]
+    [InlineData("dateparse", "2006-01-02 15:04", "2026-10-01 18:30", "2026-10-01T18:30:00.0000000+00:00")]
+    [InlineData("dateparse", "02 Jan 2006, 3:04 PM", "05 Nov 2026, 9:07 PM", "2026-11-05T21:07:00.0000000+00:00")]
+    [InlineData("dateparse", "2006-01-02T15:04:05-07:00", "2026-03-04T05:06:07+02:00", "2026-03-04T05:06:07.0000000+02:00")]
+    [InlineData("dateparse", "2006-01-02", "yesterday", "yesterday")]
     public void Applies_keyword_filters(string name, string args, string input, string expected)
     {
         var filter = new CardigannFilter { Name = name, Args = args.Contains('|') ? args.Split('|').ToList<object>() : args };
 
         CardigannFilters.Apply(input, [filter]).Should().Be(expected);
+    }
+
+    [Fact]
+    public void A_date_layout_with_a_zone_name_is_reported()
+    {
+        var apply = () => CardigannFilters.Apply("a", [new CardigannFilter { Name = "dateparse", Args = "2006-01-02 MST" }]);
+
+        apply.Should().Throw<CardigannDefinitionException>().WithMessage("*'2006-01-02 MST'*");
     }
 
     [Fact]
