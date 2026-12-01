@@ -40,6 +40,7 @@ public static class CardigannFilters
     // Longest first, so "2006" wins over "2" and "15" over "1". Go's reference time is Mon Jan 2 15:04:05 MST 2006.
     private static readonly (string Go, string Net)[] _layoutTokens =
     [
+        (".000000", ".ffffff"), (".999999", ".FFFFFF"), (".000", ".fff"), (".999", ".FFF"),
         ("January", "MMMM"), ("Monday", "dddd"), ("Z07:00", "zzz"), ("-07:00", "zzz"), ("2006", "yyyy"), ("Jan", "MMM"),
         ("Mon", "ddd"), ("_2", "%d"), ("01", "MM"), ("02", "dd"), ("03", "hh"), ("04", "mm"), ("05", "ss"), ("06", "yy"),
         ("15", "HH"), ("PM", "tt"), ("pm", "tt"), ("1", "%M"), ("2", "%d"), ("3", "%h"), ("4", "%m"), ("5", "%s"),
@@ -77,8 +78,15 @@ public static class CardigannFilters
     private static string DateParse(string value, string goLayout)
     {
         var format = NetFormat(goLayout);
+        var text = value.Trim();
+        // Go's Z07:00 accepts a literal Z for UTC; .NET's zzz doesn't.
+        if (goLayout.Contains("Z07:00", StringComparison.Ordinal) && text.EndsWith('Z'))
+        {
+            text = text[..^1] + "+00:00";
+        }
+
         return DateTimeOffset.TryParseExact(
-                value.Trim(), format, CultureInfo.InvariantCulture,
+                text, format, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AllowWhiteSpaces, out var date)
             ? date.ToString("o", CultureInfo.InvariantCulture)
             : value;

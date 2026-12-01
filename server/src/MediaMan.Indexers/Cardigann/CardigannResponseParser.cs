@@ -24,7 +24,7 @@ public static class CardigannResponseParser
     /// <param name="config">From <see cref="CardigannSettings.Resolve"/>.</param>
     /// <param name="path">The search path the page answers, for its response type.</param>
     /// <exception cref="CardigannResponseException">The indexer answered with an error status or a body that isn't valid JSON.</exception>
-    /// <exception cref="CardigannDefinitionException">A field uses a filter or template outside the supported subset.</exception>
+    /// <exception cref="CardigannDefinitionException">A selector is invalid, or a field uses a filter or template outside the supported subset.</exception>
     public static IReadOnlyList<ReleaseResult> Parse(
         CardigannDefinition definition, IReadOnlyDictionary<string, string> config, CardigannSearchPath path, CardigannPage page,
         string indexerId)
@@ -38,19 +38,27 @@ public static class CardigannResponseParser
         var search = definition.Search ?? throw new CardigannDefinitionException($"The definition '{definition.Id}' has no search block.");
         var rowSelector = search.Rows?.Selector
             ?? throw new CardigannDefinitionException($"The definition '{definition.Id}' has no rows selector.");
-        var rows = string.Equals(path.Response?.Type, "json", StringComparison.OrdinalIgnoreCase)
-            ? JsonRows(definition, page.Body, rowSelector)
-            : HtmlRows(page.Body, rowSelector);
-
         var site = CardigannSettings.SiteOf(config);
         var results = new List<ReleaseResult>();
-        foreach (var row in rows)
+        try
         {
-            var variables = CardigannSettings.Variables(config);
-            if (ReadFields(search.Fields, row, variables) is { } fields && ToResult(fields, site, indexerId) is { } result)
+            // Every selector (rows, field, case, remove) runs inside this block.
+            var rows = string.Equals(path.Response?.Type, "json", StringComparison.OrdinalIgnoreCase)
+                ? JsonRows(definition, page.Body, rowSelector)
+                : HtmlRows(page.Body, rowSelector);
+            foreach (var row in rows)
             {
-                results.Add(result);
+                var variables = CardigannSettings.Variables(config);
+                if (ReadFields(search.Fields, row, variables) is { } fields && ToResult(fields, site, indexerId) is { } result)
+                {
+                    results.Add(result);
+                }
             }
+        }
+        catch (DomException ex)
+        {
+            throw new CardigannDefinitionException(
+                $"The definition '{definition.Id}' has a CSS selector MediaMan can't read ({ex.Message}). Update the definitions, or disable this indexer.", ex);
         }
 
         return results;

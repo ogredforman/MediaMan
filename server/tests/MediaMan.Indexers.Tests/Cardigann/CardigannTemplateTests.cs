@@ -82,6 +82,11 @@ public class CardigannTemplateTests
     [InlineData("dateparse", "2006-01-02 15:04", "2026-10-01 18:30", "2026-10-01T18:30:00.0000000+00:00")]
     [InlineData("dateparse", "02 Jan 2006, 3:04 PM", "05 Nov 2026, 9:07 PM", "2026-11-05T21:07:00.0000000+00:00")]
     [InlineData("dateparse", "2006-01-02T15:04:05-07:00", "2026-03-04T05:06:07+02:00", "2026-03-04T05:06:07.0000000+02:00")]
+    [InlineData("dateparse", "2006-01-02 15:04:05.000", "2026-10-01 18:30:12.345", "2026-10-01T18:30:12.3450000+00:00")]
+    [InlineData("dateparse", "2006-01-02 15:04:05.999", "2026-10-01 18:30:12.5", "2026-10-01T18:30:12.5000000+00:00")]
+    [InlineData("dateparse", "2006-01-02 15:04:05.999", "2026-10-01 18:30:12", "2026-10-01T18:30:12.0000000+00:00")]
+    [InlineData("dateparse", "2006-01-02T15:04:05Z07:00", "2026-03-04T05:06:07Z", "2026-03-04T05:06:07.0000000+00:00")]
+    [InlineData("dateparse", "2006-01-02T15:04:05Z07:00", "2026-03-04T05:06:07-05:00", "2026-03-04T05:06:07.0000000-05:00")]
     [InlineData("dateparse", "2006-01-02", "yesterday", "yesterday")]
     public void Applies_keyword_filters(string name, string args, string input, string expected)
     {

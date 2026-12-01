@@ -96,6 +96,7 @@ public sealed class CardigannSearchBlock
     public CardigannRows? Rows { get; set; }
 
     /// <summary>Result fields in definition order; a field's <c>text</c> can read earlier ones as <c>.Result.&lt;name&gt;</c>.</summary>
+    // Order relies on Dictionary keeping insertion order: YamlDotNet adds in document order and nothing is ever removed.
     public Dictionary<string, CardigannField> Fields { get; set; } = [];
 
     public IEnumerable<CardigannSearchPath> AllPaths() =>

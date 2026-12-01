@@ -172,6 +172,21 @@ public class CardigannResponseParserTests
         (await SearchAsync(http, definition)).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("\"tr[\"", "    title:\n      selector: a.title")]
+    [InlineData("tr", "    title:\n      selector: \"a..title\"")]
+    [InlineData("tr", "    title:\n      selector: a.title\n      remove: \"span[\"")]
+    [InlineData("tr", "    title:\n      selector: a.title\n      case:\n        \"a:bogus(\": x")]
+    public async Task A_bad_css_selector_is_a_definition_error(string rows, string fields)
+    {
+        var definition = Inline(fields, rows);
+        var http = new FakeIndexerHttp().Serve("browse.php", "examplehtml-search.html");
+
+        var search = () => SearchAsync(http, definition);
+
+        await search.Should().ThrowAsync<CardigannDefinitionException>().WithMessage("*'inline'*CSS selector*");
+    }
+
     [Fact]
     public async Task An_unsupported_field_filter_is_a_definition_error()
     {
