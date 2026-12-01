@@ -191,6 +191,56 @@ public sealed class IndexersApiTests
         (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Indexers.CountAsync(Ct)).Should().Be(0);
     }
 
+    [Fact]
+    public async Task Testing_an_indexer_records_its_health_keeping_the_last_success_and_the_last_error()
+    {
+        await using var factory = new MediaManFactory();
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+        var definitionId = await DefinitionIdAsync(client, "examplehtml");
+        using var created = await client.PostAsJsonAsync("/indexers", new
+        {
+            name = "Example",
+            definitionId,
+            settings = new Dictionary<string, string> { ["username"] = "me", ["password"] = Password },
+            enabled = false,
+        }, Ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        factory.IndexerHttp
+            .Serve("login.php", "examplehtml-login.html", new Dictionary<string, string> { ["Set-Cookie"] = "session=abc123; Path=/" })
+            .Serve("index.php", "examplehtml-index.html")
+            .Serve("browse.php", "examplehtml-search.html");
+
+        // A disabled indexer can still be tested; the saved password is decrypted for the sign-in only.
+        var healthy = await TestIndexerAsync(client, id);
+        healthy.GetProperty("status").GetString().Should().Be("healthy");
+        healthy.GetProperty("lastSuccessAt").GetDateTimeOffset().Should().Be(healthy.GetProperty("checkedAt").GetDateTimeOffset());
+        healthy.TryGetProperty("lastError", out _).Should().BeFalse();
+        factory.IndexerHttp.Requests.Should().Contain(r => r.Method == HttpMethod.Post && r.Body!.Contains("password=the+tracker+password"));
+
+        factory.IndexerHttp.Block("browse.php", HttpStatusCode.ServiceUnavailable);
+        var failing = await TestIndexerAsync(client, id);
+        failing.GetProperty("status").GetString().Should().Be("failing");
+        failing.GetProperty("message").GetString().Should().Contain("HTTP 503").And.NotContain(Password);
+        failing.GetProperty("lastError").GetString().Should().Be(failing.GetProperty("message").GetString());
+        failing.GetProperty("lastErrorAt").GetDateTimeOffset().Should().Be(failing.GetProperty("checkedAt").GetDateTimeOffset());
+        failing.GetProperty("lastSuccessAt").GetDateTimeOffset().Should().Be(healthy.GetProperty("lastSuccessAt").GetDateTimeOffset());
+
+        using var stored = await client.GetAsync(new Uri($"/indexers/{id}", UriKind.Relative), Ct);
+        (await stored.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("health").GetProperty("status").GetString().Should().Be("failing");
+
+        using var missing = await client.PostAsync(new Uri($"/indexers/{Guid.NewGuid()}/test", UriKind.Relative), null, Ct);
+        missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await ContractDocument.Instance.AssertConformsAsync(missing, Ct);
+    }
+
+    private static async Task<JsonElement> TestIndexerAsync(HttpClient client, Guid id)
+    {
+        using var response = await client.PostAsync(new Uri($"/indexers/{id}/test", UriKind.Relative), null, Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("health");
+    }
+
     private static async Task<JsonElement> ImportAsync(HttpClient client, object body)
     {
         using var response = await client.PostAsJsonAsync("/indexer-definitions/import", body, Ct);

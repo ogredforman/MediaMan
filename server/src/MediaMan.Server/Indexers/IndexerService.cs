@@ -1,5 +1,7 @@
+using System.Security.Cryptography;
 using MediaMan.Core;
 using MediaMan.Core.Domain;
+using MediaMan.Core.Modules;
 using MediaMan.Data;
 using MediaMan.Indexers.Cardigann;
 using MediaMan.Server.LibraryApi;
@@ -7,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MediaMan.Server.Indexers;
 
-public sealed record IndexerHealthDto(string Status, string? Message, DateTimeOffset CheckedAt);
+public sealed record IndexerHealthDto(
+    string Status, string? Message, DateTimeOffset CheckedAt, DateTimeOffset? LastSuccessAt, string? LastError, DateTimeOffset? LastErrorAt);
 
 public sealed record IndexerDto(
     Guid Id,
@@ -34,7 +37,7 @@ public sealed record IndexerOutcome(IndexerDto? Indexer, Dictionary<string, stri
 /// Adds, configures, enables, disables and removes indexers (SPEC §8 indexers [M]). Secret setting values (<c>password</c> type, or a credential
 /// name such as <c>apikey</c> or <c>cookie</c>) are stored encrypted through <see cref="ISecretProtector"/> and never leave the server (SPEC §9).
 /// </summary>
-public sealed class IndexerService(MediaManDbContext db, ISecretProtector protector, IndexerDefinitionCache cache, IClock clock)
+public sealed class IndexerService(MediaManDbContext db, ISecretProtector protector, IndexerDefinitionCache cache, IIndexerHttp http, IClock clock)
 {
     public const int MaxNameLength = 100;
     // Community definitions declare most credentials as `text` (apikey, cookie, passkey, pin), so the name counts too.
@@ -129,6 +132,47 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
         return new IndexerOutcome(ToDto(row, definition));
     }
 
+    /// <summary>
+    /// Signs in and runs an empty search, then records the outcome on top of the saved health (SPEC §8 indexers [M]). Runs whether or not
+    /// the indexer is enabled; null when it isn't found. Site and definition problems come back as failing health, not exceptions.
+    /// </summary>
+    public async Task<IndexerDto?> TestAsync(Guid id, CancellationToken ct)
+    {
+        var row = await db.Indexers.SingleOrDefaultAsync(i => i.Id == id, ct);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var definition = await LoadDefinitionAsync(row.DefinitionId, ct);
+        var health = definition is null
+            ? Failing("The indexer's definition was removed. Import definitions again, then test the indexer.")
+            : await RunTestAsync(row, definition.Value.Parsed, ct);
+        row.Health = health.After(row.Health);
+        await db.SaveChangesAsync(ct);
+        return ToDto(row, definition);
+    }
+
+    private async Task<IndexerHealth> RunTestAsync(Indexer row, CardigannDefinition definition, CancellationToken ct)
+    {
+        var secrets = SecretNames(definition);
+        Dictionary<string, string> settings;
+        try
+        {
+            settings = row.Settings.ToDictionary(
+                s => s.Key, s => secrets.Contains(s.Key) ? protector.Unprotect(s.Value) : s.Value, StringComparer.Ordinal);
+        }
+        catch (CryptographicException)
+        {
+            return Failing("A saved password or key for this indexer can't be read. Enter it again in the indexer's settings, then test the indexer.");
+        }
+
+        var indexer = new CardigannIndexer(row.Id.ToString("D"), definition, settings, http, new IndexerHttpOptions(row.UseFlareSolverr), clock);
+        return await indexer.TestAsync(ct);
+    }
+
+    private IndexerHealth Failing(string message) => new(IndexerHealthStatus.Failing, message, clock.UtcNow);
+
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct) =>
         await db.Indexers.Where(i => i.Id == id).ExecuteDeleteAsync(ct) > 0;
 
@@ -210,6 +254,6 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
             row.UseFlareSolverr,
             shown.Where(s => !secrets.Contains(s.Key)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal),
             [.. shown.Keys.Where(secrets.Contains).Order(StringComparer.Ordinal)],
-            row.Health is { } h ? new IndexerHealthDto(Wire.Name(h.Status), h.Message, h.CheckedAt) : null);
+            row.Health is { } h ? new IndexerHealthDto(Wire.Name(h.Status), h.Message, h.CheckedAt, h.LastSuccessAt, h.LastError, h.LastErrorAt) : null);
     }
 }

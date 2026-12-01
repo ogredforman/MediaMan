@@ -5,6 +5,7 @@ using MediaMan.Core;
 using MediaMan.Core.Modules;
 using MediaMan.Data;
 using MediaMan.Indexers.Definitions;
+using MediaMan.Indexers.Http;
 using MediaMan.Library.Housekeeping;
 using MediaMan.Library.Images;
 using MediaMan.Library.Importing;
@@ -110,6 +111,7 @@ public static class ServerSetup
         services.AddScoped<IndexerService>();
         services.AddSingleton<IndexerDefinitionCache>();
         services.AddSingleton<IDefinitionSource>(_ => new HttpDefinitionSource(new HttpClient { Timeout = TimeSpan.FromSeconds(60) }));
+        services.AddSingleton<IIndexerHttp>(_ => new HttpIndexerHttp());
         AddMetadata(services);
         AddScanning(services);
         AddTorrents(services);

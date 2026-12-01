@@ -1,3 +1,4 @@
+using System.Net;
 using MediaMan.Core.Modules;
 using MediaMan.Fakes;
 using MediaMan.Indexers.Cardigann;
@@ -34,6 +35,40 @@ public class CardigannLoginTests
                 "csrf=fixture-csrf-token&username=alice&password=s3cret%26%3D&keeplogged=1", "session=abc123"),
             (HttpMethod.Get, "https://examplehtml.invalid/index.php", null, "session=abc123"));
         http.Requests.Should().OnlyContain(r => r.Options == _direct);
+    }
+
+    [Fact]
+    public async Task A_redirect_is_followed_as_a_get_that_carries_the_cookie_it_set()
+    {
+        var http = new FakeIndexerHttp()
+            .ServeContent("login.php", "", "text/html", HttpStatusCode.Found,
+                new Dictionary<string, string> { ["Set-Cookie"] = "session=abc123; Path=/", ["Location"] = "/index.php" })
+            .Serve("index.php", "examplehtml-index.html");
+
+        var page = await new CardigannSession(http, _direct).FetchAsync(
+            new HttpRequestMessage(HttpMethod.Post, "https://examplehtml.invalid/login.php") { Content = new StringContent("a=1") }, Ct);
+
+        page.Status.Should().Be(HttpStatusCode.OK);
+        page.Url.AbsoluteUri.Should().Be("https://examplehtml.invalid/index.php");
+        http.Requests.Select(r => (r.Method, r.Url.AbsoluteUri, r.Cookie)).Should().Equal(
+            (HttpMethod.Post, "https://examplehtml.invalid/login.php", null),
+            (HttpMethod.Get, "https://examplehtml.invalid/index.php", "session=abc123"));
+    }
+
+    [Fact]
+    public async Task A_307_repeats_the_post_and_a_redirect_loop_stops_after_the_limit()
+    {
+        var http = new FakeIndexerHttp()
+            .ServeContent("start", "", "text/html", HttpStatusCode.TemporaryRedirect, new Dictionary<string, string> { ["Location"] = "/loop" })
+            .ServeContent("loop", "", "text/html", HttpStatusCode.Found, new Dictionary<string, string> { ["Location"] = "/loop" });
+
+        var page = await new CardigannSession(http, _direct).FetchAsync(
+            new HttpRequestMessage(HttpMethod.Post, "https://examplehtml.invalid/start") { Content = new StringContent("a=1") }, Ct);
+
+        page.Status.Should().Be(HttpStatusCode.Found);
+        http.Requests.Should().HaveCount(CardigannSession.MaxRedirects + 1);
+        http.Requests[1].Should().Match<FakeIndexerRequest>(r => r.Method == HttpMethod.Post && r.Body == "a=1");
+        http.Requests.Skip(2).Should().OnlyContain(r => r.Method == HttpMethod.Get);
     }
 
     [Fact]

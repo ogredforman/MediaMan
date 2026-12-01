@@ -14,7 +14,21 @@ public enum IndexerHealthStatus
     Failing,
 }
 
-public sealed record IndexerHealth(IndexerHealthStatus Status, string? Message, DateTimeOffset CheckedAt);
+/// <summary>The latest test or search outcome, with the last success and last error kept across checks (SPEC §8 indexers [M]).</summary>
+public sealed record IndexerHealth(
+    IndexerHealthStatus Status,
+    string? Message,
+    DateTimeOffset CheckedAt,
+    DateTimeOffset? LastSuccessAt = null,
+    string? LastError = null,
+    DateTimeOffset? LastErrorAt = null)
+{
+    /// <summary>This check's outcome on top of <paramref name="previous"/>: a failing check sets the last error, any other the last success.</summary>
+    public IndexerHealth After(IndexerHealth? previous) =>
+        Status == IndexerHealthStatus.Failing
+            ? this with { LastSuccessAt = previous?.LastSuccessAt, LastError = Message, LastErrorAt = CheckedAt }
+            : this with { LastSuccessAt = CheckedAt, LastError = previous?.LastError, LastErrorAt = previous?.LastErrorAt };
+}
 
 /// <summary>A configured torrent search source.</summary>
 public class Indexer

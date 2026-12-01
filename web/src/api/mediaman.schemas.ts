@@ -1043,6 +1043,11 @@ export interface IndexerHealth {
   status: IndexerHealthStatus;
   message?: string;
   checkedAt: string;
+  /** When a test or search last succeeded. */
+  lastSuccessAt?: string;
+  /** What went wrong the last time a test or search failed. */
+  lastError?: string;
+  lastErrorAt?: string;
 }
 
 /**

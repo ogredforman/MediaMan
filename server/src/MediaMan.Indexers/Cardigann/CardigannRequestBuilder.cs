@@ -8,6 +8,9 @@ namespace MediaMan.Indexers.Cardigann;
 /// <summary>One search request; <see cref="Form"/> is the body of a POST, null for a GET (whose inputs are in <see cref="Url"/>).</summary>
 public sealed record CardigannRequest(HttpMethod Method, Uri Url, IReadOnlyList<KeyValuePair<string, string>>? Form)
 {
+    /// <summary>The search path the request was built from, for <see cref="CardigannResponseParser.Parse"/>.</summary>
+    public CardigannSearchPath? SearchPath { get; init; }
+
     public HttpRequestMessage ToHttpRequest() =>
         new(Method, Url) { Content = Form is null ? null : new FormUrlEncodedContent(Form) };
 }
@@ -87,7 +90,7 @@ public static class CardigannRequestBuilder
             var url = CardigannTemplate.Url(site, CardigannTemplate.Render(path.Path, variables));
             if (string.Equals(path.Method, "post", StringComparison.OrdinalIgnoreCase))
             {
-                requests.Add(new CardigannRequest(HttpMethod.Post, url, [.. pairs, .. ParseRaw(raw)]));
+                requests.Add(new CardigannRequest(HttpMethod.Post, url, [.. pairs, .. ParseRaw(raw)]) { SearchPath = path });
             }
             else
             {
@@ -95,7 +98,7 @@ public static class CardigannRequestBuilder
                     .Select(p => Uri.EscapeDataString(p.Key) + "=" + Uri.EscapeDataString(p.Value))
                     .Append(raw)
                     .Where(p => p.Length > 0));
-                requests.Add(new CardigannRequest(HttpMethod.Get, WithQuery(url, queryString), null));
+                requests.Add(new CardigannRequest(HttpMethod.Get, WithQuery(url, queryString), null) { SearchPath = path });
             }
         }
 

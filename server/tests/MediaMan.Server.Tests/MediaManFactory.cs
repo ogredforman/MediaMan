@@ -64,6 +64,9 @@ public sealed class MediaManFactory(string environment = "Testing", IReadOnlyDic
     /// <summary>Stands in for the community definitions download, so imports read the fixture definitions.</summary>
     public FakeDefinitionSource Definitions { get; } = new();
 
+    /// <summary>Stands in for every indexer site; serves nothing (404) until a test adds fixtures.</summary>
+    public FakeIndexerHttp IndexerHttp { get; } = new();
+
     /// <summary>Runs <see cref="ScanScheduler"/> as a hosted service; off by default, so scans start only when a test asks.</summary>
     public bool RunScanScheduler { get; init; }
 
@@ -143,6 +146,7 @@ public sealed class MediaManFactory(string environment = "Testing", IReadOnlyDic
             s.AddSingleton<INetworkInterfaces>(NetworkInterfaces);
             s.AddSingleton<IPublicIpProbe>(IpProbe);
             s.AddSingleton<IDefinitionSource>(Definitions);
+            s.AddSingleton<IIndexerHttp>(IndexerHttp);
 
             // Tests drive the VPN gate with a FakeClock instead of the once-a-second worker.
             s.Remove(s.Single(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(VpnGateWorker)));

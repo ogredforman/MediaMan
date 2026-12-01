@@ -27,6 +27,10 @@ public static class IndexerEndpoints
                 await indexers.GetAsync(indexerId, ct) is { } indexer ? TypedResults.Ok(indexer) : NotFound())
             .RequiresPermission(Permissions.IndexersManage);
         app.MapPatch("/indexers/{indexerId}", UpdateAsync).RequiresPermission(Permissions.IndexersManage);
+        app.MapPost("/indexers/{indexerId}/test", async Task<Results<Ok<IndexerDto>, ProblemHttpResult>> (
+                Guid indexerId, IndexerService indexers, CancellationToken ct) =>
+                await indexers.TestAsync(indexerId, ct) is { } indexer ? TypedResults.Ok(indexer) : NotFound())
+            .RequiresPermission(Permissions.IndexersManage);
         app.MapDelete("/indexers/{indexerId}", async Task<Results<NoContent, ProblemHttpResult>> (
                 Guid indexerId, IndexerService indexers, CancellationToken ct) =>
                 await indexers.DeleteAsync(indexerId, ct) ? TypedResults.NoContent() : NotFound())

@@ -599,6 +599,31 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
 
+  /indexers/{indexerId}/test:
+    parameters:
+      - $ref: '#/components/parameters/IndexerId'
+    post:
+      operationId: testIndexer
+      summary: Signs in to the indexer and runs an empty search, then records its health (SPEC §8 indexers [M]).
+      description: >-
+        The test runs even when the indexer is disabled. A site or definition problem is not an error response: the
+        indexer comes back with `health.status` `failing` and a message saying what to do, and `lastError` and
+        `lastErrorAt` set; a passing test sets `lastSuccessAt`. `degraded` means it signed in and searched but found
+        no releases.
+      tags: [indexers]
+      x-permission: indexers.manage
+      responses:
+        '200':
+          description: The indexer with its new health.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Indexer'
+        '404':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
   /downloads:
     get:
       operationId: listDownloads
@@ -3468,6 +3493,16 @@ components:
         message:
           type: string
         checkedAt:
+          type: string
+          format: date-time
+        lastSuccessAt:
+          type: string
+          format: date-time
+          description: When a test or search last succeeded.
+        lastError:
+          type: string
+          description: What went wrong the last time a test or search failed.
+        lastErrorAt:
           type: string
           format: date-time
 

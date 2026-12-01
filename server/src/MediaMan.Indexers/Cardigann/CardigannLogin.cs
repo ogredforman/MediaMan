@@ -12,40 +12,84 @@ public sealed record CardigannPage(Uri Url, HttpStatusCode Status, string Body)
     public bool IsSuccess => (int)Status is >= 200 and < 300;
 }
 
-/// <summary>One indexer's HTTP conversation through <see cref="IIndexerHttp"/>, keeping the site's cookies between requests.</summary>
+/// <summary>
+/// One indexer's HTTP conversation through <see cref="IIndexerHttp"/>, keeping the site's cookies between requests. Redirects are
+/// followed here, not by the HTTP client, so a cookie set on a redirect (the usual answer to a sign-in) is kept and sent on.
+/// </summary>
 public sealed class CardigannSession(IIndexerHttp http, IndexerHttpOptions options)
 {
+    public const int MaxRedirects = 5;
+
     public CookieContainer Cookies { get; } = new();
 
+    /// <summary>Sends the request and follows up to <see cref="MaxRedirects"/> http(s) redirects; past that, the redirect itself is returned.</summary>
     public async Task<CardigannPage> FetchAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        using (request)
+        for (var hop = 0; ; hop++)
         {
             var url = request.RequestUri ?? throw new ArgumentException("The request has no URL.", nameof(request));
-            var cookie = Cookies.GetCookieHeader(url);
-            if (cookie.Length > 0)
+            var method = request.Method;
+            byte[]? body = null;
+            System.Net.Http.Headers.MediaTypeHeaderValue? bodyType = null;
+            HttpResponseMessage response;
+            using (request)
             {
-                request.Headers.TryAddWithoutValidation("Cookie", cookie);
-            }
-
-            using var response = await http.SendAsync(request, options, ct);
-            var at = response.RequestMessage?.RequestUri ?? url;
-            if (response.Headers.TryGetValues("Set-Cookie", out var setCookies))
-            {
-                foreach (var setCookie in setCookies)
+                if (request.Content is { } content)
                 {
-                    try
-                    {
-                        Cookies.SetCookies(at, setCookie);
-                    }
-                    catch (CookieException)
-                    {
-                        // A malformed cookie is ignored, as a browser would.
-                    }
+                    body = await content.ReadAsByteArrayAsync(ct);
+                    bodyType = content.Headers.ContentType;
                 }
+
+                var cookie = Cookies.GetCookieHeader(url);
+                if (cookie.Length > 0)
+                {
+                    request.Headers.TryAddWithoutValidation("Cookie", cookie);
+                }
+
+                response = await http.SendAsync(request, options, ct);
             }
 
-            return new CardigannPage(at, response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+            using (response)
+            {
+                var at = response.RequestMessage?.RequestUri ?? url;
+                KeepCookies(at, response);
+                var status = (int)response.StatusCode;
+                if (hop < MaxRedirects && status is 301 or 302 or 303 or 307 or 308
+                    && response.Headers.Location is { } location
+                    && new Uri(at, location) is { Scheme: "http" or "https" } next)
+                {
+                    // 307 and 308 repeat the request as it was; the others turn it into a GET, as browsers do.
+                    request = status is 307 or 308
+                        ? new HttpRequestMessage(method, next)
+                        {
+                            Content = body is null ? null : new ByteArrayContent(body) { Headers = { ContentType = bodyType } },
+                        }
+                        : new HttpRequestMessage(HttpMethod.Get, next);
+                    continue;
+                }
+
+                return new CardigannPage(at, response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+            }
+        }
+    }
+
+    private void KeepCookies(Uri at, HttpResponseMessage response)
+    {
+        if (!response.Headers.TryGetValues("Set-Cookie", out var setCookies))
+        {
+            return;
+        }
+
+        foreach (var setCookie in setCookies)
+        {
+            try
+            {
+                Cookies.SetCookies(at, setCookie);
+            }
+            catch (CookieException)
+            {
+                // A malformed cookie is ignored, as a browser would.
+            }
         }
     }
 }

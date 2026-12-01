@@ -2389,6 +2389,81 @@ export const useDeleteIndexer = <TError = ErrorType<ProblemResponse>,
       return useMutation(getDeleteIndexerMutationOptions(options), queryClient);
     }
 
+export const getTestIndexerUrl = (indexerId: string,) => {
+
+
+
+
+  return `/indexers/${indexerId}/test`
+}
+
+/**
+ * The test runs even when the indexer is disabled. A site or definition problem is not an error response: the indexer comes back with `health.status` `failing` and a message saying what to do, and `lastError` and `lastErrorAt` set; a passing test sets `lastSuccessAt`. `degraded` means it signed in and searched but found no releases.
+ * @summary Signs in to the indexer and runs an empty search, then records its health (SPEC §8 indexers [M]).
+ */
+export const testIndexer = async (indexerId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Indexer> => {
+
+  return apiFetch<Indexer>(getTestIndexerUrl(indexerId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getTestIndexerMutationKey = () => ['testIndexer'] as const;
+
+export const getTestIndexerMutationOptions = <TError = ErrorType<ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testIndexer>>, TError,TestIndexerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof testIndexer>>, TError,TestIndexerMutationVariables, TContext> => {
+
+const mutationKey = getTestIndexerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof testIndexer>>, TestIndexerMutationVariables> = (props) => {
+          const {indexerId} = props ?? {};
+
+          return  testIndexer(indexerId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TestIndexerMutationResult = NonNullable<Awaited<ReturnType<typeof testIndexer>>>
+
+    export type TestIndexerMutationError = ErrorType<ProblemResponse>
+    export type TestIndexerMutationVariables = {indexerId: string}
+
+    /**
+ * @summary Signs in to the indexer and runs an empty search, then records its health (SPEC §8 indexers [M]).
+ */
+export const useTestIndexer = <TError = ErrorType<ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testIndexer>>, TError,TestIndexerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof testIndexer>>,
+        TError,
+        TestIndexerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTestIndexerMutationOptions(options), queryClient);
+    }
+
 export const getListDownloadsUrl = () => {
 
 
