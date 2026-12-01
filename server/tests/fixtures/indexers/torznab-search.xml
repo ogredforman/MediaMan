@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <title>Example</title>
+    <item>
+      <title>Big Buck Bunny 2008 1080p BluRay x264</title>
+      <guid>https://tracker.example/details/1</guid>
+      <link>http://localhost:9117/dl/example/?jackett_apikey=k&amp;path=1</link>
+      <size>1073741824</size>
+      <pubDate>Mon, 30 Nov 2026 10:15:00 +0000</pubDate>
+      <enclosure url="http://localhost:9117/dl/example/?jackett_apikey=k&amp;path=1" length="1073741824" type="application/x-bittorrent" />
+      <torznab:attr name="category" value="2000" />
+      <torznab:attr name="seeders" value="42" />
+      <torznab:attr name="peers" value="50" />
+      <torznab:attr name="magneturl" value="magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&amp;dn=Big+Buck+Bunny" />
+    </item>
+    <item>
+      <title>Sintel 2010 720p WEB</title>
+      <link>https://tracker.example/download/2.torrent</link>
+      <pubDate>Sun, 29 Nov 2026 08:00:00 -0500</pubDate>
+      <enclosure url="https://tracker.example/download/2.torrent" length="734003200" type="application/x-bittorrent" />
+      <torznab:attr name="seeders" value="7" />
+      <torznab:attr name="leechers" value="3" />
+    </item>
+    <item>
+      <title>Tears of Steel 2012 2160p</title>
+      <torznab:attr name="size" value="5368709120" />
+      <torznab:attr name="infohash" value="fedcba9876543210fedcba9876543210fedcba98" />
+    </item>
+    <item>
+      <title>No link here</title>
+      <link>file:///etc/passwd</link>
+      <torznab:attr name="seeders" value="1" />
+    </item>
+  </channel>
+</rss>

@@ -60,6 +60,10 @@ public sealed class FakeIndexerHttp(string? fixtureDirectory = null) : IIndexerH
             $"The request timed out after {(o.Timeout ?? TimeSpan.FromSeconds(100)).TotalSeconds} seconds.",
             new TimeoutException("The operation was canceled.")));
 
+    /// <summary>Throws what <see cref="HttpClient"/> throws when the host refuses the connection: an <see cref="HttpRequestException"/>.</summary>
+    public FakeIndexerHttp Unreachable(string urlPart) =>
+        Add(urlPart, _ => throw new HttpRequestException("Connection refused"));
+
     /// <summary>
     /// Puts the fixture behind a Cloudflare challenge: without FlareSolverr the request gets the 403 challenge page;
     /// with it, a solvable challenge serves the fixture and an unsolvable one still gets the challenge page.
