@@ -32,6 +32,8 @@ public sealed class CardigannSession(IIndexerHttp http, IndexerHttpOptions optio
             byte[]? body = null;
             System.Net.Http.Headers.MediaTypeHeaderValue? bodyType = null;
             HttpResponseMessage response;
+            // Kept for the next hop (e.g. Referer); the Cookie header is rebuilt from the jar on every hop.
+            var headers = request.Headers.Where(h => !h.Key.Equals("Cookie", StringComparison.OrdinalIgnoreCase)).ToList();
             using (request)
             {
                 if (request.Content is { } content)
@@ -65,6 +67,11 @@ public sealed class CardigannSession(IIndexerHttp http, IndexerHttpOptions optio
                             Content = body is null ? null : new ByteArrayContent(body) { Headers = { ContentType = bodyType } },
                         }
                         : new HttpRequestMessage(HttpMethod.Get, next);
+                    foreach (var (name, values) in headers)
+                    {
+                        request.Headers.TryAddWithoutValidation(name, values);
+                    }
+
                     continue;
                 }
 

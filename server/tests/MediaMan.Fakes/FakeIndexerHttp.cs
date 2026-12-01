@@ -83,7 +83,9 @@ public sealed class FakeIndexerHttp(string? fixtureDirectory = null) : IIndexerH
         lock (_gate)
         {
             var cookie = req.Headers.TryGetValues("Cookie", out var cookies) ? string.Join("; ", cookies) : null;
-            _requests.Add(new FakeIndexerRequest(req.Method, url, body, o, cookie));
+            var headers = req.Headers.Where(h => !h.Key.Equals("Cookie", StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase);
+            _requests.Add(new FakeIndexerRequest(req.Method, url, body, o, cookie, headers.Count == 0 ? null : headers));
             respond = _rules.LastOrDefault(r => url.AbsoluteUri.Contains(r.UrlPart, StringComparison.Ordinal)).Respond;
         }
 
@@ -137,5 +139,6 @@ public sealed class FakeIndexerHttp(string? fixtureDirectory = null) : IIndexerH
     }
 }
 
-/// <summary>One request <see cref="FakeIndexerHttp"/> received; <see cref="Body"/> is the request content as text, <see cref="Cookie"/> its Cookie header.</summary>
-public sealed record FakeIndexerRequest(HttpMethod Method, Uri Url, string? Body, IndexerHttpOptions Options, string? Cookie = null);
+/// <summary>One request <see cref="FakeIndexerHttp"/> received; <see cref="Body"/> is the request content as text, <see cref="Cookie"/> its Cookie header, <see cref="Headers"/> its other request headers.</summary>
+public sealed record FakeIndexerRequest(
+    HttpMethod Method, Uri Url, string? Body, IndexerHttpOptions Options, string? Cookie = null, IReadOnlyDictionary<string, string>? Headers = null);

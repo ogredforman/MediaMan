@@ -218,19 +218,7 @@ public sealed class IndexersApiTests
     {
         await using var factory = new MediaManFactory();
         using var client = await factory.CreateSignedInClientAsync(Ct);
-        var definitionId = await DefinitionIdAsync(client, "examplehtml");
-        using var created = await client.PostAsJsonAsync("/indexers", new
-        {
-            name = "Example",
-            definitionId,
-            settings = new Dictionary<string, string> { ["username"] = "me", ["password"] = Password },
-            enabled = false,
-        }, Ct);
-        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
-        factory.IndexerHttp
-            .Serve("login.php", "examplehtml-login.html", new Dictionary<string, string> { ["Set-Cookie"] = "session=abc123; Path=/" })
-            .Serve("index.php", "examplehtml-index.html")
-            .Serve("browse.php", "examplehtml-search.html");
+        var id = await CreateWorkingIndexerAsync(factory, client);
 
         // A disabled indexer can still be tested; the saved password is decrypted for the sign-in only.
         var healthy = await TestIndexerAsync(client, id);
@@ -253,6 +241,63 @@ public sealed class IndexersApiTests
         using var missing = await client.PostAsync(new Uri($"/indexers/{Guid.NewGuid()}/test", UriKind.Relative), null, Ct);
         missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
         await ContractDocument.Instance.AssertConformsAsync(missing, Ct);
+    }
+
+    [Fact]
+    public async Task A_test_that_cant_read_a_saved_secret_or_find_the_definition_fails_and_keeps_the_last_success()
+    {
+        await using var factory = new MediaManFactory();
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+        var id = await CreateWorkingIndexerAsync(factory, client);
+        var lastSuccessAt = (await TestIndexerAsync(client, id)).GetProperty("lastSuccessAt").GetDateTimeOffset();
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            var row = await db.Indexers.SingleAsync(i => i.Id == id, Ct);
+            row.Settings = new Dictionary<string, string>(row.Settings) { ["password"] = "not a protected secret" };
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var unreadable = await TestIndexerAsync(client, id);
+        AssertFailing(unreadable, "can't be read", lastSuccessAt);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            await db.IndexerDefinitions.ExecuteDeleteAsync(Ct);
+            (await db.Indexers.SingleAsync(i => i.Id == id, Ct)).DefinitionId.Should().BeNull();
+        }
+
+        var removed = await TestIndexerAsync(client, id);
+        AssertFailing(removed, "definition was removed", lastSuccessAt);
+    }
+
+    private static void AssertFailing(JsonElement health, string message, DateTimeOffset lastSuccessAt)
+    {
+        health.GetProperty("status").GetString().Should().Be("failing");
+        health.GetProperty("message").GetString().Should().Contain(message).And.NotContain(Password);
+        health.GetProperty("lastError").GetString().Should().Be(health.GetProperty("message").GetString());
+        health.GetProperty("lastErrorAt").GetDateTimeOffset().Should().Be(health.GetProperty("checkedAt").GetDateTimeOffset());
+        health.GetProperty("lastSuccessAt").GetDateTimeOffset().Should().Be(lastSuccessAt);
+    }
+
+    /// <summary>A disabled examplehtml indexer whose sign-in and search pages <see cref="MediaManFactory.IndexerHttp"/> serves.</summary>
+    private static async Task<Guid> CreateWorkingIndexerAsync(MediaManFactory factory, HttpClient client)
+    {
+        var definitionId = await DefinitionIdAsync(client, "examplehtml");
+        using var created = await client.PostAsJsonAsync("/indexers", new
+        {
+            name = "Example",
+            definitionId,
+            settings = new Dictionary<string, string> { ["username"] = "me", ["password"] = Password },
+            enabled = false,
+        }, Ct);
+        factory.IndexerHttp
+            .Serve("login.php", "examplehtml-login.html", new Dictionary<string, string> { ["Set-Cookie"] = "session=abc123; Path=/" })
+            .Serve("index.php", "examplehtml-index.html")
+            .Serve("browse.php", "examplehtml-search.html");
+        return (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
     }
 
     private static async Task<JsonElement> TestIndexerAsync(HttpClient client, Guid id)

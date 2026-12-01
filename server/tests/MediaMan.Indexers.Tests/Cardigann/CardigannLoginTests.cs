@@ -38,7 +38,7 @@ public class CardigannLoginTests
     }
 
     [Fact]
-    public async Task A_redirect_is_followed_as_a_get_that_carries_the_cookie_it_set()
+    public async Task A_redirect_is_followed_as_a_get_that_carries_the_cookie_it_set_and_the_requests_headers()
     {
         var http = new FakeIndexerHttp()
             .ServeContent("login.php", "", "text/html", HttpStatusCode.Found,
@@ -46,13 +46,18 @@ public class CardigannLoginTests
             .Serve("index.php", "examplehtml-index.html");
 
         var page = await new CardigannSession(http, _direct).FetchAsync(
-            new HttpRequestMessage(HttpMethod.Post, "https://examplehtml.invalid/login.php") { Content = new StringContent("a=1") }, Ct);
+            new HttpRequestMessage(HttpMethod.Post, "https://examplehtml.invalid/login.php")
+            {
+                Content = new StringContent("a=1"),
+                Headers = { Referrer = new Uri("https://examplehtml.invalid/login.php") },
+            }, Ct);
 
         page.Status.Should().Be(HttpStatusCode.OK);
         page.Url.AbsoluteUri.Should().Be("https://examplehtml.invalid/index.php");
         http.Requests.Select(r => (r.Method, r.Url.AbsoluteUri, r.Cookie)).Should().Equal(
             (HttpMethod.Post, "https://examplehtml.invalid/login.php", null),
             (HttpMethod.Get, "https://examplehtml.invalid/index.php", "session=abc123"));
+        http.Requests.Should().OnlyContain(r => r.Headers!["Referer"] == "https://examplehtml.invalid/login.php");
     }
 
     [Fact]
