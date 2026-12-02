@@ -84,6 +84,17 @@ public class HttpIndexerHttpTests
     }
 
     [Fact]
+    public async Task A_flaresolverr_address_with_an_encoded_path_prefix_is_not_encoded_twice()
+    {
+        var handler = new StubHandler(_ => Json(Solved));
+        using var http = new HttpIndexerHttp(handler, _ => Task.FromResult<Uri?>(new Uri("http://flaresolverr.invalid/my%20proxy")));
+
+        using var response = await http.SendAsync(Get(), ViaFlareSolverr, Ct);
+
+        handler.Received.Should().ContainSingle().Which.Request.RequestUri!.AbsoluteUri.Should().Be("http://flaresolverr.invalid/my%20proxy/v1");
+    }
+
+    [Fact]
     public async Task A_flaresolverr_address_with_a_query_keeps_it_after_v1()
     {
         var handler = new StubHandler(_ => Json(Solved));
