@@ -230,7 +230,7 @@ public sealed class IndexersApiTests
         factory.IndexerHttp.Block("browse.php", HttpStatusCode.ServiceUnavailable);
         var failing = await TestIndexerAsync(client, id);
         failing.GetProperty("status").GetString().Should().Be("failing");
-        failing.GetProperty("message").GetString().Should().Contain("HTTP 503").And.NotContain(Password);
+        failing.GetProperty("message").GetString().Should().Contain("Cloudflare challenge").And.NotContain(Password);
         failing.GetProperty("lastError").GetString().Should().Be(failing.GetProperty("message").GetString());
         failing.GetProperty("lastErrorAt").GetDateTimeOffset().Should().Be(failing.GetProperty("checkedAt").GetDateTimeOffset());
         failing.GetProperty("lastSuccessAt").GetDateTimeOffset().Should().Be(healthy.GetProperty("lastSuccessAt").GetDateTimeOffset());

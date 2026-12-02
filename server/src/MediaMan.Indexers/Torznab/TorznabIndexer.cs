@@ -5,6 +5,7 @@ using System.Xml.Linq;
 using MediaMan.Core;
 using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
+using MediaMan.Indexers.Http;
 
 namespace MediaMan.Indexers.Torznab;
 
@@ -91,6 +92,10 @@ public sealed class TorznabIndexer(
         {
             problem = e.Message;
         }
+        catch (FlareSolverrException e)
+        {
+            problem = e.Message;
+        }
         catch (HttpRequestException e)
         {
             problem = $"{name} couldn't be reached ({e.Message}). Check the URL and that Jackett or Prowlarr is running, then test again.";
@@ -133,6 +138,11 @@ public sealed class TorznabIndexer(
 
         if (!response.IsSuccessStatusCode || root is null)
         {
+            if (CloudflareChallenge.IsChallenge(response.StatusCode, body))
+            {
+                throw new TorznabResponseException(CloudflareChallenge.Message(name));
+            }
+
             // The Location header isn't shown: a redirect can carry the apikey query parameter.
             throw new TorznabResponseException(response.StatusCode switch
             {

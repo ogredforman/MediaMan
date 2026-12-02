@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using MediaMan.Core.Domain;
+using MediaMan.Indexers.Http;
 
 namespace MediaMan.Indexers.Cardigann;
 
@@ -31,8 +32,9 @@ public static class CardigannResponseParser
     {
         if (!page.IsSuccess)
         {
-            throw new CardigannResponseException(
-                $"{definition.Name} answered the search with HTTP {(int)page.Status}. Try again later, or test the indexer in its settings.");
+            throw new CardigannResponseException(CloudflareChallenge.IsChallenge(page.Status, page.Body)
+                ? CloudflareChallenge.Message(definition.Name)
+                : $"{definition.Name} answered the search with HTTP {(int)page.Status}. Try again later, or test the indexer in its settings.");
         }
 
         var search = definition.Search ?? throw new CardigannDefinitionException($"The definition '{definition.Id}' has no search block.");

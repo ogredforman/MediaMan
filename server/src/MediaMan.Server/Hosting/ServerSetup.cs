@@ -111,7 +111,13 @@ public static class ServerSetup
         services.AddScoped<IndexerService>();
         services.AddSingleton<IndexerDefinitionCache>();
         services.AddSingleton<IDefinitionSource>(_ => new HttpDefinitionSource(new HttpClient { Timeout = TimeSpan.FromSeconds(60) }));
-        services.AddSingleton<IIndexerHttp>(_ => new HttpIndexerHttp());
+        services.AddSingleton<IIndexerHttp>(sp => new HttpIndexerHttp(flareSolverrUrl: async ct =>
+        {
+            await using var scope = sp.CreateAsyncScope();
+            var value = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Settings.AsNoTracking()
+                .Where(s => s.Key == IndexerService.FlareSolverrUrlKey).Select(s => s.Value).SingleOrDefaultAsync(ct);
+            return Uri.TryCreate(value, UriKind.Absolute, out var url) ? url : null;
+        }));
         AddMetadata(services);
         AddScanning(services);
         AddTorrents(services);

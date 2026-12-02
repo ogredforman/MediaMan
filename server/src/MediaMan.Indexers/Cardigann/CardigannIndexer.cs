@@ -2,6 +2,7 @@ using System.Globalization;
 using MediaMan.Core;
 using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
+using MediaMan.Indexers.Http;
 
 namespace MediaMan.Indexers.Cardigann;
 
@@ -61,6 +62,10 @@ public sealed class CardigannIndexer(
                     clock.UtcNow);
         }
         catch (CardigannResponseException e)
+        {
+            problem = e.Message;
+        }
+        catch (FlareSolverrException e)
         {
             problem = e.Message;
         }

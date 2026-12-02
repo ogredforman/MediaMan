@@ -163,7 +163,7 @@ public class CardigannLoginTests
     [Fact]
     public async Task An_error_status_fails_with_the_status()
     {
-        var http = new FakeIndexerHttp().Block("login.php");
+        var http = new FakeIndexerHttp().ServeContent("login.php", "<html>Forbidden</html>", "text/html", HttpStatusCode.Forbidden);
 
         var result = await LoginAsync(http);
 

@@ -3,6 +3,7 @@ using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Fakes;
 using MediaMan.Indexers.Cardigann;
+using MediaMan.Indexers.Http;
 
 namespace MediaMan.Indexers.Tests.Cardigann;
 
@@ -13,12 +14,12 @@ public class CardigannIndexerTests
     private static readonly FakeClock _clock = new(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static CardigannIndexer Indexer(FakeIndexerHttp http, string key = "examplehtml") => new(
+    private static CardigannIndexer Indexer(FakeIndexerHttp http, string key = "examplehtml", bool flareSolverr = false) => new(
         IndexerId,
         CardigannDefinitionLoaderTests.Fixture(key),
         new Dictionary<string, string> { ["username"] = "alice", ["password"] = "s3cret" },
         http,
-        new IndexerHttpOptions(UseFlareSolverr: false),
+        new IndexerHttpOptions(flareSolverr),
         _clock);
 
     private static FakeIndexerHttp SignedIn() => new FakeIndexerHttp()
@@ -96,5 +97,40 @@ public class CardigannIndexerTests
         var later = _clock.UtcNow.AddHours(1);
         new IndexerHealth(IndexerHealthStatus.Degraded, "empty", later).After(failed)
             .Should().Be(new IndexerHealth(IndexerHealthStatus.Degraded, "empty", later, later, "down", _clock.UtcNow));
+    }
+
+    [Theory]
+    [InlineData(true, IndexerHealthStatus.Healthy)]
+    [InlineData(false, IndexerHealthStatus.Failing)]
+    public async Task A_cloudflare_challenged_search_passes_only_through_flaresolverr(bool flareSolverr, IndexerHealthStatus expected)
+    {
+        var http = SignedIn().Challenge("browse.php", "examplehtml-search.html", solvable: true);
+
+        var health = await Indexer(http, flareSolverr: flareSolverr).TestAsync(Ct);
+
+        health.Status.Should().Be(expected);
+        health.Message.Should().Be(flareSolverr ? null : CloudflareChallenge.Message("Example HTML"));
+        http.Requests.Should().OnlyContain(r => r.Options.UseFlareSolverr == flareSolverr);
+    }
+
+    [Fact]
+    public async Task A_challenge_flaresolverr_cant_solve_tests_failing_with_the_challenge_message()
+    {
+        var http = SignedIn().Challenge("browse.php", "examplehtml-search.html", solvable: false);
+
+        var health = await Indexer(http, flareSolverr: true).TestAsync(Ct);
+
+        health.Status.Should().Be(IndexerHealthStatus.Failing);
+        health.Message.Should().Be(CloudflareChallenge.Message("Example HTML"));
+    }
+
+    [Fact]
+    public async Task A_challenged_sign_in_page_says_so_instead_of_the_status()
+    {
+        var http = SignedIn().Block("login.php", HttpStatusCode.ServiceUnavailable);
+
+        var health = await Indexer(http).TestAsync(Ct);
+
+        health.Message.Should().Be(CloudflareChallenge.Message("Example HTML"));
     }
 }

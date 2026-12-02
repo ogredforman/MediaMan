@@ -402,7 +402,7 @@ Permissions: `library.view`, `library.manage`, `metadata.edit`, `downloads.reque
 **Indexers and search**
 - [M] Import Cardigann YAML definitions from a URL (one-click on first setup), and update them. The one-click source is the community package `https://indexers.prowlarr.com/master/11/package.zip` (Prowlarr's Cardigann v11 definitions).
 - [M] Torznab indexers (Jackett/Prowlarr).
-- [M] Optional FlareSolverr per indexer.
+- [M] Optional FlareSolverr per indexer: each indexer turns it on or off, and every indexer that uses it goes through one server-wide FlareSolverr address (it is a single local service, as in Prowlarr).
 - [M] Advanced raw search across indexers.
 - [M] Indexer health shown (last success, last error).
 

@@ -42,6 +42,8 @@ public sealed record IndexerOutcome(IndexerDto? Indexer, Dictionary<string, stri
 public sealed class IndexerService(MediaManDbContext db, ISecretProtector protector, IndexerDefinitionCache cache, IIndexerHttp http, IClock clock)
 {
     public const int MaxNameLength = 100;
+    /// <summary>The server-wide FlareSolverr address (a <see cref="Setting"/> row) every indexer with <c>useFlareSolverr</c> goes through.</summary>
+    public const string FlareSolverrUrlKey = "indexers.flareSolverrUrl";
     // Community definitions declare most credentials as `text` (apikey, cookie, passkey, pin), so the name counts too.
     private static readonly HashSet<string> _secretNamesAsText = new(["apikey", "api_key", "cookie", "passkey", "pin", "token", "sid"], StringComparer.OrdinalIgnoreCase);
 

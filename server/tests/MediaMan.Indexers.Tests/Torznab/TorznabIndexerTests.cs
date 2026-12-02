@@ -3,6 +3,7 @@ using MediaMan.Core;
 using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Fakes;
+using MediaMan.Indexers.Http;
 using MediaMan.Indexers.Torznab;
 
 namespace MediaMan.Indexers.Tests.Torznab;
@@ -221,5 +222,14 @@ public class TorznabIndexerTests
         var health = await Indexer(new FakeIndexerHttp().ServeContent("/api?t=", bomb, "application/xml")).TestAsync(Ct);
 
         health.Message.Should().StartWith("Example didn't answer with Torznab XML.");
+    }
+
+    [Fact]
+    public async Task A_cloudflare_challenge_tests_failing_with_the_challenge_message_not_a_rejected_key()
+    {
+        var health = await Indexer(Serving().Block("t=caps")).TestAsync(Ct);
+
+        health.Status.Should().Be(IndexerHealthStatus.Failing);
+        health.Message.Should().Be(CloudflareChallenge.Message("Example"));
     }
 }

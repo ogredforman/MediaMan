@@ -3,6 +3,7 @@ using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
 using MediaMan.Core.Modules;
+using MediaMan.Indexers.Http;
 
 namespace MediaMan.Indexers.Cardigann;
 
@@ -218,6 +219,7 @@ public static class CardigannLogin
     }
 
     private static CardigannLoginResult StatusFailure(string name, CardigannPage page) => CardigannLoginResult.Fail(
+        CloudflareChallenge.IsChallenge(page.Status, page.Body) ? CloudflareChallenge.Message(name) :
         $"{name} answered the sign-in with HTTP {(int)page.Status}. Check that the site is up, then test the indexer again.");
 
     private static IDocument Parse(string html) => new HtmlParser().ParseDocument(html);
