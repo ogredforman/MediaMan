@@ -203,6 +203,17 @@ public class TorznabIndexerTests
     }
 
     [Fact]
+    public async Task A_long_error_description_is_not_cut_inside_a_character()
+    {
+        // The emoji is a surrogate pair at units 199-200; a cut at 200 would leave a lone high surrogate.
+        var reply = $"<error code=\"100\" description=\"{new string('x', 199)}\U0001F600{new string('y', 100)}\" />";
+
+        var health = await Indexer(new FakeIndexerHttp().ServeContent("/api?t=", reply, "application/xml")).TestAsync(Ct);
+
+        health.Message.Should().Be($"Example refused the request: {new string('x', 199)}…. Check the URL and API key, then test again.");
+    }
+
+    [Fact]
     public async Task A_dtd_is_refused()
     {
         const string bomb = "<?xml version=\"1.0\"?><!DOCTYPE caps [<!ENTITY a \"aaaa\">]><caps>&a;</caps>";

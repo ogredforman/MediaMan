@@ -150,7 +150,21 @@ public sealed class TorznabIndexer(
         new($"{name} didn't answer with Torznab XML. Check that the URL is a Torznab feed URL from Jackett or Prowlarr, then test again.", inner);
 
     /// <summary>The endpoint's error text, cut to 200 characters so a runaway reply can't flood the message.</summary>
-    private static string? Shorten(string? text) => text is { Length: > 200 } ? text[..200] + "…" : text;
+    private static string? Shorten(string? text)
+    {
+        if (text is not { Length: > 200 })
+        {
+            return text;
+        }
+
+        // Cut on a text-element boundary so a surrogate pair or combining sequence is never split.
+        var cut = 0;
+        for (int next; (next = cut + StringInfo.GetNextTextElementLength(text, cut)) <= 200; cut = next)
+        {
+        }
+
+        return text[..cut] + "…";
+    }
 
     /// <summary>Search modes the endpoint says are available (<c>search</c>, <c>tvsearch</c>, <c>movie</c>), each with its supported parameters.</summary>
     private static Dictionary<string, HashSet<string>> ParseCaps(XElement caps)
