@@ -161,7 +161,7 @@ User 1─* SavedQualityProfile
    Remote access isn't offered here: it starts off, so either mode serves only the local network until it's turned
    on in Settings (7.12).
 4. The user adds a first library (path, content type). "Browse…" beside the path picks the folder: a native folder dialog in the desktop app, or in a browser a folder browser over the server's folders (`GET /folders`, which answers before setup). An unreadable path is shown inline and the step can't be completed until it's fixed. Or they choose "Create a folder for me": the first library is then a Managed library in a folder MediaMan creates, `MediaMan/<Movies|Shows|Anime|Media>` in the Videos folder (or `Media/` in the data directory without one), numbered past a name that's taken or already holds files.
-5. Optional: configure the VPN path and import indexer definitions from a URL. These can be skipped; torrenting stays off.
+5. Optional: configure the VPN path, then import the community indexer definitions in one click (a URL import is in Settings → Indexers). These can be skipped; torrenting stays off.
 6. The wizard closes, the first scan starts, and the user lands on Home with scan progress visible.
 
 ### 7.2 Library scan and match

@@ -15,7 +15,7 @@ setup('runs first-run setup, picks a profile and lands on Home with the first sc
   setup.setTimeout(120_000);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Create the owner account' })).toBeVisible();
-  await expect(page.getByText('Step 1 of 4')).toBeVisible();
+  await expect(page.getByText('Step 1 of 5')).toBeVisible();
 
   await page.getByLabel('Username').fill('owner');
   await page.getByLabel('Password', { exact: true }).fill('correct horse battery');
@@ -29,8 +29,12 @@ setup('runs first-run setup, picks a profile and lands on Home with the first sc
   await page.getByRole('button', { name: 'Finish setup' }).click();
 
   // The optional VPN step loads the real server's VPN settings and adapters as the new Superadmin, then is skipped.
-  await expect(page.getByText('Step 4 of 4')).toBeVisible();
+  await expect(page.getByText('Step 4 of 5')).toBeVisible();
   await expect(page.getByRole('combobox')).toBeVisible(); // the adapter list, the step's only select
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+
+  // The optional indexer step is skipped: importing would download the community definitions.
+  await expect(page.getByText('Step 5 of 5')).toBeVisible();
   await page.getByRole('button', { name: 'Skip for now' }).click();
 
   await expect(page.getByRole('heading', { name: "Who's watching?" })).toBeVisible();

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { SetupRequest, VpnSettingsRequest } from '../api/mediaman.schemas';
+import type { ImportDefinitionsRequest, SetupRequest, VpnSettingsRequest } from '../api/mediaman.schemas';
 import type { MediamanDesktop } from '../lib/desktop';
 import { mockTokens } from '../mocks/handlers';
 import { server } from '../mocks/node';
@@ -96,20 +96,23 @@ describe('setup wizard', () => {
     const user = userEvent.setup();
     const { router } = renderApp('/setup');
 
-    expect(await screen.findByText('Step 1 of 4')).toBeInTheDocument();
+    expect(await screen.findByText('Step 1 of 5')).toBeInTheDocument();
     await fillAccount(user);
-    expect(await screen.findByText('Step 2 of 4')).toBeInTheDocument();
+    expect(await screen.findByText('Step 2 of 5')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /This computer only/ })).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
-    expect(await screen.findByText('Step 3 of 4')).toBeInTheDocument();
+    expect(await screen.findByText('Step 3 of 5')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Folder path'), '/mnt/media/movies');
     await user.selectOptions(screen.getByLabelText('Contains'), 'movies');
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
 
-    expect(await screen.findByText('Step 4 of 4')).toBeInTheDocument();
+    expect(await screen.findByText('Step 4 of 5')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Protect torrents with a VPN' })).toHaveFocus();
     await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
+    expect(await screen.findByText('Step 5 of 5')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Find torrents with indexers' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Skip for now' }));
 
     expect(await screen.findByRole('heading', { name: "Who's watching?" })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'owner' }));
@@ -145,7 +148,7 @@ describe('setup wizard', () => {
     expect(screen.getByText(/This is a Managed library/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
 
-    expect(await screen.findByText('Step 4 of 4')).toBeInTheDocument();
+    expect(await screen.findByText('Step 4 of 5')).toBeInTheDocument();
     expect(sent?.library).toEqual({ contentType: 'mixed' });
   });
 
@@ -167,8 +170,56 @@ describe('setup wizard', () => {
     await user.selectOptions(await screen.findByLabelText('Network interface'), 'Mullvad WireGuard (10.64.12.7)');
     await user.click(screen.getByRole('button', { name: 'Save VPN path' }));
 
-    expect(await screen.findByRole('heading', { name: "Who's watching?" })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Find torrents with indexers' })).toBeInTheDocument();
     expect(sent).toEqual({ mode: 'interface', interfaceId: 'mullvad' });
+    await user.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(await screen.findByRole('heading', { name: "Who's watching?" })).toBeInTheDocument();
+  });
+
+  it('imports the community indexer definitions in one click on the optional last step, then goes on', async () => {
+    let sent: ImportDefinitionsRequest | undefined;
+    server.use(
+      http.post('*/indexer-definitions/import', async ({ request }) => {
+        sent = (await request.clone().json()) as ImportDefinitionsRequest;
+        return undefined; // On to the store's handler.
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/setup');
+    await reachLibraryStep(user);
+    await user.type(screen.getByLabelText('Folder path'), '/mnt/media');
+    await user.click(screen.getByRole('button', { name: 'Finish setup' }));
+    await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Import community definitions' }));
+
+    expect(await screen.findByRole('heading', { name: "Who's watching?" })).toBeInTheDocument();
+    expect(sent).toEqual({});
+  });
+
+  it("says why the indexer import failed and still lets setup finish", async () => {
+    server.use(
+      http.post('*/indexer-definitions/import', () =>
+        problem({
+          title: "The definitions couldn't be downloaded.",
+          status: 502,
+          code: 'indexers.source_unavailable',
+          action: 'Check your internet connection, or skip and import later in Settings → Indexers.',
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/setup');
+    await reachLibraryStep(user);
+    await user.type(screen.getByLabelText('Folder path'), '/mnt/media');
+    await user.click(screen.getByRole('button', { name: 'Finish setup' }));
+    await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
+    await user.click(await screen.findByRole('button', { name: 'Import community definitions' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("The definitions couldn't be downloaded.");
+    expect(screen.getByRole('heading', { name: 'Find torrents with indexers' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(await screen.findByRole('heading', { name: "Who's watching?" })).toBeInTheDocument();
   });
 
   it("checks the account step before moving on", async () => {
@@ -191,7 +242,7 @@ describe('setup wizard', () => {
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
     expect(screen.getByText("The passwords don't match. Type the same password twice.")).toBeInTheDocument();
-    expect(screen.getByText('Step 1 of 4')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 5')).toBeInTheDocument();
   });
 
   it('sends a sign-in on an un-set-up server to the wizard before anything is typed', async () => {
@@ -219,6 +270,7 @@ describe('setup wizard', () => {
     await user.click(await screen.findByRole('button', { name: 'Next' }));
     await user.type(await screen.findByLabelText('Folder path'), '/mnt/media');
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
+    await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
     await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
 
     expect(await screen.findByRole('heading', { name: "Who's watching?" })).toBeInTheDocument();
@@ -276,7 +328,7 @@ describe('setup wizard', () => {
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
 
     expect(await screen.findByText("MediaMan can't read that folder. Check the path and its permissions.")).toBeInTheDocument();
-    expect(screen.getByText('Step 3 of 4')).toBeInTheDocument();
+    expect(screen.getByText('Step 3 of 5')).toBeInTheDocument();
     expect(storedTokens()).toBeUndefined();
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
@@ -302,7 +354,7 @@ describe('setup wizard', () => {
     await user.click(screen.getByRole('button', { name: 'Finish setup' }));
 
     expect(await screen.findByText('Enter a username of 1 to 64 characters.')).toBeInTheDocument();
-    expect(screen.getByText('Step 1 of 4')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 5')).toBeInTheDocument();
   });
 
   it('says when setup already ran and links to sign-in', async () => {

@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from 'react';
-import { useCompleteSetup } from '../api/mediaman';
+import { useCompleteSetup, useImportIndexerDefinitions } from '../api/mediaman';
 import type { ContentType, PasswordPolicy, ServerMode } from '../api/mediaman.schemas';
 import { passwordHint, passwordProblem } from '../lib/passwordRule';
 import { storeTokens } from '../lib/session';
@@ -12,13 +12,14 @@ import { PasswordInput } from './PasswordInput';
 import { TitleBarStrip } from './TitleBarStrip';
 import { VpnPathForm } from './VpnPathForm';
 
-type Step = 'account' | 'mode' | 'library' | 'vpn';
+type Step = 'account' | 'mode' | 'library' | 'vpn' | 'indexers';
 
 const steps: { id: Step; title: string }[] = [
   { id: 'account', title: 'Create the owner account' },
   { id: 'mode', title: 'Choose who can connect' },
   { id: 'library', title: 'Add your first library' },
   { id: 'vpn', title: 'Protect torrents with a VPN' },
+  { id: 'indexers', title: 'Find torrents with indexers' },
 ];
 
 /** The step that owns a `setup.invalid` error field (`username`, `password`, `passwordPolicy`, `mode`, `library`, `library.*`). */
@@ -31,8 +32,8 @@ function stepOf(field: string): Step {
 /**
  * The first-run setup wizard (SPEC §7.1): one step per screen, with the whole setup sent in one `POST /setup`
  * from the library step. Errors the server reports per field come back to the step that owns the field. Then the
- * optional VPN step, signed in as the new Superadmin, saves a path through `PUT /settings/vpn` or is skipped.
- * `onComplete` runs after that step.
+ * optional VPN step, signed in as the new Superadmin, saves a path through `PUT /settings/vpn` or is skipped, and the
+ * optional indexer step imports the community definitions or is skipped. `onComplete` runs after that step.
  */
 export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [step, setStep] = useState<Step>('account');
@@ -46,6 +47,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
   const [contentType, setContentType] = useState<ContentType>('mixed');
   const [name, setName] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
+  const importDefinitions = useImportIndexerDefinitions();
 
   const setup = useCompleteSetup({
     mutation: {
@@ -118,7 +120,7 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
     setErrors({ ...others, ...found });
     if (Object.keys(found).length > 0) return;
     const next = steps[index + 1];
-    if (next !== undefined && next.id !== 'vpn') {
+    if (next !== undefined && step !== 'library') {
       setStep(next.id);
       return;
     }
@@ -182,13 +184,47 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
             You can do this later in Settings → Torrents and VPN.
           </p>
           <VpnPathForm
-            onSaved={onComplete}
+            onSaved={() => { setStep('indexers'); }}
             extra={
-              <button type="button" onClick={onComplete} className={`${buttonClass} bg-bg text-fg`}>
+              <button type="button" onClick={() => { setStep('indexers'); }} className={`${buttonClass} bg-bg text-fg`}>
                 Skip for now
               </button>
             }
           />
+        </section>
+      </main>
+    );
+  }
+
+  if (step === 'indexers') {
+    const failed = importDefinitions.error?.problem;
+    return (
+      <main className="flex min-h-screen items-center justify-center p-8">
+        <TitleBarStrip />
+        <section aria-labelledby="setup-heading" className={card}>
+          {header}
+          <p className="text-sm text-fg-muted">
+            Optional. Indexers are the sites MediaMan searches for torrents. Import the community definitions now, then
+            add the sites you use in Settings → Indexers, where you can also import from another address.
+          </p>
+          {failed !== undefined && (
+            <p role="alert" className="text-sm">
+              {failed.title} {failed.action}
+            </p>
+          )}
+          <div className="flex justify-between gap-2">
+            <button type="button" onClick={onComplete} className={`${buttonClass} bg-bg text-fg`}>
+              Skip for now
+            </button>
+            <button
+              type="button"
+              disabled={importDefinitions.isPending}
+              onClick={() => { importDefinitions.mutate({ data: {} }, { onSuccess: onComplete }); }}
+              className={`${buttonClass} bg-highlight text-bg`}
+            >
+              {importDefinitions.isPending ? 'Importing…' : 'Import community definitions'}
+            </button>
+          </div>
         </section>
       </main>
     );
