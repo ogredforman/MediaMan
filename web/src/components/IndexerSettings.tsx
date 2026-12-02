@@ -384,9 +384,9 @@ function IndexerForm({
   const [values, setValues] = useState<Record<string, string>>(indexer?.settings ?? {});
   const [useFlareSolverr, setUseFlareSolverr] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [cleared, setCleared] = useState<Set<string>>(new Set());
 
   const fields = source === 'torznab' ? torznabSettings : (definitions.find((d) => d.id === source)?.settings ?? []);
-  const [cleared, setCleared] = useState<Set<string>>(new Set());
   // A select with no default shows its first option, so that is what gets sent.
   const valueOf = (s: IndexerDefinitionSetting) =>
     values[s.name] ??
