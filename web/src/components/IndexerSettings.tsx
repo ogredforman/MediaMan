@@ -386,10 +386,18 @@ function IndexerForm({
   const [errors, setErrors] = useState<FieldErrors>({});
 
   const fields = source === 'torznab' ? torznabSettings : (definitions.find((d) => d.id === source)?.settings ?? []);
-  const valueOf = (s: IndexerDefinitionSetting) => values[s.name] ?? (isSecret(s) ? '' : (s.default ?? ''));
+  const [cleared, setCleared] = useState<Set<string>>(new Set());
+  // A select with no default shows its first option, so that is what gets sent.
+  const valueOf = (s: IndexerDefinitionSetting) =>
+    values[s.name] ??
+    (isSecret(s) ? '' : (s.default ?? (s.type === 'select' ? Object.keys(s.options ?? {})[0] : undefined) ?? ''));
   const pending = create.isPending || update.isPending;
   const failed = create.error ?? update.error;
-  const unshown = failed !== null && failed.problem.code !== 'indexers.invalid' ? failed.problem : undefined;
+  // An invalid problem with no field errors has nowhere else to show.
+  const unshown =
+    failed !== null && (failed.problem.code !== 'indexers.invalid' || failed.problem.errors === undefined)
+      ? failed.problem
+      : undefined;
 
   const handlers = {
     onSuccess: () => {
@@ -405,14 +413,15 @@ function IndexerForm({
     event.preventDefault();
     const found: FieldErrors = {};
     if (name.trim() === '') found.name = ['Give the indexer a name.'];
-    if (source === '') found.definitionId = ['Choose a site, or Torznab feed.'];
+    // An edit has no Site field; an indexer whose definition was removed has no source but still saves.
+    if (indexer === undefined && source === '') found.definitionId = ['Choose a site, or Torznab feed.'];
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
-    // A secret left blank isn't sent, so an edit keeps the saved one (contract `updateIndexer`).
+    // A secret left blank isn't sent, so an edit keeps the saved one; an explicit clear sends '' (contract `updateIndexer`).
     const settings = Object.fromEntries(
       fields
-        .filter((s) => s.type !== 'info' && !(isSecret(s) && valueOf(s) === ''))
+        .filter((s) => s.type !== 'info' && !(isSecret(s) && valueOf(s) === '' && !cleared.has(s.name)))
         .map((s) => [s.name, valueOf(s)]),
     );
     if (indexer === undefined) {
@@ -453,6 +462,7 @@ function IndexerForm({
               const picked = e.target.value;
               setSource(picked);
               setValues({});
+              setErrors({});
               if (name === '') setName(definitions.find((d) => d.id === picked)?.name ?? '');
             }}
             className={inputClass}
@@ -489,9 +499,13 @@ function IndexerForm({
           setting={setting}
           value={valueOf(setting)}
           saved={indexer?.secretsSet.includes(setting.name) === true}
+          cleared={cleared.has(setting.name)}
           errors={errors}
           onChange={(value) => {
             setValues({ ...values, [setting.name]: value });
+          }}
+          onClear={() => {
+            setCleared(new Set(cleared).add(setting.name));
           }}
         />
       ))}
@@ -524,20 +538,27 @@ function SettingField({
   setting,
   value,
   saved,
+  cleared,
   errors,
   onChange,
+  onClear,
 }: {
   setting: IndexerDefinitionSetting;
   value: string;
   saved: boolean;
+  cleared: boolean;
   errors: FieldErrors;
   onChange: (value: string) => void;
+  onClear: () => void;
 }) {
   const label = setting.label ?? setting.name;
   const field = `settings.${setting.name}`;
   if (setting.type === 'info') {
-    // Definitions write their notes as HTML; shown as text, so markup can't run.
-    const note = setting.default?.replace(/<[^>]*>/g, '');
+    // Definitions write their notes as HTML; parsed inertly (scripts don't run) and shown as text, so entities decode.
+    const note =
+      setting.default === undefined
+        ? undefined
+        : new DOMParser().parseFromString(setting.default, 'text/html').body.textContent;
     return (
       <div className="text-sm text-fg-muted">
         <p className="font-medium">{label}</p>
@@ -587,7 +608,22 @@ function SettingField({
       label={label}
       field={field}
       errors={errors}
-      hint={secret ? (saved ? 'Saved. Leave blank to keep it.' : "Stored encrypted and never shown again.") : undefined}
+      hint={
+        !secret
+          ? undefined
+          : cleared && value === ''
+            ? 'Removed when you save.'
+            : saved
+              ? 'Saved. Leave blank to keep it.'
+              : 'Stored encrypted and never shown again.'
+      }
+      action={
+        secret && saved && !cleared ? (
+          <button type="button" onClick={onClear} className={`${buttonClass} bg-surface`}>
+            Clear saved value
+          </button>
+        ) : undefined
+      }
     >
       <input
         type={secret ? 'password' : 'text'}

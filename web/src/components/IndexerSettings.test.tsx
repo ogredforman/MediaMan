@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { IndexerCreateRequest, IndexerUpdateRequest } from '../api/mediaman.schemas';
-import { mockHtmlDefinition } from '../mocks/indexers';
+import type { Indexer, IndexerCreateRequest, IndexerUpdateRequest } from '../api/mediaman.schemas';
+import { mockHtmlDefinition, mockIndexer, mockJsonDefinition } from '../mocks/indexers';
 import { server } from '../mocks/node';
 import { mockSettings } from '../mocks/settings';
 import { renderApp } from '../test/renderApp';
@@ -73,7 +73,7 @@ describe('Settings → Indexers', () => {
     const form = screen.getByRole('form', { name: 'Add indexer' });
     await user.selectOptions(within(form).getByLabelText('Site'), mockHtmlDefinition.id);
     expect(within(form).getByLabelText('Name')).toHaveValue('Example HTML');
-    expect(within(form).getByText('Sign up at example.org first.')).toBeInTheDocument();
+    expect(within(form).getByText('Sign up & verify at example.org first.')).toBeInTheDocument();
     await user.type(within(form).getByLabelText('Username'), 'me');
     await user.type(within(form).getByLabelText('Password'), 'secret');
     await user.click(within(form).getByLabelText('Only freeleech'));
@@ -84,7 +84,8 @@ describe('Settings → Indexers', () => {
       name: 'Example HTML',
       type: 'cardigann',
       definitionId: mockHtmlDefinition.id,
-      settings: { username: 'me', password: 'secret', sort: 'seeders', freeleech: 'true' },
+      // `category` has no default, so its first option is what shows and what's sent.
+      settings: { username: 'me', password: 'secret', sort: 'seeders', freeleech: 'true', category: 'all' },
       useFlareSolverr: false,
     });
 
@@ -100,7 +101,23 @@ describe('Settings → Indexers', () => {
     await waitFor(() => {
       expect(within(added).queryByRole('form')).not.toBeInTheDocument();
     });
-    expect(edits[0]?.settings).toEqual({ username: 'me', sort: 'seeders', freeleech: 'true' });
+    expect(edits[0]?.settings).toEqual({ username: 'me', sort: 'seeders', freeleech: 'true', category: 'all' });
+
+    // Clearing the saved password sends it empty, and it's no longer saved.
+    await user.click(within(added).getByRole('button', { name: 'Edit' }));
+    const again = within(added).getByRole('form', { name: 'Edit Example HTML' });
+    await user.click(within(again).getByRole('button', { name: 'Clear saved value' }));
+    expect(within(again).getByText('Removed when you save.')).toBeInTheDocument();
+    await user.click(within(again).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(edits).toHaveLength(2);
+    });
+    expect(edits[1]?.settings?.password).toBe('');
+    await waitFor(() => {
+      expect(within(added).queryByRole('form')).not.toBeInTheDocument();
+    });
+    await user.click(within(added).getByRole('button', { name: 'Edit' }));
+    expect(within(added).getByText('Stored encrypted and never shown again.')).toBeInTheDocument();
   });
 
   it('adds a Torznab feed and shows the server error on the field it belongs to', async () => {
@@ -160,4 +177,116 @@ describe('Settings → Indexers', () => {
     });
     expect(await address()).toHaveValue('');
   });
+
+  it('edits a Torznab feed, keeping its saved API key', async () => {
+    const edits = record<IndexerUpdateRequest>('patch', '*/indexers/:indexerId');
+    const user = userEvent.setup();
+    renderApp('/settings/indexers');
+    await user.click(await screen.findByRole('button', { name: 'Add indexer' }));
+    const form = screen.getByRole('form', { name: 'Add indexer' });
+    await user.selectOptions(within(form).getByLabelText('Site'), 'torznab');
+    await user.type(within(form).getByLabelText('Name'), 'Jackett');
+    await user.type(within(form).getByLabelText(/Feed URL/), 'http://localhost:9117/torznab');
+    await user.type(within(form).getByLabelText('API key'), 'key');
+    await user.click(within(form).getByRole('button', { name: 'Add' }));
+
+    const added = await row('Jackett');
+    await user.click(within(added).getByRole('button', { name: 'Edit' }));
+    const edit = within(added).getByRole('form', { name: 'Edit Jackett' });
+    expect(within(edit).getByLabelText(/Feed URL/)).toHaveValue('http://localhost:9117/torznab');
+    expect(within(edit).getByText('Saved. Leave blank to keep it.')).toBeInTheDocument();
+    await user.click(within(edit).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(edits).toHaveLength(1);
+    });
+    expect(edits[0]).toEqual({ name: 'Jackett', settings: { url: 'http://localhost:9117/torznab' } });
+  });
+
+  it("edits an indexer whose definition was removed without sending its settings", async () => {
+    showIndexers({ ...mockIndexer, definitionId: undefined, definitionKey: undefined, settings: { username: 'me' } });
+    const edits = record<IndexerUpdateRequest>('patch', '*/indexers/:indexerId');
+    const user = userEvent.setup();
+    renderApp('/settings/indexers');
+    const indexer = await row('Example JSON');
+    expect(within(indexer).getByText('Definition removed')).toBeInTheDocument();
+
+    await user.click(within(indexer).getByRole('button', { name: 'Edit' }));
+    const edit = within(indexer).getByRole('form', { name: 'Edit Example JSON' });
+    expect(within(edit).getByText(/definition isn't imported/)).toBeInTheDocument();
+    await user.clear(within(edit).getByLabelText('Name'));
+    await user.type(within(edit).getByLabelText('Name'), 'Renamed');
+    await user.click(within(edit).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(edits).toHaveLength(1);
+    });
+    expect(edits[0]).toEqual({ name: 'Renamed' });
+  });
+
+  it("turns FlareSolverr on from an indexer's row", async () => {
+    const edits = record<IndexerUpdateRequest>('patch', '*/indexers/:indexerId');
+    const user = userEvent.setup();
+    renderApp('/settings/indexers');
+    const indexer = await row('Example JSON');
+    await user.click(within(indexer).getByRole('checkbox', { name: 'Use FlareSolverr' }));
+    await waitFor(() => {
+      expect(within(indexer).getByRole('checkbox', { name: 'Use FlareSolverr' })).toBeChecked();
+    });
+    expect(edits[0]).toEqual({ useFlareSolverr: true });
+  });
+
+  it('shows a failing indexer with its last error', async () => {
+    showIndexers({
+      ...mockIndexer,
+      health: {
+        status: 'failing',
+        message: 'The site asked for a new sign-in.',
+        checkedAt: '2026-10-06T12:00:00Z',
+        lastError: 'Login failed.',
+        lastErrorAt: '2026-10-06T12:00:00Z',
+      },
+    });
+    renderApp('/settings/indexers');
+    const indexer = await row('Example JSON');
+    expect(within(indexer).getByText('Failing')).toBeInTheDocument();
+    expect(within(indexer).getByText(/The site asked for a new sign-in/)).toBeInTheDocument();
+    expect(within(indexer).getByText(/Last error .*: Login failed\./)).toBeInTheDocument();
+  });
+
+  it('shows an invalid-indexer problem that names no field', async () => {
+    server.use(
+      http.post('*/indexers', () =>
+        HttpResponse.json(
+          { title: 'The definition rejected these settings.', status: 400, code: 'indexers.invalid' },
+          { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/indexers');
+    await user.click(await screen.findByRole('button', { name: 'Add indexer' }));
+    const form = screen.getByRole('form', { name: 'Add indexer' });
+    await user.selectOptions(within(form).getByLabelText('Site'), mockJsonDefinition.id);
+    await user.click(within(form).getByRole('button', { name: 'Add' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('The definition rejected these settings.');
+  });
+
+  it('clears field errors when another site is chosen', async () => {
+    const user = userEvent.setup();
+    renderApp('/settings/indexers');
+    await user.click(await screen.findByRole('button', { name: 'Add indexer' }));
+    const form = screen.getByRole('form', { name: 'Add indexer' });
+    await user.click(within(form).getByRole('button', { name: 'Add' }));
+    expect(within(form).getByText('Choose a site, or Torznab feed.')).toBeInTheDocument();
+    await user.selectOptions(within(form).getByLabelText('Site'), 'torznab');
+    expect(within(form).queryByText('Choose a site, or Torznab feed.')).not.toBeInTheDocument();
+  });
 });
+
+/** Replaces the indexer list the store returns, leaving `/settings/indexers` to it. */
+function showIndexers(...items: Indexer[]) {
+  server.use(
+    http.get('*/indexers', ({ request }) =>
+      new URL(request.url).pathname.endsWith('/settings/indexers') ? undefined : HttpResponse.json({ items }),
+    ),
+  );
+}
