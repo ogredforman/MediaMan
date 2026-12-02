@@ -85,9 +85,9 @@ public class HttpIndexerHttpTests
         var command = JsonDocument.Parse(body!).RootElement;
         command.GetProperty("cmd").GetString().Should().Be("request.get");
         command.GetProperty("url").GetString().Should().Be("https://site.invalid/browse.php");
-        command.GetProperty("maxTimeout").GetInt32().Should().Be(30000);
-        command.GetProperty("cookies").EnumerateArray().Select(c => $"{c.GetProperty("name")}={c.GetProperty("value")}")
-            .Should().Equal("session=s1", "uid=7");
+        command.GetProperty("maxTimeout").GetInt32().Should().Be(25000, "FlareSolverr gives up before our 30 s timer");
+        command.GetProperty("cookies").EnumerateArray().Select(c => $"{c.GetProperty("name")}={c.GetProperty("value")} {c.GetProperty("domain")}{c.GetProperty("path")}")
+            .Should().Equal("session=s1 site.invalid/", "uid=7 site.invalid/");
         command.TryGetProperty("postData", out _).Should().BeFalse();
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await response.Content.ReadAsStringAsync(Ct)).Should().Be("<html>results</html>");

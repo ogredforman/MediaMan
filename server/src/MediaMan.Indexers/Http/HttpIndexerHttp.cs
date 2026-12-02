@@ -103,12 +103,13 @@ public sealed class HttpIndexerHttp : IIndexerHttp, IDisposable
             ? cookieHeaders.SelectMany(h => h.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 .Select(c => c.Split('=', 2))
                 .Where(p => p.Length == 2 && p[0].Length > 0)
-                .Select(p => new FlareSolverrCookie(p[0], p[1]))
+                .Select(p => new FlareSolverrCookie(p[0], p[1], url.Host, "/"))
                 .ToList()
             : null;
         var command = new FlareSolverrRequest(
             postData is null ? "request.get" : "request.post", url.AbsoluteUri, postData, cookies is { Count: > 0 } ? cookies : null,
-            (int)Math.Min(timeout.TotalMilliseconds, int.MaxValue));
+            // A little under our own timeout, so FlareSolverr gives up first and its reason reaches the user.
+            (int)Math.Min(Math.Max(timeout.TotalMilliseconds - 5000, timeout.TotalMilliseconds / 2), int.MaxValue));
 
         HttpResponseMessage answer;
         try
@@ -173,7 +174,7 @@ public sealed class HttpIndexerHttp : IIndexerHttp, IDisposable
 
     private sealed record FlareSolverrRequest(string Cmd, string Url, string? PostData, List<FlareSolverrCookie>? Cookies, int MaxTimeout);
 
-    private sealed record FlareSolverrCookie(string Name, string Value);
+    private sealed record FlareSolverrCookie(string Name, string Value, string? Domain = null, string? Path = null);
 
     private sealed record FlareSolverrResponse(string? Status, string? Message, FlareSolverrSolution? Solution);
 
