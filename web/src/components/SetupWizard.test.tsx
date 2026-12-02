@@ -197,16 +197,18 @@ describe('setup wizard', () => {
     expect(sent).toEqual({});
   });
 
-  it("says why the indexer import failed and still lets setup finish", async () => {
+  it("says why the indexer import failed, offers a retry and still lets setup finish", async () => {
+    let calls = 0;
     server.use(
-      http.post('*/indexer-definitions/import', () =>
-        problem({
+      http.post('*/indexer-definitions/import', () => {
+        calls += 1;
+        return problem({
           title: "The definitions couldn't be downloaded.",
           status: 502,
           code: 'indexers.source_unavailable',
           action: 'Check your internet connection, or skip and import later in Settings → Indexers.',
-        }),
-      ),
+        });
+      }),
     );
     const user = userEvent.setup();
     renderApp('/setup');
@@ -218,6 +220,9 @@ describe('setup wizard', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent("The definitions couldn't be downloaded.");
     expect(screen.getByRole('heading', { name: 'Find torrents with indexers' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => { expect(calls).toBe(2); });
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'Skip for now' }));
     expect(await screen.findByRole('heading', { name: "Who's watching?" })).toBeInTheDocument();
   });

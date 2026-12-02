@@ -222,7 +222,11 @@ export function SetupWizard({ onComplete }: { onComplete: () => void }) {
               onClick={() => { importDefinitions.mutate({ data: {} }, { onSuccess: onComplete }); }}
               className={`${buttonClass} bg-highlight text-bg`}
             >
-              {importDefinitions.isPending ? 'Importing…' : 'Import community definitions'}
+              {importDefinitions.isPending
+                ? 'Importing…'
+                : failed !== undefined
+                  ? 'Try again'
+                  : 'Import community definitions'}
             </button>
           </div>
         </section>
