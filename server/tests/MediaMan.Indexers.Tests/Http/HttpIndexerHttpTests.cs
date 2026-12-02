@@ -70,6 +70,19 @@ public class HttpIndexerHttpTests
         thrown.Which.InnerException.Should().NotBeOfType<TimeoutException>();
     }
 
+    [Theory]
+    [InlineData("http://flaresolverr.invalid/prefix")]
+    [InlineData("http://flaresolverr.invalid/prefix/")]
+    public async Task A_flaresolverr_address_with_a_path_prefix_keeps_it(string address)
+    {
+        var handler = new StubHandler(_ => Json(Solved));
+        using var http = new HttpIndexerHttp(handler, _ => Task.FromResult<Uri?>(new Uri(address)));
+
+        using var response = await http.SendAsync(Get(), ViaFlareSolverr, Ct);
+
+        handler.Received.Should().ContainSingle().Which.Request.RequestUri.Should().Be(new Uri("http://flaresolverr.invalid/prefix/v1"));
+    }
+
     [Fact]
     public async Task A_get_through_flaresolverr_sends_the_url_and_cookies_and_returns_the_solved_page()
     {
