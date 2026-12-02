@@ -111,8 +111,8 @@ public sealed class HttpIndexerHttp : IIndexerHttp, IDisposable
             // A little under our own timeout, so FlareSolverr gives up first and its reason reaches the user.
             (int)Math.Min(Math.Max(timeout.TotalMilliseconds - 5000, timeout.TotalMilliseconds / 2), int.MaxValue));
 
-        // Without a trailing slash, a path prefix (http://host/flaresolverr) would lose its last segment when v1 is resolved.
-        var endpoint = new Uri(flareSolverr.AbsolutePath.EndsWith('/') ? flareSolverr : new Uri(flareSolverr.AbsoluteUri + "/"), "v1");
+        // Append v1 to the path itself, so a path prefix (http://host/flaresolverr) and any query in the saved address are kept.
+        var endpoint = new UriBuilder(flareSolverr) { Path = flareSolverr.AbsolutePath.TrimEnd('/') + "/v1", Fragment = "" }.Uri;
         HttpResponseMessage answer;
         try
         {

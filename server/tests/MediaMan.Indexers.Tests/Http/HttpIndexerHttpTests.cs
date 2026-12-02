@@ -84,6 +84,17 @@ public class HttpIndexerHttpTests
     }
 
     [Fact]
+    public async Task A_flaresolverr_address_with_a_query_keeps_it_after_v1()
+    {
+        var handler = new StubHandler(_ => Json(Solved));
+        using var http = new HttpIndexerHttp(handler, _ => Task.FromResult<Uri?>(new Uri("http://flaresolverr.invalid/prefix?a=b#frag")));
+
+        using var response = await http.SendAsync(Get(), ViaFlareSolverr, Ct);
+
+        handler.Received.Should().ContainSingle().Which.Request.RequestUri!.AbsoluteUri.Should().Be("http://flaresolverr.invalid/prefix/v1?a=b");
+    }
+
+    [Fact]
     public async Task A_get_through_flaresolverr_sends_the_url_and_cookies_and_returns_the_solved_page()
     {
         var handler = new StubHandler(_ => Json(Solved));
