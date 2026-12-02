@@ -1107,7 +1107,7 @@ export interface IndexerCreateRequest {
 }
 
 /**
- * Replaces the saved values. A secret setting left out keeps its saved value; set it to an empty string to clear it.
+ * Replaces the saved values. A secret setting left out keeps its saved value; set it to an empty string to clear it. For Torznab, a `url` left out also keeps its saved value.
  */
 export type IndexerUpdateRequestSettings = {[key: string]: string};
 
@@ -1120,7 +1120,7 @@ export interface IndexerUpdateRequest {
      * @maxLength 100
      */
   name?: string;
-  /** Replaces the saved values. A secret setting left out keeps its saved value; set it to an empty string to clear it. */
+  /** Replaces the saved values. A secret setting left out keeps its saved value; set it to an empty string to clear it. For Torznab, a `url` left out also keeps its saved value. */
   settings?: IndexerUpdateRequestSettings;
   enabled?: boolean;
   useFlareSolverr?: boolean;

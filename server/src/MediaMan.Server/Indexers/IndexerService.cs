@@ -236,7 +236,9 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
     {
         foreach (var unknown in values.Keys.Where(k => !declared.ContainsKey(k)))
         {
-            errors[$"settings.{unknown}"] = ["This site's definition has no such setting. Remove it, then save."];
+            errors[$"settings.{unknown}"] = [row.Type == IndexerType.Torznab
+                ? "A Torznab indexer takes only url and apikey. Remove this setting, then save."
+                : "This site's definition has no such setting. Remove it, then save."];
         }
 
         if (errors.Count > 0)
@@ -258,7 +260,8 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
                     next[key] = protector.Protect(value);
                 }
             }
-            else if (secret && row.Settings.TryGetValue(key, out var saved))
+            // A Torznab url left out stays too: a key-only PATCH must not drop the feed.
+            else if ((secret || row.Type == IndexerType.Torznab) && row.Settings.TryGetValue(key, out var saved))
             {
                 next[key] = saved;
             }
@@ -266,7 +269,7 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
 
         if (row.Type == IndexerType.Torznab && FeedUrl(next) is null)
         {
-            errors["settings.url"] = ["Enter the Torznab feed URL as Jackett or Prowlarr shows it, starting with http:// or https://."];
+            errors["settings.url"] = ["Enter the Torznab feed URL as Jackett or Prowlarr shows it, starting with http:// or https://. Put the API key in apikey, not in the URL."];
             return;
         }
 

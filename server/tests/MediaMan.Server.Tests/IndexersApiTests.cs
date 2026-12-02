@@ -346,11 +346,50 @@ public sealed class IndexersApiTests
             .Should().Equal("settings.url");
         (await ErrorsAsync(new { name = "Feed", type = "torznab", definitionId = Guid.NewGuid(), settings = new Dictionary<string, string> { ["url"] = "http://x.test/", ["passkey"] = "x" } }))
             .Should().BeEquivalentTo(["definitionId", "settings.passkey"]);
+        using (var extra = await client.PostAsJsonAsync("/indexers", new { name = "Feed", type = "torznab", settings = new Dictionary<string, string> { ["url"] = "http://x.test/", ["passkey"] = "x" } }, Ct))
+        {
+            (await extra.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors").GetProperty("settings.passkey")[0].GetString()
+                .Should().Be("A Torznab indexer takes only url and apikey. Remove this setting, then save.");
+        }
+
         (await ErrorsAsync(new { name = "Feed", type = "rss" })).Should().Equal("type");
         (await ErrorsAsync(new { name = "Feed" })).Should().Equal("definitionId");
 
         await using var scope = factory.Services.CreateAsyncScope();
         (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Indexers.CountAsync(Ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_torznab_patch_keeps_the_saved_url_and_reports_a_bad_one()
+    {
+        const string url = "http://jackett.test/api/v2.0/indexers/all/results/torznab";
+        await using var factory = new MediaManFactory();
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+        using var created = await client.PostAsJsonAsync("/indexers", new
+        {
+            name = "Jackett",
+            type = "torznab",
+            settings = new Dictionary<string, string> { ["url"] = url, ["apikey"] = "old key" },
+        }, Ct);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+
+        using var keyOnly = await client.PatchAsJsonAsync($"/indexers/{id}", new { settings = new Dictionary<string, string> { ["apikey"] = "new key" } }, Ct);
+        keyOnly.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ContractDocument.Instance.AssertConformsAsync(keyOnly, Ct);
+        var after = await keyOnly.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        after.GetProperty("settings").GetProperty("url").GetString().Should().Be(url);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var row = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Indexers.SingleAsync(i => i.Id == id, Ct);
+            scope.ServiceProvider.GetRequiredService<ISecretProtector>().Unprotect(row.Settings["apikey"]).Should().Be("new key");
+        }
+
+        using var badUrl = await client.PatchAsJsonAsync($"/indexers/{id}", new { settings = new Dictionary<string, string> { ["url"] = "ftp://x.test/" } }, Ct);
+        badUrl.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await ContractDocument.Instance.AssertConformsAsync(badUrl, Ct);
+        var errors = (await badUrl.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors");
+        errors.EnumerateObject().Select(p => p.Name).Should().Equal("settings.url");
+        errors.GetProperty("settings.url")[0].GetString().Should().Contain("apikey");
     }
 
     private static void AssertFailing(JsonElement health, string message, DateTimeOffset lastSuccessAt)

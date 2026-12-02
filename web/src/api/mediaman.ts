@@ -2045,7 +2045,7 @@ export const getCreateIndexerUrl = () => {
 }
 
 /**
- * A Cardigann indexer takes the settings its definition declares. Secret settings (type `password`, or named `apikey`, `api_key`, `cookie`, `passkey`, `pin`, `token` or `sid`) are stored encrypted with the per-install key and never returned (SPEC §9). A Torznab indexer has no definition and takes two settings: `url` (required, the http(s) feed URL as Jackett or Prowlarr shows it) and `apikey` (secret).
+ * A Cardigann indexer takes the settings its definition declares. Secret settings (type `password`, or named `apikey`, `api_key`, `cookie`, `passkey`, `pin`, `token` or `sid`) are stored encrypted with the per-install key and never returned (SPEC §9). A Torznab indexer has no definition and takes two settings: `url` (required, the http(s) feed URL as Jackett or Prowlarr shows it) and `apikey` (secret). The key goes in `apikey`, not in the URL's query: a URL is stored and shown in plain text.
  * @summary Adds a Cardigann indexer from an imported definition, or a Torznab (Jackett or Prowlarr) feed.
  */
 export const createIndexer = async (indexerCreateRequest: IndexerCreateRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Indexer> => {

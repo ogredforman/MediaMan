@@ -509,7 +509,8 @@ paths:
         A Cardigann indexer takes the settings its definition declares. Secret settings (type `password`, or named
         `apikey`, `api_key`, `cookie`, `passkey`, `pin`, `token` or `sid`) are stored encrypted with the per-install key
         and never returned (SPEC §9). A Torznab indexer has no definition and takes two settings: `url` (required, the
-        http(s) feed URL as Jackett or Prowlarr shows it) and `apikey` (secret).
+        http(s) feed URL as Jackett or Prowlarr shows it) and `apikey` (secret). The key goes in `apikey`, not in the URL's query: a URL is
+        stored and shown in plain text.
       tags: [indexers]
       x-permission: indexers.manage
       requestBody:
@@ -3553,7 +3554,7 @@ components:
           type: object
           description: >-
             Replaces the saved values. A secret setting left out keeps its saved value; set it to an empty string to
-            clear it.
+            clear it. For Torznab, a `url` left out also keeps its saved value.
           additionalProperties:
             type: string
         enabled:
