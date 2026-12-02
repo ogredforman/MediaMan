@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll } from 'vitest';
 import { server } from '../mocks/node';
 import { mockAttention } from '../mocks/attention';
 import { mockDownloads } from '../mocks/downloads';
+import { mockIndexers } from '../mocks/indexers';
 import { mockLibraries } from '../mocks/libraries';
 import { mockProfiles } from '../mocks/profiles';
 import { mockSettings } from '../mocks/settings';
@@ -27,6 +28,7 @@ afterEach(() => {
   mockLibraries.reset();
   mockAttention.reset();
   mockDownloads.reset();
+  mockIndexers.reset();
   mockVersions.reset();
   mockWatched.reset();
 });

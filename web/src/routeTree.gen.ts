@@ -25,6 +25,7 @@ import { Route as AppShowsRouteImport } from './routes/_app/shows'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsAboutRouteImport } from './routes/_app/settings.about'
 import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings.account'
+import { Route as AppSettingsIndexersRouteImport } from './routes/_app/settings.indexers'
 import { Route as AppSettingsLibrariesRouteImport } from './routes/_app/settings.libraries'
 import { Route as AppSettingsMetadataRouteImport } from './routes/_app/settings.metadata'
 import { Route as AppSettingsPlaybackRouteImport } from './routes/_app/settings.playback'
@@ -112,6 +113,11 @@ const AppSettingsAccountRoute = AppSettingsAccountRouteImport.update({
   path: '/account',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsIndexersRoute = AppSettingsIndexersRouteImport.update({
+  id: '/indexers',
+  path: '/indexers',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsLibrariesRoute = AppSettingsLibrariesRouteImport.update({
   id: '/libraries',
   path: '/libraries',
@@ -163,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/shows': typeof AppShowsRoute
   '/settings/about': typeof AppSettingsAboutRoute
   '/settings/account': typeof AppSettingsAccountRoute
+  '/settings/indexers': typeof AppSettingsIndexersRoute
   '/settings/libraries': typeof AppSettingsLibrariesRoute
   '/settings/metadata': typeof AppSettingsMetadataRoute
   '/settings/playback': typeof AppSettingsPlaybackRoute
@@ -186,6 +193,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/settings/about': typeof AppSettingsAboutRoute
   '/settings/account': typeof AppSettingsAccountRoute
+  '/settings/indexers': typeof AppSettingsIndexersRoute
   '/settings/libraries': typeof AppSettingsLibrariesRoute
   '/settings/metadata': typeof AppSettingsMetadataRoute
   '/settings/playback': typeof AppSettingsPlaybackRoute
@@ -212,6 +220,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/settings/about': typeof AppSettingsAboutRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
+  '/_app/settings/indexers': typeof AppSettingsIndexersRoute
   '/_app/settings/libraries': typeof AppSettingsLibrariesRoute
   '/_app/settings/metadata': typeof AppSettingsMetadataRoute
   '/_app/settings/playback': typeof AppSettingsPlaybackRoute
@@ -238,6 +247,7 @@ export interface FileRouteTypes {
     | '/shows'
     | '/settings/about'
     | '/settings/account'
+    | '/settings/indexers'
     | '/settings/libraries'
     | '/settings/metadata'
     | '/settings/playback'
@@ -261,6 +271,7 @@ export interface FileRouteTypes {
     | '/'
     | '/settings/about'
     | '/settings/account'
+    | '/settings/indexers'
     | '/settings/libraries'
     | '/settings/metadata'
     | '/settings/playback'
@@ -286,6 +297,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/settings/about'
     | '/_app/settings/account'
+    | '/_app/settings/indexers'
     | '/_app/settings/libraries'
     | '/_app/settings/metadata'
     | '/_app/settings/playback'
@@ -419,6 +431,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsAccountRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/indexers': {
+      id: '/_app/settings/indexers'
+      path: '/indexers'
+      fullPath: '/settings/indexers'
+      preLoaderRoute: typeof AppSettingsIndexersRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/libraries': {
       id: '/_app/settings/libraries'
       path: '/libraries'
@@ -474,6 +493,7 @@ declare module '@tanstack/react-router' {
 interface AppSettingsRouteChildren {
   AppSettingsAboutRoute: typeof AppSettingsAboutRoute
   AppSettingsAccountRoute: typeof AppSettingsAccountRoute
+  AppSettingsIndexersRoute: typeof AppSettingsIndexersRoute
   AppSettingsLibrariesRoute: typeof AppSettingsLibrariesRoute
   AppSettingsMetadataRoute: typeof AppSettingsMetadataRoute
   AppSettingsPlaybackRoute: typeof AppSettingsPlaybackRoute
@@ -486,6 +506,7 @@ interface AppSettingsRouteChildren {
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsAboutRoute: AppSettingsAboutRoute,
   AppSettingsAccountRoute: AppSettingsAccountRoute,
+  AppSettingsIndexersRoute: AppSettingsIndexersRoute,
   AppSettingsLibrariesRoute: AppSettingsLibrariesRoute,
   AppSettingsMetadataRoute: AppSettingsMetadataRoute,
   AppSettingsPlaybackRoute: AppSettingsPlaybackRoute,

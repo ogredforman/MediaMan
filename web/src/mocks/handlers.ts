@@ -12,6 +12,7 @@ import {
 } from '../api/mediaman.msw';
 import { mockAttention } from './attention';
 import { mockDownloads } from './downloads';
+import { mockIndexers } from './indexers';
 import { mockLibraries } from './libraries';
 import { mockProfiles } from './profiles';
 import { mockSettings } from './settings';
@@ -350,6 +351,7 @@ export const handlers = [
   ...mockLibraries.handlers,
   ...mockAttention.handlers,
   ...mockDownloads.handlers,
+  ...mockIndexers.handlers,
   ...mockVersions.handlers,
   ...mockWatched.handlers,
   getGetHomeMockHandler(() => mockWatched.applyHome(mockHome)),

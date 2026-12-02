@@ -24,6 +24,7 @@ describe('Settings sections', () => {
       'Libraries',
       'Playback',
       'Torrents and VPN',
+      'Indexers',
       'Metadata',
       'Server',
       'Security',
