@@ -169,6 +169,40 @@ public class TorznabIndexerTests
     }
 
     [Fact]
+    public async Task A_caps_reply_that_isnt_caps_tests_failing_and_isnt_cached()
+    {
+        var http = Serving(caps: "torznab-search.xml");
+        var indexer = Indexer(http);
+
+        var health = await indexer.TestAsync(Ct);
+        await indexer.TestAsync(Ct);
+
+        health.Message.Should().StartWith("Example didn't answer with Torznab XML.");
+        http.Requests.Should().HaveCount(2).And.OnlyContain(r => r.Url.Query.Contains("t=caps"));
+    }
+
+    [Fact]
+    public async Task A_redirect_asks_for_the_final_url_without_showing_where_it_points()
+    {
+        var http = new FakeIndexerHttp().ServeContent("/api?t=", "", "text/html", HttpStatusCode.MovedPermanently,
+            new Dictionary<string, string> { ["Location"] = "https://localhost:9117/api?t=caps&apikey=k3y" });
+
+        var health = await Indexer(http).TestAsync(Ct);
+
+        health.Message.Should().Be("Example redirected the request (for example from http to https). Enter the final Torznab URL from Jackett or Prowlarr, then test again.");
+    }
+
+    [Fact]
+    public async Task A_long_error_description_is_cut_to_200_characters()
+    {
+        var reply = $"<error code=\"100\" description=\"{new string('x', 500)}\" />";
+
+        var health = await Indexer(new FakeIndexerHttp().ServeContent("/api?t=", reply, "application/xml")).TestAsync(Ct);
+
+        health.Message.Should().Be($"Example refused the request: {new string('x', 200)}…. Check the URL and API key, then test again.");
+    }
+
+    [Fact]
     public async Task A_dtd_is_refused()
     {
         const string bomb = "<?xml version=\"1.0\"?><!DOCTYPE caps [<!ENTITY a \"aaaa\">]><caps>&a;</caps>";

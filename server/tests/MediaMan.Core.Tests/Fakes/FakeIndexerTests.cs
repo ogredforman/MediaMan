@@ -68,6 +68,15 @@ public sealed class FakeIndexerTests
         thrown.Which.InnerException.Should().BeOfType<TimeoutException>();
     }
 
+    [Fact]
+    public async Task Http_unreachable_throws_what_httpclient_throws()
+    {
+        var http = new FakeIndexerHttp().Unreachable("examplehtml.invalid");
+
+        await FluentActions.Awaiting(() => GetAsync(http, "https://examplehtml.invalid/", Direct))
+            .Should().ThrowAsync<HttpRequestException>();
+    }
+
     [Theory]
     [InlineData(false, true, HttpStatusCode.Forbidden)]
     [InlineData(true, true, HttpStatusCode.OK)]

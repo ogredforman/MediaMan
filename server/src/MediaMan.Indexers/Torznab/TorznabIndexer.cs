@@ -41,7 +41,7 @@ public sealed class TorznabIndexer(
     /// <exception cref="TaskCanceledException">A request timed out, or <paramref name="ct"/> was cancelled.</exception>
     public async Task<IReadOnlyList<ReleaseResult>> SearchAsync(SearchQuery q, CancellationToken ct)
     {
-        _caps ??= ParseCaps(await FetchAsync("t=caps", ct));
+        _caps ??= await FetchAsync("t=caps", ct) is { Name.LocalName: "caps" } caps ? ParseCaps(caps) : throw NotTorznab(null);
         var (mode, category) = q.Kind switch
         {
             TitleKind.Movie when _caps.ContainsKey("movie") => ("movie", "2000"),
@@ -122,24 +122,35 @@ public sealed class TorznabIndexer(
         }
         catch (XmlException e)
         {
-            throw new TorznabResponseException($"{name} didn't answer with Torznab XML. Check that the URL is a Torznab feed URL from Jackett or Prowlarr, then test again.", e);
+            throw NotTorznab(e);
         }
 
         if (root?.Name.LocalName == "error")
         {
             throw new TorznabResponseException(
-                $"{name} refused the request: {(string?)root.Attribute("description") ?? "no reason given"}. Check the URL and API key, then test again.");
+                $"{name} refused the request: {Shorten((string?)root.Attribute("description")) ?? "no reason given"}. Check the URL and API key, then test again.");
         }
 
         if (!response.IsSuccessStatusCode || root is null)
         {
-            throw new TorznabResponseException(response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                ? $"{name} rejected the API key. Copy it again from Jackett or Prowlarr, then test again."
-                : $"{name} answered {(int)response.StatusCode} {response.ReasonPhrase}. Check the URL and that Jackett or Prowlarr is running, then test again.");
+            // The Location header isn't shown: a redirect can carry the apikey query parameter.
+            throw new TorznabResponseException(response.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => $"{name} rejected the API key. Copy it again from Jackett or Prowlarr, then test again.",
+                >= HttpStatusCode.Ambiguous and < HttpStatusCode.BadRequest =>
+                    $"{name} redirected the request (for example from http to https). Enter the final Torznab URL from Jackett or Prowlarr, then test again.",
+                _ => $"{name} answered {(int)response.StatusCode} {response.ReasonPhrase}. Check the URL and that Jackett or Prowlarr is running, then test again.",
+            });
         }
 
         return root;
     }
+
+    private TorznabResponseException NotTorznab(Exception? inner) =>
+        new($"{name} didn't answer with Torznab XML. Check that the URL is a Torznab feed URL from Jackett or Prowlarr, then test again.", inner);
+
+    /// <summary>The endpoint's error text, cut to 200 characters so a runaway reply can't flood the message.</summary>
+    private static string? Shorten(string? text) => text is { Length: > 200 } ? text[..200] + "…" : text;
 
     /// <summary>Search modes the endpoint says are available (<c>search</c>, <c>tvsearch</c>, <c>movie</c>), each with its supported parameters.</summary>
     private static Dictionary<string, HashSet<string>> ParseCaps(XElement caps)
