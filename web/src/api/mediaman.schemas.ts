@@ -1078,8 +1078,16 @@ export interface IndexerList {
   items: Indexer[];
 }
 
+export type IndexerCreateRequestType = typeof IndexerCreateRequestType[keyof typeof IndexerCreateRequestType];
+
+
+export const IndexerCreateRequestType = {
+  cardigann: 'cardigann',
+  torznab: 'torznab',
+} as const;
+
 /**
- * Values by setting name; names the definition doesn't declare are refused.
+ * Values by setting name; names the definition (for Torznab, `url` and `apikey`) doesn't declare are refused.
  */
 export type IndexerCreateRequestSettings = {[key: string]: string};
 
@@ -1089,8 +1097,10 @@ export interface IndexerCreateRequest {
      * @maxLength 100
      */
   name: string;
-  definitionId: string;
-  /** Values by setting name; names the definition doesn't declare are refused. */
+  type?: IndexerCreateRequestType;
+  /** Required for `cardigann`; left out for `torznab`. */
+  definitionId?: string;
+  /** Values by setting name; names the definition (for Torznab, `url` and `apikey`) doesn't declare are refused. */
   settings?: IndexerCreateRequestSettings;
   enabled?: boolean;
   useFlareSolverr?: boolean;

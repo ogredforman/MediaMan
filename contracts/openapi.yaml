@@ -504,10 +504,12 @@ paths:
           $ref: '#/components/responses/Problem'
     post:
       operationId: createIndexer
-      summary: Adds a Cardigann indexer from an imported definition.
+      summary: Adds a Cardigann indexer from an imported definition, or a Torznab (Jackett or Prowlarr) feed.
       description: >-
-        Secret settings (type `password`, or named `apikey`, `api_key`, `cookie`, `passkey`, `pin`, `token` or `sid`) are
-        stored encrypted with the per-install key and never returned (SPEC §9).
+        A Cardigann indexer takes the settings its definition declares. Secret settings (type `password`, or named
+        `apikey`, `api_key`, `cookie`, `passkey`, `pin`, `token` or `sid`) are stored encrypted with the per-install key
+        and never returned (SPEC §9). A Torznab indexer has no definition and takes two settings: `url` (required, the
+        http(s) feed URL as Jackett or Prowlarr shows it) and `apikey` (secret).
       tags: [indexers]
       x-permission: indexers.manage
       requestBody:
@@ -530,7 +532,7 @@ paths:
                 $ref: '#/components/schemas/Indexer'
         '400':
           description: >-
-            Some fields are invalid (`indexers.invalid`); `errors` is keyed by field (`name`, `definitionId`,
+            Some fields are invalid (`indexers.invalid`); `errors` is keyed by field (`name`, `type`, `definitionId`,
             `settings.<name>`).
           content:
             application/problem+json:
@@ -606,7 +608,8 @@ paths:
       operationId: testIndexer
       summary: Signs in to the indexer and runs an empty search, then records its health (SPEC §8 indexers [M]).
       description: >-
-        The test runs even when the indexer is disabled. A site or definition problem is not an error response: the
+        A Torznab indexer reads the feed's capabilities, then searches. The test runs even when the indexer is
+        disabled. A site, feed or definition problem is not an error response: the
         indexer comes back with `health.status` `failing` and a message saying what to do, and `lastError` and
         `lastErrorAt` set; a passing test sets `lastSuccessAt`. `degraded` means it signed in and searched but found
         no releases.
@@ -3508,19 +3511,26 @@ components:
 
     IndexerCreateRequest:
       type: object
-      required: [name, definitionId]
+      required: [name]
       additionalProperties: false
       properties:
         name:
           type: string
           minLength: 1
           maxLength: 100
+        type:
+          type: string
+          enum: [cardigann, torznab]
+          default: cardigann
         definitionId:
           type: string
           format: uuid
+          description: Required for `cardigann`; left out for `torznab`.
         settings:
           type: object
-          description: Values by setting name; names the definition doesn't declare are refused.
+          description: >-
+            Values by setting name; names the definition (for Torznab, `url` and `apikey`) doesn't declare are
+            refused.
           additionalProperties:
             type: string
         enabled:

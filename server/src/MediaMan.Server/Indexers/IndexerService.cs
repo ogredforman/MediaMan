@@ -4,6 +4,7 @@ using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Data;
 using MediaMan.Indexers.Cardigann;
+using MediaMan.Indexers.Torznab;
 using MediaMan.Server.LibraryApi;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,7 +26,8 @@ public sealed record IndexerDto(
     IndexerHealthDto? Health);
 
 /// <summary>The contract's <c>IndexerCreateRequest</c>.</summary>
-public sealed record IndexerCreateRequest(string? Name, Guid? DefinitionId, Dictionary<string, string>? Settings = null, bool? Enabled = null, bool? UseFlareSolverr = null);
+public sealed record IndexerCreateRequest(
+    string? Name, Guid? DefinitionId, Dictionary<string, string>? Settings = null, bool? Enabled = null, bool? UseFlareSolverr = null, string? Type = null);
 
 /// <summary>The contract's <c>IndexerUpdateRequest</c>: fields left out stay as they are.</summary>
 public sealed record IndexerUpdateRequest(string? Name = null, Dictionary<string, string>? Settings = null, bool? Enabled = null, bool? UseFlareSolverr = null);
@@ -42,6 +44,9 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
     public const int MaxNameLength = 100;
     // Community definitions declare most credentials as `text` (apikey, cookie, passkey, pin), so the name counts too.
     private static readonly HashSet<string> _secretNamesAsText = new(["apikey", "api_key", "cookie", "passkey", "pin", "token", "sid"], StringComparer.OrdinalIgnoreCase);
+
+    // A Torznab feed has no definition: its settings are fixed (name → secret).
+    private static readonly Dictionary<string, bool> _torznabSettings = new(StringComparer.Ordinal) { ["url"] = false, ["apikey"] = true };
 
     private static bool IsSecret(CardigannSetting s) => s.Type == "password" || _secretNamesAsText.Contains(s.Name);
 
@@ -62,26 +67,47 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var name = CheckName(request.Name, errors);
-        var definition = request.DefinitionId is { } definitionId ? await LoadDefinitionAsync(definitionId, ct) : null;
-        if (definition is null)
+        IndexerType? type = request.Type switch
         {
-            errors["definitionId"] = [request.DefinitionId is null
-                ? "Choose the site's definition."
-                : "That definition isn't imported. Import definitions, then choose it again."];
+            null or "cardigann" => IndexerType.Cardigann,
+            "torznab" => IndexerType.Torznab,
+            _ => null,
+        };
+        (IndexerDefinition Row, CardigannDefinition Parsed)? definition = null;
+        if (type is null)
+        {
+            errors["type"] = ["Choose cardigann or torznab."];
+        }
+        else if (type == IndexerType.Torznab)
+        {
+            if (request.DefinitionId is not null)
+            {
+                errors["definitionId"] = ["A Torznab indexer has no definition. Leave it out, or choose the cardigann type."];
+            }
+        }
+        else
+        {
+            definition = request.DefinitionId is { } definitionId ? await LoadDefinitionAsync(definitionId, ct) : null;
+            if (definition is null)
+            {
+                errors["definitionId"] = [request.DefinitionId is null
+                    ? "Choose the site's definition."
+                    : "That definition isn't imported. Import definitions, then choose it again."];
+            }
         }
 
         var row = new Indexer
         {
             Id = Ids.New(clock),
             Name = name ?? "",
-            Type = IndexerType.Cardigann,
+            Type = type ?? IndexerType.Cardigann,
             DefinitionId = definition?.Row.Id,
             Enabled = request.Enabled ?? true,
             UseFlareSolverr = request.UseFlareSolverr ?? false,
         };
-        if (definition is not null)
+        if (type is not null && Declared(row, definition?.Parsed) is { } declared)
         {
-            ApplySettings(row, definition.Value.Parsed, request.Settings ?? [], errors);
+            ApplySettings(row, declared, request.Settings ?? [], errors);
         }
 
         if (errors.Count > 0)
@@ -111,13 +137,13 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
 
         if (request.Settings is { } settings)
         {
-            if (definition is null)
+            if (Declared(row, definition?.Parsed) is { } declared)
             {
-                errors["settings"] = ["The indexer's definition was removed. Import definitions again, then save."];
+                ApplySettings(row, declared, settings, errors);
             }
             else
             {
-                ApplySettings(row, definition.Value.Parsed, settings, errors);
+                errors["settings"] = ["The indexer's definition was removed. Import definitions again, then save."];
             }
         }
 
@@ -145,31 +171,48 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
         }
 
         var definition = await LoadDefinitionAsync(row.DefinitionId, ct);
-        var health = definition is null
-            ? Failing("The indexer's definition was removed. Import definitions again, then test the indexer.")
-            : await RunTestAsync(row, definition.Value.Parsed, ct);
+        var health = Declared(row, definition?.Parsed) is { } declared
+            ? await RunTestAsync(row, definition?.Parsed, declared, ct)
+            : Failing("The indexer's definition was removed. Import definitions again, then test the indexer.");
         row.Health = health.After(row.Health);
         await db.SaveChangesAsync(ct);
         return ToDto(row, definition);
     }
 
-    private async Task<IndexerHealth> RunTestAsync(Indexer row, CardigannDefinition definition, CancellationToken ct)
+    private async Task<IndexerHealth> RunTestAsync(Indexer row, CardigannDefinition? definition, Dictionary<string, bool> declared, CancellationToken ct)
     {
-        var secrets = SecretNames(definition);
         Dictionary<string, string> settings;
         try
         {
             settings = row.Settings.ToDictionary(
-                s => s.Key, s => secrets.Contains(s.Key) ? protector.Unprotect(s.Value) : s.Value, StringComparer.Ordinal);
+                s => s.Key, s => declared.GetValueOrDefault(s.Key) ? protector.Unprotect(s.Value) : s.Value, StringComparer.Ordinal);
         }
         catch (CryptographicException)
         {
             return Failing("A saved password or key for this indexer can't be read. Enter it again in the indexer's settings, then test the indexer.");
         }
 
-        var indexer = new CardigannIndexer(row.Id.ToString("D"), definition, settings, http, new IndexerHttpOptions(row.UseFlareSolverr), clock);
+        var options = new IndexerHttpOptions(row.UseFlareSolverr);
+        IIndexer indexer;
+        if (definition is not null)
+        {
+            indexer = new CardigannIndexer(row.Id.ToString("D"), definition, settings, http, options, clock);
+        }
+        else if (FeedUrl(settings) is { } url)
+        {
+            indexer = new TorznabIndexer(row.Id.ToString("D"), row.Name, url, settings.GetValueOrDefault("apikey"), http, options, clock);
+        }
+        else
+        {
+            return Failing("The indexer has no Torznab feed URL. Enter it in the indexer's settings, then test the indexer.");
+        }
+
         return await indexer.TestAsync(ct);
     }
+
+    private static Uri? FeedUrl(Dictionary<string, string> settings) =>
+        settings.TryGetValue("url", out var value) && Uri.TryCreate(value.Trim(), UriKind.Absolute, out var url)
+            && (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps) ? url : null;
 
     private IndexerHealth Failing(string message) => new(IndexerHealthStatus.Failing, message, clock.UtcNow);
 
@@ -189,11 +232,8 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
     }
 
     /// <summary>Replaces the saved values; a secret left out keeps its saved value and an empty one is cleared.</summary>
-    private void ApplySettings(Indexer row, CardigannDefinition definition, Dictionary<string, string> values, Dictionary<string, string[]> errors)
+    private void ApplySettings(Indexer row, Dictionary<string, bool> declared, Dictionary<string, string> values, Dictionary<string, string[]> errors)
     {
-        // `info`, `info_cookie`, `info_key`…: notes to show, not values.
-        var declared = definition.Settings.Where(s => !s.Type.StartsWith("info", StringComparison.Ordinal))
-            .ToDictionary(s => s.Name, IsSecret, StringComparer.Ordinal);
         foreach (var unknown in values.Keys.Where(k => !declared.ContainsKey(k)))
         {
             errors[$"settings.{unknown}"] = ["This site's definition has no such setting. Remove it, then save."];
@@ -224,11 +264,22 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
             }
         }
 
+        if (row.Type == IndexerType.Torznab && FeedUrl(next) is null)
+        {
+            errors["settings.url"] = ["Enter the Torznab feed URL as Jackett or Prowlarr shows it, starting with http:// or https://."];
+            return;
+        }
+
         row.Settings = next;
     }
 
-    private static HashSet<string> SecretNames(CardigannDefinition? definition) =>
-        definition is null ? [] : [.. definition.Settings.Where(IsSecret).Select(s => s.Name)];
+    /// <summary>The settings an indexer takes (name → secret); null for a Cardigann indexer whose definition was removed.</summary>
+    private static Dictionary<string, bool>? Declared(Indexer row, CardigannDefinition? definition) =>
+        row.Type == IndexerType.Torznab
+            ? _torznabSettings
+            // `info`, `info_cookie`, `info_key`…: notes to show, not values.
+            : definition?.Settings.Where(s => !s.Type.StartsWith("info", StringComparison.Ordinal))
+                .ToDictionary(s => s.Name, IsSecret, StringComparer.Ordinal);
 
     private (IndexerDefinition Row, CardigannDefinition Parsed)? DefinitionOf(Indexer row, Dictionary<Guid, IndexerDefinition> definitions) =>
         row.DefinitionId is { } id && definitions.TryGetValue(id, out var definition) ? (definition, cache.Get(definition)) : null;
@@ -241,11 +292,11 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
 
     private static IndexerDto ToDto(Indexer row, (IndexerDefinition Row, CardigannDefinition Parsed)? definition)
     {
-        var secrets = SecretNames(definition?.Parsed);
         // Without its definition nothing says which values are secret, so none are shown; values a replaced definition
         // no longer declares stay saved (a later version may bring them back) but aren't shown.
-        HashSet<string> declared = definition is null ? [] : definition.Value.Parsed.Settings.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
-        var shown = row.Settings.Where(s => declared.Contains(s.Key)).ToList();
+        var declared = Declared(row, definition?.Parsed) ?? [];
+        HashSet<string> secrets = [.. declared.Where(d => d.Value).Select(d => d.Key)];
+        var shown = row.Settings.Where(s => declared.ContainsKey(s.Key)).ToList();
         return new IndexerDto(
             row.Id,
             row.Name,

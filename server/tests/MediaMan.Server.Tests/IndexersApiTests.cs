@@ -273,6 +273,86 @@ public sealed class IndexersApiTests
         AssertFailing(removed, "definition was removed", lastSuccessAt);
     }
 
+    [Fact]
+    public async Task A_torznab_indexer_keeps_its_api_key_encrypted_and_tests_against_the_feed()
+    {
+        const string apiKey = "the jackett api key";
+        await using var factory = new MediaManFactory();
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+
+        using var created = await client.PostAsJsonAsync("/indexers", new
+        {
+            name = "Jackett",
+            type = "torznab",
+            settings = new Dictionary<string, string> { ["url"] = "http://jackett.test/api/v2.0/indexers/all/results/torznab", ["apikey"] = apiKey },
+        }, Ct);
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        await ContractDocument.Instance.AssertConformsAsync(created, Ct);
+        (await created.Content.ReadAsStringAsync(Ct)).Should().NotContain(apiKey);
+        var indexer = await created.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var id = indexer.GetProperty("id").GetGuid();
+        indexer.GetProperty("type").GetString().Should().Be("torznab");
+        indexer.TryGetProperty("definitionId", out _).Should().BeFalse();
+        indexer.GetProperty("settings").EnumerateObject().Select(p => p.Name).Should().Equal("url");
+        indexer.GetProperty("secretsSet").EnumerateArray().Select(s => s.GetString()).Should().Equal("apikey");
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var row = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Indexers.SingleAsync(i => i.Id == id, Ct);
+            scope.ServiceProvider.GetRequiredService<ISecretProtector>().Unprotect(row.Settings["apikey"]).Should().Be(apiKey);
+        }
+
+        // A new URL without the key keeps the key.
+        using var updated = await client.PatchAsJsonAsync($"/indexers/{id}", new
+        {
+            settings = new Dictionary<string, string> { ["url"] = "http://prowlarr.test/1/" },
+        }, Ct);
+        updated.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ContractDocument.Instance.AssertConformsAsync(updated, Ct);
+        var after = await updated.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        after.GetProperty("settings").GetProperty("url").GetString().Should().Be("http://prowlarr.test/1/");
+        after.GetProperty("secretsSet").EnumerateArray().Select(s => s.GetString()).Should().Equal("apikey");
+
+        factory.IndexerHttp.Serve("/api?t=", "torznab-search.xml").Serve("t=caps", "torznab-caps.xml");
+        var healthy = await TestIndexerAsync(client, id);
+        healthy.GetProperty("status").GetString().Should().Be("healthy");
+        factory.IndexerHttp.Requests.Should().Contain(r => r.Url.ToString().StartsWith("http://prowlarr.test/1/api?t=caps", StringComparison.Ordinal)
+            && r.Url.Query.Contains("apikey=the%20jackett%20api%20key", StringComparison.Ordinal));
+
+        factory.IndexerHttp.Unreachable("/api?t=");
+        var failing = await TestIndexerAsync(client, id);
+        failing.GetProperty("status").GetString().Should().Be("failing");
+        failing.GetProperty("message").GetString().Should().NotContain(apiKey);
+    }
+
+    [Fact]
+    public async Task Invalid_torznab_fields_are_reported_by_field()
+    {
+        await using var factory = new MediaManFactory();
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+
+        async Task<string[]> ErrorsAsync(object body)
+        {
+            using var response = await client.PostAsJsonAsync("/indexers", body, Ct);
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+            return [.. (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors").EnumerateObject().Select(p => p.Name)];
+        }
+
+        (await ErrorsAsync(new { name = "Feed", type = "torznab" })).Should().Equal("settings.url");
+        (await ErrorsAsync(new { name = "Feed", type = "torznab", settings = new Dictionary<string, string> { ["url"] = "/relative" } }))
+            .Should().Equal("settings.url");
+        (await ErrorsAsync(new { name = "Feed", type = "torznab", settings = new Dictionary<string, string> { ["url"] = "ftp://x.test/" } }))
+            .Should().Equal("settings.url");
+        (await ErrorsAsync(new { name = "Feed", type = "torznab", definitionId = Guid.NewGuid(), settings = new Dictionary<string, string> { ["url"] = "http://x.test/", ["passkey"] = "x" } }))
+            .Should().BeEquivalentTo(["definitionId", "settings.passkey"]);
+        (await ErrorsAsync(new { name = "Feed", type = "rss" })).Should().Equal("type");
+        (await ErrorsAsync(new { name = "Feed" })).Should().Equal("definitionId");
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Indexers.CountAsync(Ct)).Should().Be(0);
+    }
+
     private static void AssertFailing(JsonElement health, string message, DateTimeOffset lastSuccessAt)
     {
         health.GetProperty("status").GetString().Should().Be("failing");
