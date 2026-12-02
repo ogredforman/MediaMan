@@ -376,6 +376,49 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
 
+  /settings/indexers:
+    get:
+      operationId: getIndexerSettings
+      summary: The FlareSolverr address every indexer with `useFlareSolverr` goes through (SPEC §8 indexers).
+      tags: [indexers]
+      x-permission: indexers.manage
+      responses:
+        '200':
+          description: The indexer settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndexerSettings'
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      operationId: setIndexerSettings
+      summary: Sets or clears the FlareSolverr address; the next indexer request uses it.
+      description: An empty or missing `flareSolverrUrl` clears it, so indexers with `useFlareSolverr` report that none is set.
+      tags: [indexers]
+      x-permission: indexers.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndexerSettings'
+      responses:
+        '200':
+          description: The address is saved, or cleared.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndexerSettings'
+        '400':
+          description: The address isn't an absolute http(s) URL (`indexers.invalid`); `errors.flareSolverrUrl` says why.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
   /vpn/status:
     get:
       operationId: getVpnStatus
@@ -3115,6 +3158,16 @@ components:
           type: integer
           minimum: 1
           maximum: 87600
+
+    IndexerSettings:
+      type: object
+      description: Server-wide indexer settings. `flareSolverrUrl` is absent when no FlareSolverr address is set.
+      additionalProperties: false
+      properties:
+        flareSolverrUrl:
+          type: string
+          description: FlareSolverr's base address, e.g. `http://localhost:8191`; empty clears it.
+          example: http://localhost:8191
 
     VpnMode:
       type: string

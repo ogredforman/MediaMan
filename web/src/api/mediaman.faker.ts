@@ -82,6 +82,7 @@ import type {
   Indexer,
   IndexerDefinitionList,
   IndexerList,
+  IndexerSettings,
   Library,
   LibraryPage,
   LibrarySearchResults,
@@ -130,6 +131,10 @@ export const getListNetworkInterfacesResponseMock = (): NetworkInterface[] => (A
 export const getGetTorrentSettingsResponseMock = (overrideResponse: Partial<Extract<TorrentSettings, object>> = {}): TorrentSettings => ({downloadLimitBytesPerSecond: faker.helpers.arrayElement([faker.number.int({min: 1}), undefined]), uploadLimitBytesPerSecond: faker.helpers.arrayElement([faker.number.int({min: 1}), undefined]), seedRatioLimit: faker.helpers.arrayElement([faker.number.float({min: 0, max: 1000, fractionDigits: 2}), undefined]), seedTimeLimitHours: faker.helpers.arrayElement([faker.number.int({min: 1, max: 87600}), undefined]), ...overrideResponse})
 
 export const getSetTorrentSettingsResponseMock = (overrideResponse: Partial<Extract<TorrentSettings, object>> = {}): TorrentSettings => ({downloadLimitBytesPerSecond: faker.helpers.arrayElement([faker.number.int({min: 1}), undefined]), uploadLimitBytesPerSecond: faker.helpers.arrayElement([faker.number.int({min: 1}), undefined]), seedRatioLimit: faker.helpers.arrayElement([faker.number.float({min: 0, max: 1000, fractionDigits: 2}), undefined]), seedTimeLimitHours: faker.helpers.arrayElement([faker.number.int({min: 1, max: 87600}), undefined]), ...overrideResponse})
+
+export const getGetIndexerSettingsResponseMock = (overrideResponse: Partial<Extract<IndexerSettings, object>> = {}): IndexerSettings => ({flareSolverrUrl: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), ...overrideResponse})
+
+export const getSetIndexerSettingsResponseMock = (overrideResponse: Partial<Extract<IndexerSettings, object>> = {}): IndexerSettings => ({flareSolverrUrl: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), ...overrideResponse})
 
 export const getGetVpnStatusResponseMock = (overrideResponse: Partial<Extract<VpnStatus, object>> = {}): VpnStatus => ({state: faker.helpers.arrayElement(['unconfigured','checking','healthy','blocked','unprotected'] as const), reason: faker.helpers.arrayElement([faker.helpers.arrayElement(['interface','leak','probe','engine'] as const), undefined]), mode: faker.helpers.arrayElement([faker.helpers.arrayElement(Object.values(VpnMode)), undefined]), checkedAt: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', undefined]), ...overrideResponse})
 

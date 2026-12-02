@@ -67,6 +67,48 @@ public sealed class IndexersApiTests
     }
 
     [Fact]
+    public async Task The_FlareSolverr_address_is_saved_read_back_and_cleared()
+    {
+        await using var factory = new MediaManFactory();
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+
+        using var empty = await client.GetAsync(new Uri("/settings/indexers", UriKind.Relative), Ct);
+        await ContractDocument.Instance.AssertConformsAsync(empty, Ct);
+        (await empty.Content.ReadFromJsonAsync<JsonElement>(Ct)).TryGetProperty("flareSolverrUrl", out _).Should().BeFalse();
+
+        using var saved = await client.PutAsJsonAsync("/settings/indexers", new { flareSolverrUrl = " http://localhost:8191 " }, Ct);
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ContractDocument.Instance.AssertConformsAsync(saved, Ct);
+        using var read = await client.GetAsync(new Uri("/settings/indexers", UriKind.Relative), Ct);
+        (await read.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("flareSolverrUrl").GetString().Should().Be("http://localhost:8191");
+        (await StoredAsync()).Should().Be("http://localhost:8191", "HttpIndexerHttp reads this setting");
+
+        foreach (var wrong in new[] { "ftp://localhost:8191", "localhost:8191" })
+        {
+            using var bad = await client.PutAsJsonAsync("/settings/indexers", new { flareSolverrUrl = wrong }, Ct);
+            bad.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            await ContractDocument.Instance.AssertConformsAsync(bad, Ct);
+            var problem = await bad.Content.ReadFromJsonAsync<JsonElement>(Ct);
+            problem.GetProperty("code").GetString().Should().Be("indexers.invalid");
+            problem.GetProperty("errors").GetProperty("flareSolverrUrl")[0].GetString().Should().Contain("http://localhost:8191");
+        }
+
+        (await StoredAsync()).Should().Be("http://localhost:8191", "a rejected address leaves the saved one");
+
+        using var cleared = await client.PutAsJsonAsync("/settings/indexers", new { flareSolverrUrl = "" }, Ct);
+        cleared.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ContractDocument.Instance.AssertConformsAsync(cleared, Ct);
+        (await StoredAsync()).Should().BeNull();
+
+        async Task<string?> StoredAsync()
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Settings
+                .Where(s => s.Key == MediaMan.Server.Indexers.IndexerService.FlareSolverrUrlKey).Select(s => s.Value).SingleOrDefaultAsync(Ct);
+        }
+    }
+
+    [Fact]
     public async Task An_indexer_stores_its_password_encrypted_and_never_returns_it()
     {
         await using var factory = new MediaManFactory();

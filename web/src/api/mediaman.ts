@@ -93,6 +93,7 @@ import type {
   IndexerCreateRequest,
   IndexerDefinitionList,
   IndexerList,
+  IndexerSettings,
   IndexerUpdateRequest,
   Library,
   LibraryCreateRequest,
@@ -1491,6 +1492,196 @@ export const useSetTorrentSettings = <TError = ErrorType<Problem | ProblemRespon
         TContext
       > => {
       return useMutation(getSetTorrentSettingsMutationOptions(options), queryClient);
+    }
+
+export const getGetIndexerSettingsUrl = () => {
+
+
+
+
+  return `/settings/indexers`
+}
+
+/**
+ * @summary The FlareSolverr address every indexer with `useFlareSolverr` goes through (SPEC §8 indexers).
+ */
+export const getIndexerSettings = async ( options?: Parameters<typeof apiFetch>[1]): Promise<IndexerSettings> => {
+
+  return apiFetch<IndexerSettings>(getGetIndexerSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetIndexerSettingsQueryKey = () => {
+    return [
+    `/settings/indexers`
+    ] as const;
+    }
+
+
+export const getGetIndexerSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getIndexerSettings>>, TError = ErrorType<ProblemResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexerSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetIndexerSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getIndexerSettings>>> = ({ signal }) => getIndexerSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getIndexerSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIndexerSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getIndexerSettings>>>
+export type GetIndexerSettingsQueryError = ErrorType<ProblemResponse>
+
+
+export function useGetIndexerSettings<TData = Awaited<ReturnType<typeof getIndexerSettings>>, TError = ErrorType<ProblemResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexerSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIndexerSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getIndexerSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIndexerSettings<TData = Awaited<ReturnType<typeof getIndexerSettings>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexerSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIndexerSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getIndexerSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIndexerSettings<TData = Awaited<ReturnType<typeof getIndexerSettings>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexerSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The FlareSolverr address every indexer with `useFlareSolverr` goes through (SPEC §8 indexers).
+ */
+
+export function useGetIndexerSettings<TData = Awaited<ReturnType<typeof getIndexerSettings>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIndexerSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetIndexerSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetIndexerSettingsUrl = () => {
+
+
+
+
+  return `/settings/indexers`
+}
+
+/**
+ * An empty or missing `flareSolverrUrl` clears it, so indexers with `useFlareSolverr` report that none is set.
+ * @summary Sets or clears the FlareSolverr address; the next indexer request uses it.
+ */
+export const setIndexerSettings = async (indexerSettings: IndexerSettings, options?: Parameters<typeof apiFetch>[1]): Promise<IndexerSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<IndexerSettings>(getSetIndexerSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(indexerSettings)
+  }
+);}
+
+
+
+
+
+export const getSetIndexerSettingsMutationKey = () => ['setIndexerSettings'] as const;
+
+export const getSetIndexerSettingsMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setIndexerSettings>>, TError,SetIndexerSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setIndexerSettings>>, TError,SetIndexerSettingsMutationVariables, TContext> => {
+
+const mutationKey = getSetIndexerSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setIndexerSettings>>, SetIndexerSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setIndexerSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetIndexerSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof setIndexerSettings>>>
+    export type SetIndexerSettingsMutationBody = IndexerSettings
+    export type SetIndexerSettingsMutationError = ErrorType<Problem | ProblemResponse>
+    export type SetIndexerSettingsMutationVariables = {data: IndexerSettings}
+
+    /**
+ * @summary Sets or clears the FlareSolverr address; the next indexer request uses it.
+ */
+export const useSetIndexerSettings = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setIndexerSettings>>, TError,SetIndexerSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setIndexerSettings>>,
+        TError,
+        SetIndexerSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetIndexerSettingsMutationOptions(options), queryClient);
     }
 
 export const getGetVpnStatusUrl = () => {

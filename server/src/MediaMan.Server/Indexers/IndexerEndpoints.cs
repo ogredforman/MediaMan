@@ -1,13 +1,19 @@
 using MediaMan.Core;
+using MediaMan.Core.Domain;
+using MediaMan.Data;
 using MediaMan.Indexers.Definitions;
 using MediaMan.Server.Endpoints;
 using MediaMan.Server.Hosting;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 
 namespace MediaMan.Server.Indexers;
 
 /// <summary>The contract's <c>ImportDefinitionsRequest</c>.</summary>
 public sealed record ImportDefinitionsRequest(string? Url = null);
+
+/// <summary>The contract's <c>IndexerSettings</c>: the server-wide FlareSolverr address, absent when none is set.</summary>
+public sealed record IndexerSettings(string? FlareSolverrUrl = null);
 
 /// <summary>Definition import and indexer management (SPEC §8 indexers [M]); all need <c>indexers.manage</c>.</summary>
 public static class IndexerEndpoints
@@ -35,8 +41,50 @@ public static class IndexerEndpoints
                 Guid indexerId, IndexerService indexers, CancellationToken ct) =>
                 await indexers.DeleteAsync(indexerId, ct) ? TypedResults.NoContent() : NotFound())
             .RequiresPermission(Permissions.IndexersManage);
+        app.MapGet("/settings/indexers", async (MediaManDbContext db, CancellationToken ct) =>
+                TypedResults.Ok(new IndexerSettings(await db.Settings.AsNoTracking()
+                    .Where(s => s.Key == IndexerService.FlareSolverrUrlKey).Select(s => s.Value).SingleOrDefaultAsync(ct))))
+            .RequiresPermission(Permissions.IndexersManage);
+        app.MapPut("/settings/indexers", SetSettingsAsync).RequiresPermission(Permissions.IndexersManage);
         return app;
     }
+
+    private static async Task<Results<Ok<IndexerSettings>, ValidationProblem>> SetSettingsAsync(
+        IndexerSettings request, MediaManDbContext db, CancellationToken ct)
+    {
+        var value = request.FlareSolverrUrl?.Trim();
+        Uri? url = null;
+        if (!string.IsNullOrEmpty(value) && !TryHttpUrl(value, out url))
+        {
+            return Invalid(new Dictionary<string, string[]>
+            {
+                ["flareSolverrUrl"] = ["Give FlareSolverr's full http or https address, such as http://localhost:8191, or leave it empty to clear it."],
+            });
+        }
+
+        var setting = await db.Settings.SingleOrDefaultAsync(s => s.Key == IndexerService.FlareSolverrUrlKey, ct);
+        if (url is null)
+        {
+            if (setting is not null)
+            {
+                db.Settings.Remove(setting);
+            }
+        }
+        else if (setting is null)
+        {
+            db.Settings.Add(new Setting { Key = IndexerService.FlareSolverrUrlKey, Value = value! });
+        }
+        else
+        {
+            setting.Value = value!;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Ok(new IndexerSettings(url is null ? null : value));
+    }
+
+    private static bool TryHttpUrl(string value, out Uri url) =>
+        Uri.TryCreate(value, UriKind.Absolute, out url!) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp);
 
     private static async Task<Results<Ok<DefinitionImportResult>, ValidationProblem, ProblemHttpResult>> ImportAsync(
         ImportDefinitionsRequest request, IndexerDefinitionService definitions, CancellationToken ct)
@@ -48,7 +96,7 @@ public static class IndexerEndpoints
         {
             url = HttpDefinitionSource.DefaultUrl;
         }
-        else if (!Uri.TryCreate(request.Url.Trim(), UriKind.Absolute, out url!) || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp))
+        else if (!TryHttpUrl(request.Url.Trim(), out url))
         {
             return TypedResults.ValidationProblem(
                 new Dictionary<string, string[]> { ["url"] = ["Give a full http or https address, or leave it empty for the community definitions."] },

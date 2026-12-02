@@ -767,6 +767,14 @@ export interface TorrentSettings {
   seedTimeLimitHours?: number;
 }
 
+/**
+ * Server-wide indexer settings. `flareSolverrUrl` is absent when no FlareSolverr address is set.
+ */
+export interface IndexerSettings {
+  /** FlareSolverr's base address, e.g. `http://localhost:8191`; empty clears it. */
+  flareSolverrUrl?: string;
+}
+
 export type VpnStatusState = typeof VpnStatusState[keyof typeof VpnStatusState];
 
 
@@ -1053,7 +1061,7 @@ export interface IndexerHealth {
 /**
  * The saved values of the non-secret settings.
  */
-export type IndexerSettings = {[key: string]: string};
+export type IndexerSettingsProperty = {[key: string]: string};
 
 /**
  * A configured torrent search source, sorted by name in lists (SPEC §6.1).
@@ -1068,7 +1076,7 @@ export interface Indexer {
   enabled: boolean;
   useFlareSolverr: boolean;
   /** The saved values of the non-secret settings. */
-  settings: IndexerSettings;
+  settings: IndexerSettingsProperty;
   /** The names of the secret settings (see `createIndexer`) that have a value; their values are never returned. */
   secretsSet: string[];
   health?: IndexerHealth;
