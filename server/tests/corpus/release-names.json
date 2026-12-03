@@ -1,6 +1,6 @@
 {
   "description": "ReleaseParser corpus (SPEC §12). 'path' uses '/' between parent folders and the file name. Accuracy (cases where every expected field matches) must stay at or above baseline. Only the fields present in 'expected' are checked; null means the parser must not report a value.",
-  "baseline": 0.9864,
+  "baseline": 0.9866,
   "cases": [
     { "path": "The.Matrix.1999.1080p.BluRay.x264-GRP.mkv", "expected": { "title": "The Matrix", "year": 1999, "season": null, "episodes": [], "resolution": "P1080", "source": "BluRay", "codec": "H.264", "hdrFormat": null, "audio": null, "group": "GRP", "absoluteEpisode": null } },
     { "path": "The Matrix (1999).mkv", "expected": { "title": "The Matrix", "year": 1999, "season": null } },
@@ -453,6 +453,13 @@
     { "path": "(1973) - That'll Be The Day/(1973) - That'll Be The Day.mp4", "expected": { "title": "That'll Be The Day", "year": 1973, "season": null, "episodes": [] } },
     { "path": "(1999) The Matrix.mkv", "expected": { "title": "The Matrix", "year": 1999, "season": null } },
     { "path": "(2019) - Parasite.1080p.mkv", "expected": { "title": "Parasite", "year": 2019, "resolution": "P1080" } },
-    { "path": "1917.2019.1080p.mkv", "expected": { "title": "1917", "year": 2019 } }
+    { "path": "1917.2019.1080p.mkv", "expected": { "title": "1917", "year": 2019 } },
+    { "path": "Amelie.2001.FRENCH.1080p.BluRay.x264-GRP.mkv", "expected": { "title": "Amelie", "year": 2001, "languages": ["fr"], "group": "GRP" } },
+    { "path": "Das.Boot.1981.German.DL.1080p.BluRay.x264-GRP.mkv", "expected": { "title": "Das Boot", "year": 1981, "languages": ["de"] } },
+    { "path": "Movie.2019.MULTi.TRUEFRENCH.1080p.WEB-DL.x264-GRP.mkv", "expected": { "title": "Movie", "year": 2019, "languages": ["fr"] } },
+    { "path": "La.Casa.de.Papel.S01E01.SPANISH.ENGLISH.720p.WEBRip.x264-GRP.mkv", "expected": { "title": "La Casa de Papel", "season": 1, "episodes": [1], "languages": ["es", "en"] } },
+    { "path": "The.French.Connection.1971.1080p.BluRay.x264-GRP.mkv", "expected": { "title": "The French Connection", "year": 1971, "languages": [] } },
+    { "path": "Parasite.2019.KOREAN.2160p.BluRay.x265.HDR-GRP.mkv", "expected": { "title": "Parasite", "year": 2019, "languages": ["ko"], "hdrFormat": "HDR" } },
+    { "path": "Show.S02.ITA.1080p.WEB-DL-GRP/Show.S02E03.mkv", "expected": { "title": "Show", "season": 2, "episodes": [3], "languages": ["it"] } }
   ]
 }

@@ -44,6 +44,9 @@ public static partial class ReleaseParser
         ("flac", "FLAC"), ("lpcm", "LPCM"), ("aac", "AAC"), ("opus", "Opus"), ("mp3", "MP3"),
     ];
 
+    // Spoken-language tags → ISO 639-1. MULTi and dual-audio tags name no language, so they add none.
+    private static readonly string[] _languageCodes = ["en", "fr", "de", "it", "es", "pt", "nl", "pl", "ru", "ja", "ko", "zh", "hi", "sv", "da", "no", "fi"];
+
     private static readonly (string Group, Resolution Value)[] _resolutions =
     [
         ("r2160", Resolution.P2160), ("r1440", Resolution.P1440), ("r1080", Resolution.P1080), ("r720", Resolution.P720),
@@ -131,6 +134,7 @@ public static partial class ReleaseParser
             Codec = tags.Codec,
             HdrFormat = tags.HdrFormat,
             Audio = tags.Audio,
+            Languages = tags.Languages,
             Group = tags.Group,
         };
     }
@@ -337,7 +341,24 @@ public static partial class ReleaseParser
             Pick(CodecRegex(), s, start, _codecs)?.Value,
             Pick(HdrRegex(), s, start, _hdrFormats)?.Value,
             audio,
+            ReadLanguages(s, start),
             TrailingGroup(s, start) ?? leadingGroup);
+    }
+
+    /// <summary>Languages tagged from <paramref name="start"/> on, in order of appearance.</summary>
+    private static string[] ReadLanguages(string s, int start)
+    {
+        var found = new List<string>();
+        for (var m = LanguageRegex().Match(s, start); m.Success; m = m.NextMatch())
+        {
+            var code = _languageCodes.First(c => m.Groups[c].Success);
+            if (!found.Contains(code))
+            {
+                found.Add(code);
+            }
+        }
+
+        return [.. found];
     }
 
     /// <summary>Returns the most preferred value whose group matched anywhere from <paramref name="start"/> on.</summary>
@@ -378,7 +399,7 @@ public static partial class ReleaseParser
     private sealed record NameParts(
         string? Title, int? Year, int? Season, IReadOnlyList<int> Episodes, int? AbsoluteEpisode, Tags Tags, string Normalized);
 
-    private sealed record Tags(Resolution? Resolution, string? Source, string? Codec, string? HdrFormat, string? Audio, string? Group)
+    private sealed record Tags(Resolution? Resolution, string? Source, string? Codec, string? HdrFormat, string? Audio, IReadOnlyList<string> Languages, string? Group)
     {
         public Tags Or(Tags? other) => other is null
             ? this
@@ -388,6 +409,7 @@ public static partial class ReleaseParser
                 Codec ?? other.Codec,
                 HdrFormat ?? other.HdrFormat,
                 Audio ?? other.Audio,
+                Languages.Count > 0 ? Languages : other.Languages,
                 Group ?? other.Group);
     }
 
@@ -417,6 +439,11 @@ public static partial class ReleaseParser
         @"(?:(?<truehd>true-?hd)|(?<dtsx>dts[\s:-]?x)|(?<dtshdma>dts-?hd\s?ma|dts-?ma)|(?<dtshd>dts-?hd(?:\s?hra)?)|(?<dts>dts)"
         + @"|(?<ddplus>ddp|dd\+|e-?ac-?3)|(?<dd>dd|ac-?3|dolby\s?digital)|(?<aac>aac)|(?<flac>flac)|(?<lpcm>l?pcm)|(?<opus>opus)|(?<mp3>mp3))"
         + Channels;
+
+    private const string LanguageTokens =
+        @"(?<en>english|eng)|(?<fr>(?:true)?french|vff|vfq|vf2)|(?<de>german|deutsch|ger)|(?<it>italian|ita)|(?<es>spanish|castellano|latino|esp)"
+        + @"|(?<pt>portuguese|por)|(?<nl>dutch)|(?<pl>polish)|(?<ru>russian|rus)|(?<ja>japanese|jpn)|(?<ko>korean|kor)|(?<zh>chinese|mandarin)"
+        + @"|(?<hi>hindi)|(?<sv>swedish)|(?<da>danish)|(?<no>norwegian)|(?<fi>finnish)";
 
     // Tokens that end a title. Audio codecs that are also words ("Opus", "DD") only count with channels attached.
     private const string TerminatorTokens =
@@ -484,6 +511,10 @@ public static partial class ReleaseParser
 
     [GeneratedRegex(Start + "atmos" + End, Options)]
     private static partial Regex AtmosRegex();
+
+    // Whole words only and only after the title, so "The French Connection" stays a title.
+    [GeneratedRegex(Start + "(?:" + LanguageTokens + ")" + End, Options)]
+    private static partial Regex LanguageRegex();
 
     // A whole candidate group that is really a tag ("-720p", "-x264").
     [GeneratedRegex("^(?:" + TerminatorTokens + "|" + ResolutionTokens + "|" + SourceTokens + "|" + CodecTokens + "|" + HdrTokens + "|" + AudioTokens + ")$", Options)]

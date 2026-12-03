@@ -45,6 +45,9 @@ public sealed record ParsedRelease
     public string? Codec { get; init; }
     public string? HdrFormat { get; init; }
     public string? Audio { get; init; }
+
+    /// <summary>Spoken languages the name tags, as ISO 639-1 codes in order of appearance.</summary>
+    public IReadOnlyList<string> Languages { get; init; } = [];
     public string? Group { get; init; }
 }
 
