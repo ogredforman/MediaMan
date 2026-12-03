@@ -84,6 +84,7 @@ public static class CatalogEndpoints
     private static async Task<Results<Ok<CatalogTitleDetail>, ProblemHttpResult>> GetCatalogTitleAsync(
         string? @ref, MatchFixer fixer, LibraryQueries library, CancellationToken ct)
     {
+        // An oversized ref can't be a provider id, so it's treated as invalid without a provider call.
         var lookup = await fixer.LookUpTitleAsync(@ref?.Length > MaxQueryLength ? null : @ref, ct);
         switch (lookup.Status)
         {

@@ -18,6 +18,9 @@ public enum FakeProviderError
 
     /// <summary>Throws <see cref="TaskCanceledException"/>, as <see cref="HttpClient"/> does when its own timeout expires.</summary>
     HttpTimeout,
+
+    /// <summary>Throws <see cref="ArgumentException"/>, as a provider does for an id it can't read.</summary>
+    MalformedId,
 }
 
 /// <summary>
@@ -186,6 +189,7 @@ public sealed class FakeMetadataProvider : IMetadataProvider
             FakeProviderError.RateLimited => new HttpRequestException(
                 $"Fake provider '{Key}' is rate limited.", null, HttpStatusCode.TooManyRequests),
             FakeProviderError.HttpTimeout => new TaskCanceledException($"Fake provider '{Key}' timed out (HttpClient)."),
+            FakeProviderError.MalformedId => new ArgumentException($"Fake provider '{Key}' can't read the id."),
             _ => new InvalidOperationException($"Unknown fake error {error}."),
         };
     }

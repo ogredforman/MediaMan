@@ -179,8 +179,11 @@ public sealed class MatchApiTests : IAsyncLifetime
         await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/title", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "catalog.invalid");
         await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/title?ref=imdb:tt0087182", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "catalog.invalid");
         await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/title?ref=tmdb:movie/999999999", UriKind.Relative), Ct), HttpStatusCode.NotFound, "catalog.not_found");
+        _provider.FailNext(FakeProviderError.MalformedId);
+        await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/title?ref=tmdb:movie/438631", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "catalog.invalid");
         _provider.FailNext(FakeProviderError.Timeout);
-        await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/title?ref=tmdb:movie/438631", UriKind.Relative), Ct), HttpStatusCode.ServiceUnavailable, "metadata.unavailable");
+        var unavailable = await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/title?ref=tmdb:movie/438631", UriKind.Relative), Ct), HttpStatusCode.ServiceUnavailable, "metadata.unavailable");
+        unavailable.GetProperty("detail").GetString().Should().NotContain("nothing changed", "a read-only lookup changes nothing anyway");
     }
 
     [Fact]

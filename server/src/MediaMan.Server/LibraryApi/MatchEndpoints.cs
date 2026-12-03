@@ -50,13 +50,13 @@ public static class MatchEndpoints
                 "match.episode_not_found", "That episode isn't in the catalog.",
                 "The metadata provider doesn't list the chosen season or episode for this show.",
                 "Check the season and episode numbers, or pick another show."),
-            { Failure: RelinkFailure.ProviderUnavailable } => MetadataUnavailable(),
+            { Failure: RelinkFailure.ProviderUnavailable } => MetadataUnavailable("The catalog couldn't be reached, so nothing changed."),
             _ => Problems.Result(StatusCodes.Status404NotFound, "media_file.not_found", "File not found.",
                 "This file isn't in any library. It may have been removed by a scan.", "Reload the list and pick the file again."),
         };
     }
 
-    internal static ProblemHttpResult MetadataUnavailable() =>
+    internal static ProblemHttpResult MetadataUnavailable(string detail = "The catalog couldn't be reached.") =>
         Problems.Result(StatusCodes.Status503ServiceUnavailable, "metadata.unavailable", "The metadata provider didn't answer.",
-            "The catalog couldn't be reached, so nothing changed.", "Try again in a moment.");
+            detail, "Try again in a moment.");
 }
