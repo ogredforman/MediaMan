@@ -1253,10 +1253,39 @@ export interface CatalogCandidate {
   year?: number;
   overview?: string;
   posterUrl?: string;
+  /** Set when the title is in the library (has at least one matched file). */
+  libraryTitleId?: string;
 }
 
 export interface CatalogSearchResult {
   items: CatalogCandidate[];
+}
+
+export interface CatalogSeason {
+  /** 0 for specials. */
+  number: number;
+  name?: string;
+  episodeCount: number;
+}
+
+/**
+ * A title as the metadata provider describes it. `seasons` is set for shows.
+ */
+export interface CatalogTitleDetail {
+  /** The title's provider id as `provider:value` (ADR 0006). */
+  titleRef: string;
+  kind: TitleKind;
+  name: string;
+  year?: number;
+  overview?: string;
+  genres: string[];
+  rating?: number;
+  runtimeMinutes?: number;
+  posterUrl?: string;
+  backdropUrl?: string;
+  seasons?: CatalogSeason[];
+  /** Set when the title is in the library (has at least one matched file). */
+  libraryTitleId?: string;
 }
 
 export interface MediaFileMatchRequest {
@@ -1915,6 +1944,15 @@ year?: number;
  * Only movies or only shows; both when absent.
  */
 kind?: TitleKind;
+};
+
+export type GetCatalogTitleParams = {
+/**
+ * The title's provider id as `provider:value`, e.g. `tmdb:movie/603` (ADR 0006).
+ * @minLength 1
+ * @maxLength 200
+ */
+ref: string;
 };
 
 export type ListGenresParams = {

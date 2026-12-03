@@ -1,4 +1,5 @@
 using MediaMan.Auth;
+using MediaMan.Core;
 using MediaMan.Core.Domain;
 using MediaMan.Data;
 using MediaMan.Library.Importing;
@@ -245,6 +246,25 @@ public sealed class LibraryQueries(MediaManDbContext db, ScanCoordinator scans, 
             .GroupBy(p => p.TitleId)
             .Where(g => WatchRules.TitleWatched([.. g.Select(p => new PlayableWatch(p.SeasonNumber, watched.Contains(p.Id)))]))
             .Select(g => g.Key)];
+    }
+
+    /// <summary>
+    /// The library title for each catalog id that is in the library (has a matched file), keyed by the id as text.
+    /// Catalog ids come from the metadata provider, which is TMDB (ADR 0006); ids of other providers find nothing.
+    /// </summary>
+    public async Task<Dictionary<string, Guid>> LibraryTitleIdsAsync(IEnumerable<ExternalId> catalogIds, CancellationToken ct)
+    {
+        var tmdb = catalogIds.Where(id => id.Provider == ExternalProviders.Tmdb).Select(id => id.Value).Distinct().ToList();
+        if (tmdb.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await AvailableTitles(null)
+            .Where(t => t.ExternalIds.Tmdb != null && tmdb.Contains(t.ExternalIds.Tmdb))
+            .Select(t => new { t.ExternalIds.Tmdb, t.Id })
+            .ToListAsync(ct);
+        return rows.DistinctBy(r => r.Tmdb).ToDictionary(r => new ExternalId(ExternalProviders.Tmdb, r.Tmdb!).ToString(), r => r.Id);
     }
 
     // Titles with at least one matched file (in the library, when given): what browsing and search show.

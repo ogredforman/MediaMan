@@ -9,56 +9,17 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace MediaMan.Server.LibraryApi;
 
-public sealed record CatalogSearchResult(IReadOnlyList<CatalogCandidate> Items);
-
-public sealed record CatalogCandidate(string TitleRef, string Kind, string Name, int? Year, string? Overview, string? PosterUrl);
-
 public sealed record MediaFileMatchRequest(string? TitleRef, int? Season, IReadOnlyList<int>? Episodes);
 
 public sealed record MediaFileMatch(Guid MediaFileId, Guid TitleId, string Status);
 
-/// <summary>"Fix match": the manual catalog search and relinking a file (SPEC §7.3); the attention list is in <see cref="LibraryEndpoints"/>.</summary>
+/// <summary>"Fix match": relinking a file (its catalog search is in <see cref="CatalogEndpoints"/>) (SPEC §7.3); the attention list is in <see cref="LibraryEndpoints"/>.</summary>
 public static class MatchEndpoints
 {
-    public const int MaxQueryLength = 200;
-
     public static IEndpointRouteBuilder MapMatchEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/catalog/search", SearchCatalogAsync).RequiresPermission(Permissions.LibraryManage);
         app.MapPut("/media-files/{mediaFileId}/match", RelinkAsync).RequiresPermission(Permissions.LibraryManage);
         return app;
-    }
-
-    private static async Task<Results<Ok<CatalogSearchResult>, ProblemHttpResult>> SearchCatalogAsync(
-        string? query, int? year, string? kind, MatchFixer fixer, CancellationToken ct)
-    {
-        var name = query?.Trim();
-        if (string.IsNullOrEmpty(name) || name.Length > MaxQueryLength)
-        {
-            return CatalogInvalid($"Enter a title to search for, up to {MaxQueryLength} characters.");
-        }
-
-        if (year is < 1870 or > 2200)
-        {
-            return CatalogInvalid($"{year} isn't a release year.");
-        }
-
-        TitleKind? titleKind = null;
-        if (kind is not null)
-        {
-            if (!Wire.TryParse<TitleKind>(kind, out var parsed))
-            {
-                return CatalogInvalid($"'{kind}' isn't a title kind; use movie or show.");
-            }
-
-            titleKind = parsed;
-        }
-
-        var results = await fixer.SearchAsync(new TitleQuery(name, year, titleKind), ct);
-        return results is null
-            ? MetadataUnavailable()
-            : TypedResults.Ok(new CatalogSearchResult(
-                [.. results.Select(c => new CatalogCandidate(c.Id.ToString(), Wire.Name(c.Kind), c.Name, c.Year, c.Overview, c.PosterUrl))]));
     }
 
     private static async Task<Results<Ok<MediaFileMatch>, ValidationProblem, ProblemHttpResult>> RelinkAsync(
@@ -95,10 +56,7 @@ public static class MatchEndpoints
         };
     }
 
-    private static ProblemHttpResult CatalogInvalid(string detail) =>
-        Problems.Result(StatusCodes.Status400BadRequest, "catalog.invalid", "The search can't run.", detail, "Change the search and try again.");
-
-    private static ProblemHttpResult MetadataUnavailable() =>
+    internal static ProblemHttpResult MetadataUnavailable() =>
         Problems.Result(StatusCodes.Status503ServiceUnavailable, "metadata.unavailable", "The metadata provider didn't answer.",
             "The catalog couldn't be reached, so nothing changed.", "Try again in a moment.");
 }

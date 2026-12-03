@@ -1519,12 +1519,13 @@ paths:
   /catalog/search:
     get:
       operationId: searchCatalog
-      summary: Searches the metadata provider's catalog by name, for "Fix match" (SPEC §7.3 step 2).
+      summary: Searches the metadata provider's catalog by name, for "Fix match" and the "Not in library" search results (SPEC §7.3 step 2, §8 browsing, §11 Search).
       description: |
         Results come from the configured metadata provider, best first, at most 20. They aren't limited to titles in
-        the library; pick one and send its `titleRef` to `PUT /media-files/{mediaFileId}/match`.
+        the library: a title already in the library (with at least one matched file) carries its `libraryTitleId`. For
+        Fix match, pick one and send its `titleRef` to `PUT /media-files/{mediaFileId}/match`.
       tags: [library]
-      x-permission: library.manage
+      x-permission: library.view
       parameters:
         - name: query
           in: query
@@ -1563,6 +1564,52 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           description: The metadata provider didn't answer (`metadata.unavailable`); search again in a moment.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /catalog/title:
+    get:
+      operationId: getCatalogTitle
+      summary: A catalog title's detail, for titles found in catalog search whether or not they're in the library (SPEC §7.6 step 1, §11).
+      description: |
+        Read from the configured metadata provider. A title already in the library (with at least one matched file)
+        carries its `libraryTitleId`; its library page (`GET /titles/{titleId}`) has the files and playback.
+      tags: [library]
+      x-permission: library.view
+      parameters:
+        - name: ref
+          in: query
+          required: true
+          description: The title's provider id as `provider:value`, e.g. `tmdb:movie/603` (ADR 0006).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        '200':
+          description: The title.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogTitleDetail'
+        '400':
+          description: '`ref` isn''t a provider id (`catalog.invalid`).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: The metadata provider doesn't know this title (`catalog.not_found`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: The metadata provider didn't answer (`metadata.unavailable`); try again in a moment.
           content:
             application/problem+json:
               schema:
@@ -3789,6 +3836,61 @@ components:
           type: string
         posterUrl:
           type: string
+        libraryTitleId:
+          type: string
+          format: uuid
+          description: Set when the title is in the library (has at least one matched file).
+
+    CatalogTitleDetail:
+      type: object
+      description: A title as the metadata provider describes it. `seasons` is set for shows.
+      required: [titleRef, kind, name, genres]
+      additionalProperties: false
+      properties:
+        titleRef:
+          type: string
+          description: The title's provider id as `provider:value` (ADR 0006).
+        kind:
+          $ref: '#/components/schemas/TitleKind'
+        name:
+          type: string
+        year:
+          type: integer
+        overview:
+          type: string
+        genres:
+          type: array
+          items:
+            type: string
+        rating:
+          type: number
+        runtimeMinutes:
+          type: integer
+        posterUrl:
+          type: string
+        backdropUrl:
+          type: string
+        seasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogSeason'
+        libraryTitleId:
+          type: string
+          format: uuid
+          description: Set when the title is in the library (has at least one matched file).
+
+    CatalogSeason:
+      type: object
+      required: [number, episodeCount]
+      additionalProperties: false
+      properties:
+        number:
+          type: integer
+          description: 0 for specials.
+        name:
+          type: string
+        episodeCount:
+          type: integer
 
     MediaFileMatchRequest:
       type: object

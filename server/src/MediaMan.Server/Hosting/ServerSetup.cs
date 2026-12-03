@@ -354,6 +354,7 @@ public static class ServerSetup
         app.MapFolderEndpoints();
         app.MapHomeEndpoints();
         app.MapMatchEndpoints();
+        app.MapCatalogEndpoints();
         app.MapVersionPreferenceEndpoints();
         app.MapArtworkEndpoints();
         app.MapPlaybackEndpoints();

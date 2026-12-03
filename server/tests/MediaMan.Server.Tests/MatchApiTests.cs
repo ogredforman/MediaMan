@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using MediaMan.Core;
 using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Data;
@@ -145,6 +146,51 @@ public sealed class MatchApiTests : IAsyncLifetime
         await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/search?query=Dune&kind=film", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "catalog.invalid");
         _provider.FailNext(FakeProviderError.RateLimited);
         await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/search?query=Dune", UriKind.Relative), Ct), HttpStatusCode.ServiceUnavailable, "metadata.unavailable");
+    }
+
+    [Fact]
+    public async Task Catalog_search_and_detail_mark_titles_already_in_the_library()
+    {
+        var dune = (await AttentionAsync()).Single(f => f.FileName == "Dune.mkv");
+        using (var relink = await PutMatchAsync(dune.MediaFileId, new { titleRef = "tmdb:movie/438631" }))
+        {
+            relink.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        var libraryTitleId = (await GetAsync<CatalogSearchResult>("/catalog/search?query=Dune")).Items
+            .Should().Contain(c => c.TitleRef == "tmdb:movie/438631").Which.LibraryTitleId;
+        libraryTitleId.Should().NotBeNull("the relinked file put it in the library");
+        (await GetAsync<CatalogSearchResult>("/catalog/search?query=Dune")).Items
+            .Single(c => c.TitleRef == "tmdb:movie/841").LibraryTitleId.Should().BeNull();
+
+        var movie = await GetAsync<CatalogTitleDetail>("/catalog/title?ref=tmdb:movie/438631");
+        movie.Should().BeEquivalentTo(new { TitleRef = "tmdb:movie/438631", Kind = "movie", Name = "Dune", LibraryTitleId = libraryTitleId });
+        movie.Seasons.Should().BeNull();
+
+        var show = await GetAsync<CatalogTitleDetail>("/catalog/title?ref=tmdb:tv/2996");
+        show.Kind.Should().Be("show");
+        show.LibraryTitleId.Should().BeNull();
+        show.Seasons.Should().Contain(s => s.Number == 1 && s.EpisodeCount > 0);
+    }
+
+    [Fact]
+    public async Task Catalog_detail_errors_say_what_happened_and_conform()
+    {
+        await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/title", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "catalog.invalid");
+        await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/title?ref=imdb:tt0087182", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "catalog.invalid");
+        await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/title?ref=tmdb:movie/999999999", UriKind.Relative), Ct), HttpStatusCode.NotFound, "catalog.not_found");
+        _provider.FailNext(FakeProviderError.Timeout);
+        await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/title?ref=tmdb:movie/438631", UriKind.Relative), Ct), HttpStatusCode.ServiceUnavailable, "metadata.unavailable");
+    }
+
+    [Fact]
+    public async Task A_viewer_without_library_manage_can_search_the_catalog_but_not_fix_matches()
+    {
+        using var viewer = _factory.CreateClient(await _factory.CreateUserAsync(Ct, Permissions.LibraryView));
+        using var search = await viewer.GetAsync(new Uri("/catalog/search?query=Dune", UriKind.Relative), Ct);
+        search.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var relink = await viewer.PutAsJsonAsync(new Uri($"/media-files/{Guid.NewGuid()}/match", UriKind.Relative), new { titleRef = "tmdb:movie/841" }, Ct);
+        relink.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

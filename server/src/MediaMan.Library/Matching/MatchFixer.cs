@@ -40,6 +40,17 @@ public sealed record RelinkOutcome(Guid? TitleId, RelinkFailure? Failure = null,
         new(null, RelinkFailure.Invalid, new Dictionary<string, string[]> { [field] = [message] });
 }
 
+public enum CatalogTitleStatus
+{
+    Found,
+    Invalid,
+    NotFound,
+    Unavailable,
+}
+
+/// <summary>A catalog title's detail, set when <see cref="Status"/> is <see cref="CatalogTitleStatus.Found"/>.</summary>
+public sealed record CatalogTitleLookup(CatalogTitleStatus Status, TitleDetails? Details = null);
+
 /// <summary>
 /// "Needs attention" and "Fix match" (SPEC §7.3): a manual catalog search, and relinking a file to the title the user
 /// picked. A relink runs the importer on the choice in one transaction and records it as a <see cref="MatchOverride"/>
@@ -61,6 +72,35 @@ public sealed class MatchFixer(MediaManDbContext db, IMetadataProvider provider,
         catch (Exception e) when (ProviderSession.IsProviderError(e, ct))
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// The provider's detail for a catalog title (SPEC §7.6 step 1). One attempt: the user is waiting and can try again.
+    /// A ref from another provider, or one the provider can't read, is <see cref="CatalogTitleStatus.Invalid"/>.
+    /// </summary>
+    public async Task<CatalogTitleLookup> LookUpTitleAsync(string? titleRef, CancellationToken ct)
+    {
+        if (!ExternalId.TryParse(titleRef, out var id) || id.Provider != provider.Key)
+        {
+            return new(CatalogTitleStatus.Invalid);
+        }
+
+        try
+        {
+            return new(CatalogTitleStatus.Found, await provider.GetTitleAsync(id, ct));
+        }
+        catch (KeyNotFoundException)
+        {
+            return new(CatalogTitleStatus.NotFound);
+        }
+        catch (ArgumentException)
+        {
+            return new(CatalogTitleStatus.Invalid);
+        }
+        catch (Exception e) when (ProviderSession.IsProviderError(e, ct))
+        {
+            return new(CatalogTitleStatus.Unavailable);
         }
     }
 

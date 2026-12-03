@@ -72,6 +72,7 @@ import type {
   AttentionFilePage,
   AuthTokens,
   CatalogSearchResult,
+  CatalogTitleDetail,
   CreateDownloadRequest,
   CreatePlaybackSessionRequest,
   CreateProfileRequest,
@@ -85,6 +86,7 @@ import type {
   FolderListing,
   GenreList,
   GetArtworkParams,
+  GetCatalogTitleParams,
   GetSubtitleParams,
   Health,
   Home,
@@ -5346,8 +5348,9 @@ export const getSearchCatalogUrl = (params: SearchCatalogParams,) => {
 
 /**
  * Results come from the configured metadata provider, best first, at most 20. They aren't limited to titles in
- * the library; pick one and send its `titleRef` to `PUT /media-files/{mediaFileId}/match`.
- * @summary Searches the metadata provider's catalog by name, for "Fix match" (SPEC §7.3 step 2).
+ * the library: a title already in the library (with at least one matched file) carries its `libraryTitleId`. For
+ * Fix match, pick one and send its `titleRef` to `PUT /media-files/{mediaFileId}/match`.
+ * @summary Searches the metadata provider's catalog by name, for "Fix match" and the "Not in library" search results (SPEC §7.3 step 2, §8 browsing, §11 Search).
  */
 export const searchCatalog = async (params: SearchCatalogParams, options?: Parameters<typeof apiFetch>[1]): Promise<CatalogSearchResult> => {
 
@@ -5418,7 +5421,7 @@ export function useSearchCatalog<TData = Awaited<ReturnType<typeof searchCatalog
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Searches the metadata provider's catalog by name, for "Fix match" (SPEC §7.3 step 2).
+ * @summary Searches the metadata provider's catalog by name, for "Fix match" and the "Not in library" search results (SPEC §7.3 step 2, §8 browsing, §11 Search).
  */
 
 export function useSearchCatalog<TData = Awaited<ReturnType<typeof searchCatalog>>, TError = ErrorType<Problem | ProblemResponse>>(
@@ -5427,6 +5430,116 @@ export function useSearchCatalog<TData = Awaited<ReturnType<typeof searchCatalog
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getSearchCatalogQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetCatalogTitleUrl = (params: GetCatalogTitleParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/catalog/title?${stringifiedParams}` : `/catalog/title`
+}
+
+/**
+ * Read from the configured metadata provider. A title already in the library (with at least one matched file)
+ * carries its `libraryTitleId`; its library page (`GET /titles/{titleId}`) has the files and playback.
+ * @summary A catalog title's detail, for titles found in catalog search whether or not they're in the library (SPEC §7.6 step 1, §11).
+ */
+export const getCatalogTitle = async (params: GetCatalogTitleParams, options?: Parameters<typeof apiFetch>[1]): Promise<CatalogTitleDetail> => {
+
+  return apiFetch<CatalogTitleDetail>(getGetCatalogTitleUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCatalogTitleQueryKey = (params?: GetCatalogTitleParams,) => {
+    return [
+    `/catalog/title`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetCatalogTitleQueryOptions = <TData = Awaited<ReturnType<typeof getCatalogTitle>>, TError = ErrorType<Problem | ProblemResponse>>(params: GetCatalogTitleParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogTitle>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCatalogTitleQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCatalogTitle>>> = ({ signal }) => getCatalogTitle(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCatalogTitle>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCatalogTitleQueryResult = NonNullable<Awaited<ReturnType<typeof getCatalogTitle>>>
+export type GetCatalogTitleQueryError = ErrorType<Problem | ProblemResponse>
+
+
+export function useGetCatalogTitle<TData = Awaited<ReturnType<typeof getCatalogTitle>>, TError = ErrorType<Problem | ProblemResponse>>(
+ params: GetCatalogTitleParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogTitle>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCatalogTitle>>,
+          TError,
+          Awaited<ReturnType<typeof getCatalogTitle>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCatalogTitle<TData = Awaited<ReturnType<typeof getCatalogTitle>>, TError = ErrorType<Problem | ProblemResponse>>(
+ params: GetCatalogTitleParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogTitle>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCatalogTitle>>,
+          TError,
+          Awaited<ReturnType<typeof getCatalogTitle>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCatalogTitle<TData = Awaited<ReturnType<typeof getCatalogTitle>>, TError = ErrorType<Problem | ProblemResponse>>(
+ params: GetCatalogTitleParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogTitle>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary A catalog title's detail, for titles found in catalog search whether or not they're in the library (SPEC §7.6 step 1, §11).
+ */
+
+export function useGetCatalogTitle<TData = Awaited<ReturnType<typeof getCatalogTitle>>, TError = ErrorType<Problem | ProblemResponse>>(
+ params: GetCatalogTitleParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCatalogTitle>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCatalogTitleQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
