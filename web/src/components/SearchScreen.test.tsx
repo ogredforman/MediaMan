@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { LibrarySearchResults } from '../api/mediaman.schemas';
+import type { CatalogSearchResult, LibrarySearchResults } from '../api/mediaman.schemas';
 import { mockSearch } from '../mocks/handlers';
 import { server } from '../mocks/node';
 import { renderApp } from '../test/renderApp';
@@ -36,7 +36,7 @@ describe('Search', () => {
     await user.type(field(), 'the off');
     await waitFor(() => { expect(resultNames()).toEqual(['The Office']); });
 
-    await user.click(screen.getByRole('link', { name: /The Office/ }));
+    await user.click(within(screen.getByRole('list', { name: 'Results' })).getByRole('link', { name: /The Office/ }));
     expect(await screen.findByRole('heading', { level: 1, name: 'The Office' })).toBeInTheDocument();
     expect(field()).toHaveValue('');
   });
@@ -125,5 +125,67 @@ describe('Search', () => {
     fail = false;
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
     await waitFor(() => { expect(resultNames()).toEqual(['Dune']); });
+  });
+
+  describe('Not in library', () => {
+    function catalogNames(): string[] {
+      return within(screen.getByRole('list', { name: 'Not in library' }))
+        .getAllByRole('link')
+        .map((link) => within(link).getAllByText(/./)[0]?.textContent ?? '');
+    }
+
+    it('lists catalog titles the library lacks and opens their catalog page', async () => {
+      const user = userEvent.setup();
+      const { router } = renderApp('/search?q=arrival');
+      await waitFor(() => { expect(resultNames()).toEqual(['Arrival']); });
+      // Arrival is in the library, so only The Arrival is listed here.
+      await waitFor(() => { expect(catalogNames()).toEqual(['The Arrival']); });
+
+      await user.click(screen.getByRole('link', { name: /The Arrival/ }));
+      expect(await screen.findByRole('heading', { level: 1, name: 'The Arrival' })).toBeInTheDocument();
+      expect(router.state.location.search).toEqual({ ref: 'tmdb:movie/10688' });
+    });
+
+    it('searches the catalog only once typing pauses', async () => {
+      const queries: string[] = [];
+      server.use(
+        http.get('*/catalog/search', ({ request }) => {
+          queries.push(new URL(request.url).searchParams.get('query') ?? '');
+          return HttpResponse.json<CatalogSearchResult>({ items: [] });
+        }),
+      );
+      const user = userEvent.setup();
+      renderApp('/search');
+      await screen.findByRole('heading', { level: 1, name: 'Search' });
+
+      await user.type(field(), 'dune');
+      expect(await screen.findByText('Nothing else in the catalog matches “dune”.')).toBeInTheDocument();
+      expect(queries).toEqual(['dune']);
+    });
+
+    it('says what went wrong with the catalog, keeps library results and tries again', async () => {
+      let fail = true;
+      server.use(
+        http.get('*/catalog/search', () =>
+          fail
+            ? HttpResponse.json(
+                { title: "The catalog didn't answer.", status: 503, code: 'metadata.unavailable', action: 'Search again in a moment.' },
+                { status: 503 },
+              )
+            : HttpResponse.json<CatalogSearchResult>({ items: [{ titleRef: 'tmdb:movie/1', kind: 'movie', name: 'Dune', year: 1984 }] }),
+        ),
+      );
+      const user = userEvent.setup();
+      renderApp('/search?q=dune');
+
+      const alert = await screen.findByRole('alert');
+      expect(within(alert).getByText("The catalog didn't answer.")).toBeInTheDocument();
+      await waitFor(() => { expect(resultNames()).toEqual(['Dune']); });
+
+      fail = false;
+      await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => { expect(catalogNames()).toEqual(['Dune']); });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
   });
 });

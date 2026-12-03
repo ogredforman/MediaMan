@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import type { AttentionFile, CatalogCandidate, MediaFileMatch, MediaFileMatchRequest } from '../api/mediaman.schemas';
+import type { AttentionFile, CatalogCandidate, CatalogTitleDetail, MediaFileMatch, MediaFileMatchRequest } from '../api/mediaman.schemas';
 import { mockLibrary } from './libraries';
 
 const problem = (body: Record<string, unknown> & { status: number }) =>
@@ -43,10 +43,10 @@ export const mockAttentionFiles: AttentionFile[] = [
 
 // No poster URLs: mock mode makes no outbound requests.
 export const mockCatalog: CatalogCandidate[] = [
-  { titleRef: 'tmdb:movie/329865', kind: 'movie', name: 'Arrival', year: 2016, overview: 'A linguist works with the military to communicate with alien lifeforms.' },
+  { titleRef: 'tmdb:movie/329865', kind: 'movie', name: 'Arrival', year: 2016, overview: 'A linguist works with the military to communicate with alien lifeforms.', libraryTitleId: '01920000-0000-7000-8000-000000000101' },
   { titleRef: 'tmdb:movie/10688', kind: 'movie', name: 'The Arrival', year: 1996 },
-  { titleRef: 'tmdb:movie/438631', kind: 'movie', name: 'Dune', year: 2021 },
-  { titleRef: 'tmdb:tv/2316', kind: 'show', name: 'The Office', year: 2005, overview: 'A mockumentary on a group of typical office workers.' },
+  { titleRef: 'tmdb:movie/438631', kind: 'movie', name: 'Dune', year: 2021, libraryTitleId: '01920000-0000-7000-8000-000000000102' },
+  { titleRef: 'tmdb:tv/2316', kind: 'show', name: 'The Office', year: 2005, overview: 'A mockumentary on a group of typical office workers.', libraryTitleId: '01920000-0000-7000-8000-000000000201' },
   { titleRef: 'tmdb:tv/2996', kind: 'show', name: 'The Office', year: 2001 },
 ];
 
@@ -58,6 +58,20 @@ const titleIds: Record<string, string> = {
   'tmdb:tv/2996': '01920000-0000-7000-8000-000000000201',
 };
 const fallbackTitleId = '01920000-0000-7000-8000-000000000101';
+
+/** A catalog title's detail from `mockCatalog`: genres, and seasons for shows (specials first, as TMDB lists them). */
+export function mockCatalogTitle(ref: string): CatalogTitleDetail | undefined {
+  const candidate = mockCatalog.find((c) => c.titleRef === ref);
+  if (candidate === undefined) return undefined;
+  return {
+    ...candidate,
+    genres: candidate.kind === 'movie' ? ['Science Fiction', 'Drama'] : ['Comedy'],
+    rating: 7.6,
+    ...(candidate.kind === 'movie'
+      ? { runtimeMinutes: 116 }
+      : { seasons: [{ number: 0, episodeCount: 2 }, { number: 1, episodeCount: 6 }, { number: 2, name: 'Series Two', episodeCount: 6 }] }),
+  };
+}
 
 const invalid = (errors: Record<string, string[]>) =>
   problem({
@@ -106,6 +120,19 @@ export function createAttentionStore() {
         (c) => (kind === null || c.kind === kind) && words.some((w) => c.name.toLowerCase().includes(w)),
       );
       return HttpResponse.json({ items });
+    }),
+    http.get('*/catalog/title', ({ request }) => {
+      const title = mockCatalogTitle(new URL(request.url).searchParams.get('ref') ?? '');
+      if (title === undefined) {
+        return problem({
+          title: 'Title not found.',
+          status: 404,
+          code: 'catalog.not_found',
+          detail: "The metadata provider doesn't know this title.",
+          action: 'Search for it again.',
+        });
+      }
+      return HttpResponse.json(title);
     }),
     http.put('*/media-files/:mediaFileId/match', async ({ params, request }) => {
       const file = find(String(params.mediaFileId));

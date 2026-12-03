@@ -49,7 +49,7 @@ function seasonWatched(episodes: Episode[]): boolean {
   return withFiles(episodes).every((e) => e.watched);
 }
 
-function Chip({ children }: { children: string }) {
+export function Chip({ children }: { children: string }) {
   return <li className="rounded-card bg-bg px-2 py-0.5 text-xs text-highlight">{children}</li>;
 }
 
@@ -497,7 +497,7 @@ function VersionChoiceBar({ title, choice }: { title: Title; choice: VersionChoi
   );
 }
 
-function LoadError({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
+export function LoadError({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
   const { problem } = error;
   return (
     <div role="alert" className="flex flex-col items-start gap-2 p-8">
