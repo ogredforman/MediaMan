@@ -5,7 +5,7 @@ import { heroTint } from '../lib/heroTint';
 import { formatDuration } from '../lib/mediaFormat';
 import { BackButton } from './BackButton';
 import { PickPoster } from './FixMatchDialog';
-import { Chip, LoadError } from './TitleDetail';
+import { Chip, LoadError } from './TitleParts';
 import { buttonClass } from './formClasses';
 
 function seasonName(season: CatalogSeason): string {

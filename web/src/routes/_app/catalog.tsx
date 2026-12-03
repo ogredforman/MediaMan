@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { CatalogTitle } from '../../components/CatalogTitle';
 
 export interface CatalogParams {
@@ -16,7 +16,15 @@ export const Route = createFileRoute('/_app/catalog')({
 function CatalogRoute() {
   const { ref } = Route.useSearch();
   if (ref === undefined || ref === '') {
-    return <p className="p-8 text-fg-muted">No title was chosen. Search for one instead.</p>;
+    return (
+      <p className="p-8 text-fg-muted">
+        No title was chosen.{' '}
+        <Link to="/search" search={{}} className="text-highlight underline">
+          Search for one
+        </Link>{' '}
+        instead.
+      </p>
+    );
   }
   // Keyed so moving between titles starts fresh.
   return <CatalogTitle key={ref} titleRef={ref} />;

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
   getGetTitleQueryKey,
@@ -17,6 +17,7 @@ import { BackButton } from './BackButton';
 import { FixMatchDialog } from './FixMatchDialog';
 import { PlayButton, type PlayTarget } from './PlayButton';
 import { WatchedButton } from './WatchedButton';
+import { Chip, LoadError } from './TitleParts';
 import { buttonClass } from './formClasses';
 
 const statusLabels: Partial<Record<MediaVersion['status'], string>> = {
@@ -47,10 +48,6 @@ function hasFiles(episodes: Episode[]): boolean {
 /** A season counts as watched when every episode with a file is, as the server counts a show. */
 function seasonWatched(episodes: Episode[]): boolean {
   return withFiles(episodes).every((e) => e.watched);
-}
-
-export function Chip({ children }: { children: string }) {
-  return <li className="rounded-card bg-bg px-2 py-0.5 text-xs text-highlight">{children}</li>;
 }
 
 /** Picking the version Play uses, shared by every version list on the page (SPEC §7.4 step 2). */
@@ -494,35 +491,6 @@ function VersionChoiceBar({ title, choice }: { title: Title; choice: VersionChoi
         </div>
       )}
     </>
-  );
-}
-
-export function LoadError({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
-  const { problem } = error;
-  return (
-    <div role="alert" className="flex flex-col items-start gap-2 p-8">
-      <p className="text-lg">{problem.title}</p>
-      {problem.detail !== undefined && <p className="text-fg-muted">{problem.detail}</p>}
-      {problem.action !== undefined && <p className="text-fg-muted">{problem.action}</p>}
-      {error.status === 404 ? (
-        <div className="flex gap-3">
-          <Link to="/movies" className="rounded-card bg-surface px-3 py-1 shadow-soft hover:text-highlight">
-            Go to Movies
-          </Link>
-          <Link to="/shows" className="rounded-card bg-surface px-3 py-1 shadow-soft hover:text-highlight">
-            Go to Shows
-          </Link>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="rounded-card bg-surface px-3 py-1 shadow-soft hover:text-highlight"
-        >
-          Try again
-        </button>
-      )}
-    </div>
   );
 }
 
