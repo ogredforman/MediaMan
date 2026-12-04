@@ -460,6 +460,8 @@
     { "path": "La.Casa.de.Papel.S01E01.SPANISH.ENGLISH.720p.WEBRip.x264-GRP.mkv", "expected": { "title": "La Casa de Papel", "season": 1, "episodes": [1], "languages": ["es", "en"] } },
     { "path": "The.French.Connection.1971.1080p.BluRay.x264-GRP.mkv", "expected": { "title": "The French Connection", "year": 1971, "languages": [] } },
     { "path": "Parasite.2019.KOREAN.2160p.BluRay.x265.HDR-GRP.mkv", "expected": { "title": "Parasite", "year": 2019, "languages": ["ko"], "hdrFormat": "HDR" } },
-    { "path": "Show.S02.ITA.1080p.WEB-DL-GRP/Show.S02E03.mkv", "expected": { "title": "Show", "season": 2, "episodes": [3], "languages": ["it"] } }
+    { "path": "Show.S02.ITA.1080p.WEB-DL-GRP/Show.S02E03.mkv", "expected": { "title": "Show", "season": 2, "episodes": [3], "languages": ["it"] } },
+    { "path": "Movie.2019.1080p.BluRay.x264-GER.mkv", "expected": { "title": "Movie", "year": 2019, "languages": [], "group": "GER" } },
+    { "path": "Movie.2018.GERMAN.1080p.BluRay.x264-ITA.mkv", "expected": { "title": "Movie", "year": 2018, "languages": ["de"], "group": "ITA" } }
   ]
 }

@@ -329,6 +329,7 @@ public static partial class ReleaseParser
     /// <summary>Reads quality tags and the group from the part of the name after the title.</summary>
     private static Tags ReadTags(string s, int start, string? leadingGroup)
     {
+        var (group, groupStart) = TrailingGroup(s, start);
         var audio = Pick(AudioRegex(), s, start, _audio)?.Value;
         if (AtmosRegex().IsMatch(s, start))
         {
@@ -341,15 +342,18 @@ public static partial class ReleaseParser
             Pick(CodecRegex(), s, start, _codecs)?.Value,
             Pick(HdrRegex(), s, start, _hdrFormats)?.Value,
             audio,
-            ReadLanguages(s, start),
-            TrailingGroup(s, start) ?? leadingGroup);
+            ReadLanguages(s, start, groupStart),
+            group ?? leadingGroup);
     }
 
-    /// <summary>Languages tagged from <paramref name="start"/> on, in order of appearance.</summary>
-    private static string[] ReadLanguages(string s, int start)
+    /// <summary>
+    /// Languages tagged between <paramref name="start"/> and <paramref name="end"/>, in order of appearance.
+    /// The end excludes the "-GROUP" suffix, so a group named "GER" is not German.
+    /// </summary>
+    private static string[] ReadLanguages(string s, int start, int end)
     {
         var found = new List<string>();
-        for (var m = LanguageRegex().Match(s, start); m.Success; m = m.NextMatch())
+        for (var m = LanguageRegex().Match(s, start); m.Success && m.Index < end; m = m.NextMatch())
         {
             var code = _languageCodes.First(c => m.Groups[c].Success);
             if (!found.Contains(code))
@@ -380,18 +384,21 @@ public static partial class ReleaseParser
         return best < values.Length ? values[best] : null;
     }
 
-    /// <summary>The scene "-GROUP" suffix, ignoring trailing "[rartv]" or "[ABCD1234]" tags.</summary>
-    private static string? TrailingGroup(string s, int start)
+    /// <summary>
+    /// The scene "-GROUP" suffix, ignoring trailing "[rartv]" or "[ABCD1234]" tags, and where its dash starts
+    /// (the end of <paramref name="s"/> when there is no group).
+    /// </summary>
+    private static (string? Group, int Index) TrailingGroup(string s, int start)
     {
         var trimmed = TrailingBracketsRegex().Replace(s, "");
         var m = TrailingGroupRegex().Match(trimmed);
         if (!m.Success || m.Index < start)
         {
-            return null;
+            return (null, s.Length);
         }
 
         var group = m.Groups["group"].Value;
-        return char.IsAsciiDigit(group[0]) || AnyTagRegex().IsMatch(group) || NotGroupRegex().IsMatch(group) ? null : group;
+        return char.IsAsciiDigit(group[0]) || AnyTagRegex().IsMatch(group) || NotGroupRegex().IsMatch(group) ? (null, s.Length) : (group, m.Index);
     }
 
     private static int ToInt(Group g) => int.Parse(g.Value, CultureInfo.InvariantCulture);
