@@ -32,6 +32,9 @@ public sealed record IndexerCreateRequest(
 /// <summary>The contract's <c>IndexerUpdateRequest</c>: fields left out stay as they are.</summary>
 public sealed record IndexerUpdateRequest(string? Name = null, Dictionary<string, string>? Settings = null, bool? Enabled = null, bool? UseFlareSolverr = null);
 
+/// <summary>An enabled indexer: <see cref="Indexer"/> to search with, or the <see cref="Problem"/> that keeps it from searching.</summary>
+public sealed record IndexerSource(Guid Id, string Name, IIndexer? Indexer, string? Problem);
+
 /// <summary>An indexer, or field-keyed errors; neither means the indexer wasn't found.</summary>
 public sealed record IndexerOutcome(IndexerDto? Indexer, Dictionary<string, string[]>? Errors = null);
 
@@ -173,16 +176,36 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
         }
 
         var definition = await LoadDefinitionAsync(row.DefinitionId, ct);
-        var health = Declared(row, definition?.Parsed) is { } declared
-            ? await RunTestAsync(row, definition?.Parsed, declared, ct)
-            : Failing("The indexer's definition was removed. Import definitions again, then test the indexer.");
+        var (indexer, problem) = Build(row, definition?.Parsed);
+        var health = indexer is null ? Failing(problem!) : await indexer.TestAsync(ct);
         row.Health = health.After(row.Health);
         await db.SaveChangesAsync(ct);
         return ToDto(row, definition);
     }
 
-    private async Task<IndexerHealth> RunTestAsync(Indexer row, CardigannDefinition? definition, Dictionary<string, bool> declared, CancellationToken ct)
+    /// <summary>
+    /// The enabled indexers, each ready to search or with the reason it can't be (SPEC §7.6 step 6). Secrets are decrypted
+    /// into the returned indexers only.
+    /// </summary>
+    public async Task<IReadOnlyList<IndexerSource>> OpenEnabledAsync(CancellationToken ct)
     {
+        var rows = await db.Indexers.AsNoTracking().Where(i => i.Enabled).ToListAsync(ct);
+        var ids = rows.Select(r => r.DefinitionId).OfType<Guid>().Distinct().ToList();
+        var definitions = await db.IndexerDefinitions.AsNoTracking().Where(d => ids.Contains(d.Id)).ToDictionaryAsync(d => d.Id, ct);
+        return [.. rows.Select(r =>
+        {
+            var (indexer, problem) = Build(r, DefinitionOf(r, definitions)?.Parsed);
+            return new IndexerSource(r.Id, r.Name, indexer, problem);
+        })];
+    }
+
+    private (IIndexer? Indexer, string? Problem) Build(Indexer row, CardigannDefinition? definition)
+    {
+        if (Declared(row, definition) is not { } declared)
+        {
+            return (null, "The indexer's definition was removed. Import definitions again, then test the indexer.");
+        }
+
         Dictionary<string, string> settings;
         try
         {
@@ -191,25 +214,18 @@ public sealed class IndexerService(MediaManDbContext db, ISecretProtector protec
         }
         catch (CryptographicException)
         {
-            return Failing("A saved password or key for this indexer can't be read. Enter it again in the indexer's settings, then test the indexer.");
+            return (null, "A saved password or key for this indexer can't be read. Enter it again in the indexer's settings, then test the indexer.");
         }
 
         var options = new IndexerHttpOptions(row.UseFlareSolverr);
-        IIndexer indexer;
         if (definition is not null)
         {
-            indexer = new CardigannIndexer(row.Id.ToString("D"), definition, settings, http, options, clock);
-        }
-        else if (FeedUrl(settings) is { } url)
-        {
-            indexer = new TorznabIndexer(row.Id.ToString("D"), row.Name, url, settings.GetValueOrDefault("apikey"), http, options, clock);
-        }
-        else
-        {
-            return Failing("The indexer has no Torznab feed URL. Enter it in the indexer's settings, then test the indexer.");
+            return (new CardigannIndexer(row.Id.ToString("D"), definition, settings, http, options, clock), null);
         }
 
-        return await indexer.TestAsync(ct);
+        return FeedUrl(settings) is { } url
+            ? (new TorznabIndexer(row.Id.ToString("D"), row.Name, url, settings.GetValueOrDefault("apikey"), http, options, clock), null)
+            : (null, "The indexer has no Torznab feed URL. Enter it in the indexer's settings, then test the indexer.");
     }
 
     private static Uri? FeedUrl(Dictionary<string, string> settings) =>

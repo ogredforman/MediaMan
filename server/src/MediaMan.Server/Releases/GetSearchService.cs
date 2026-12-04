@@ -1,0 +1,151 @@
+using System.Globalization;
+using MediaMan.Core;
+using MediaMan.Core.Domain;
+using MediaMan.Core.Modules;
+using MediaMan.Indexers.Cardigann;
+using MediaMan.Indexers.Http;
+using MediaMan.Indexers.Torznab;
+using MediaMan.Library.Matching;
+using MediaMan.Parsing;
+using MediaMan.Server.Indexers;
+
+namespace MediaMan.Server.Releases;
+
+/// <summary>What a "Get" searches for: a catalog title, a show's season and chosen episodes, and the chips to rank by.</summary>
+public sealed record GetSearch(string? TitleRef, int? Season, IReadOnlyList<int> Episodes, QualityFilter Filter);
+
+/// <summary>A matched release with its cache id, its indexer's name, its chip matches and whether its name is dangerous.</summary>
+public sealed record FoundRelease(string Id, Guid IndexerId, string IndexerName, ReleaseResult Release, int ChipMatches, bool Dangerous);
+
+/// <summary>An indexer that failed during a search, with the user-facing reason (SPEC §7.6 step 6).</summary>
+public sealed record FailedSource(Guid IndexerId, string Name, string Reason);
+
+/// <summary>
+/// The search's outcome: <see cref="Status"/> is the title lookup's; with it found, either <see cref="Errors"/> (a request
+/// that doesn't fit the title, by field) or the ranked releases and failed sources.
+/// </summary>
+public sealed record GetSearchOutcome(
+    CatalogTitleStatus Status,
+    IReadOnlyList<FoundRelease> Releases,
+    IReadOnlyList<FailedSource> FailedSources,
+    Dictionary<string, string[]>? Errors = null);
+
+/// <summary>
+/// The "Get" search (SPEC §7.6 steps 3, 4 and 6), a service so automation can reuse it (SPEC §4): every enabled indexer in
+/// parallel, each for at most <see cref="IndexerTimeout"/>; releases that aren't the title, season or episodes dropped; the
+/// rest classified, flagged and ranked by chip matches, then seeders, and cached for a download to start from.
+/// </summary>
+public sealed partial class GetSearchService(
+    MatchFixer fixer, IndexerService indexers, IQualityClassifier classifier, ReleaseCache cache, ILogger<GetSearchService> logger)
+{
+    public static readonly TimeSpan IndexerTimeout = TimeSpan.FromSeconds(15);
+
+    public async Task<GetSearchOutcome> SearchAsync(GetSearch search, CancellationToken ct)
+    {
+        var lookup = await fixer.LookUpTitleAsync(search.TitleRef, ct);
+        if (lookup.Details is not { } title)
+        {
+            return new(lookup.Status, [], []);
+        }
+
+        if (ProblemWith(search, title) is { } errors)
+        {
+            return new(lookup.Status, [], [], errors);
+        }
+
+        var query = new SearchQuery
+        {
+            Term = title.Name,
+            Kind = title.Kind,
+            Year = title.Kind == TitleKind.Movie ? title.Year : null,
+            Season = search.Season,
+            Episode = search.Episodes.Count == 1 ? search.Episodes[0] : null,
+            ExternalIds = [title.Id, .. title.ExternalIds],
+        };
+        var sources = await indexers.OpenEnabledAsync(ct);
+        var answers = await Task.WhenAll(sources.Select(s => SearchOneAsync(s, query, ct)));
+
+        var found = new List<FoundRelease>();
+        foreach (var (source, releases) in sources.Zip(answers, (s, a) => (s, a.Releases)))
+        {
+            foreach (var release in releases)
+            {
+                var parsed = ReleaseParser.Parse(release.Title, []);
+                if (!GetRules.Matches(parsed, title, search.Season, search.Episodes))
+                {
+                    continue;
+                }
+
+                var classified = release with
+                {
+                    Parsed = parsed,
+                    Quality = classifier.Classify(parsed, release.SizeBytes, GetRules.RuntimeOf(parsed, title)),
+                };
+                var id = cache.Add(new CachedRelease(classified, title.Id, search.Season, search.Episodes));
+                var dangerous = DangerousFiles.Is(release.Title) || release.DangerousFiles is { Count: > 0 };
+                found.Add(new FoundRelease(id, source.Id, source.Name, classified, GetRules.ChipMatches(classified.Quality, search.Filter), dangerous));
+            }
+        }
+
+        return new(
+            lookup.Status,
+            [.. found.OrderByDescending(f => f.ChipMatches).ThenByDescending(f => f.Release.Seeders)],
+            [.. answers.Select(a => a.Failed).OfType<FailedSource>()]);
+    }
+
+    private static Dictionary<string, string[]>? ProblemWith(GetSearch search, TitleDetails title)
+    {
+        if (title.Kind == TitleKind.Movie)
+        {
+            return search.Season is null && search.Episodes.Count == 0
+                ? null
+                : new() { ["season"] = ["A movie has no seasons or episodes. Search without them."] };
+        }
+
+        return search.Season is null
+            ? new() { ["season"] = ["Pick a season of the show to search for."] }
+            : null;
+    }
+
+    private async Task<(IReadOnlyList<ReleaseResult> Releases, FailedSource? Failed)> SearchOneAsync(
+        IndexerSource source, SearchQuery query, CancellationToken ct)
+    {
+        if (source.Indexer is not { } indexer)
+        {
+            return ([], new FailedSource(source.Id, source.Name, source.Problem!));
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(IndexerTimeout);
+        string reason;
+        try
+        {
+            return (await indexer.SearchAsync(query, timeout.Token), null);
+        }
+        catch (Exception e) when (e is TorznabResponseException or CardigannResponseException or CardigannDefinitionException
+            or FlareSolverrException)
+        {
+            reason = e.Message; // written for the user, as on the indexer's Test
+        }
+        catch (HttpRequestException)
+        {
+            reason = $"{source.Name} couldn't be reached. Check that the site is up, or test the indexer in Settings → Indexers.";
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            reason = string.Create(CultureInfo.InvariantCulture,
+                $"{source.Name} didn't answer within {IndexerTimeout.TotalSeconds:0} seconds. Search again, or test the indexer in Settings → Indexers.");
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Only the type: a message may carry the indexer's URL with its key.
+            LogSearchFailed(logger, source.Id, e.GetType().Name);
+            reason = $"{source.Name} failed unexpectedly. Test the indexer in Settings → Indexers.";
+        }
+
+        return ([], new FailedSource(source.Id, source.Name, reason));
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Indexer {IndexerId} failed a search with {ExceptionType}")]
+    private static partial void LogSearchFailed(ILogger logger, Guid indexerId, string exceptionType);
+}

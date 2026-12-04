@@ -84,7 +84,7 @@ public sealed class LibraryQueries(MediaManDbContext db, ScanCoordinator scans, 
         : new ParsedGuess(p.Title, p.Year, p.Season, p.Episodes, p.AbsoluteEpisode, ResolutionName(p.Resolution),
             p.Source, p.Codec, p.HdrFormat, p.Audio, p.Group);
 
-    private static string? ResolutionName(Resolution? resolution) => resolution switch
+    internal static string? ResolutionName(Resolution? resolution) => resolution switch
     {
         null => null,
         Resolution.P720 => "720p",

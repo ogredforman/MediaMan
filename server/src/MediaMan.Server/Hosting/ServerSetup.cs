@@ -6,6 +6,7 @@ using MediaMan.Core.Modules;
 using MediaMan.Data;
 using MediaMan.Indexers.Definitions;
 using MediaMan.Indexers.Http;
+using MediaMan.Indexers.Quality;
 using MediaMan.Library.Housekeeping;
 using MediaMan.Library.Images;
 using MediaMan.Library.Importing;
@@ -21,6 +22,7 @@ using MediaMan.Server.Dev;
 using MediaMan.Server.Downloads;
 using MediaMan.Server.Endpoints;
 using MediaMan.Server.Events;
+using MediaMan.Server.Releases;
 using MediaMan.Server.Indexers;
 using MediaMan.Server.LibraryApi;
 using MediaMan.Server.PlaybackApi;
@@ -109,6 +111,9 @@ public static class ServerSetup
         services.AddScoped<VpnSettingsService>();
         services.AddScoped<IndexerDefinitionService>();
         services.AddScoped<IndexerService>();
+        services.AddSingleton<IQualityClassifier>(new QualityClassifier(BitrateTierTable.Default));
+        services.AddSingleton<ReleaseCache>();
+        services.AddScoped<GetSearchService>();
         services.AddSingleton<IndexerDefinitionCache>();
         services.AddSingleton<IDefinitionSource>(_ => new HttpDefinitionSource(new HttpClient { Timeout = TimeSpan.FromSeconds(60) }));
         services.AddSingleton<IIndexerHttp>(sp => new HttpIndexerHttp(flareSolverrUrl: async ct =>
@@ -355,6 +360,7 @@ public static class ServerSetup
         app.MapHomeEndpoints();
         app.MapMatchEndpoints();
         app.MapCatalogEndpoints();
+        app.MapGetEndpoints();
         app.MapVersionPreferenceEndpoints();
         app.MapArtworkEndpoints();
         app.MapPlaybackEndpoints();

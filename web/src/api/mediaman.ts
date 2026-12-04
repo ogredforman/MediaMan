@@ -121,6 +121,8 @@ import type {
   Profile,
   ProfileList,
   RefreshRequest,
+  ReleaseSearchRequest,
+  ReleaseSearchResult,
   RemoveDownloadParams,
   SearchCatalogParams,
   SearchLibraryParams,
@@ -5551,6 +5553,100 @@ export function useGetCatalogTitle<TData = Awaited<ReturnType<typeof getCatalogT
 
 
 
+
+export const getSearchReleasesUrl = () => {
+
+
+
+
+  return `/catalog/releases`
+}
+
+/**
+ * Searches every enabled indexer in parallel, each for at most 15 s. Releases whose name doesn't match the title,
+ * or the season or episodes asked for, are left out; a season pack counts for its episodes. Each release carries
+ * its quality (bitrate tier = size ÷ runtime against the tier table, SPEC §8) and how many of the `filter` chips
+ * it matches. Results are ranked by chip matches, then seeders. A release whose name ends in a dangerous
+ * extension (SPEC §5) is flagged. Indexers that fail are listed in `failedSources` with the reason, and the others'
+ * results still come back. A result's `id` stays valid for 30 minutes, to start a download from it.
+ * @summary Searches every enabled indexer for a catalog title's releases, matched, classified and ranked, for "Get" (SPEC §7.6).
+ */
+export const searchReleases = async (releaseSearchRequest: ReleaseSearchRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ReleaseSearchResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ReleaseSearchResult>(getSearchReleasesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(releaseSearchRequest)
+  }
+);}
+
+
+
+
+
+export const getSearchReleasesMutationKey = () => ['searchReleases'] as const;
+
+export const getSearchReleasesMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof searchReleases>>, TError,SearchReleasesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof searchReleases>>, TError,SearchReleasesMutationVariables, TContext> => {
+
+const mutationKey = getSearchReleasesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof searchReleases>>, SearchReleasesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  searchReleases(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SearchReleasesMutationResult = NonNullable<Awaited<ReturnType<typeof searchReleases>>>
+    export type SearchReleasesMutationBody = ReleaseSearchRequest
+    export type SearchReleasesMutationError = ErrorType<Problem | ProblemResponse>
+    export type SearchReleasesMutationVariables = {data: ReleaseSearchRequest}
+
+    /**
+ * @summary Searches every enabled indexer for a catalog title's releases, matched, classified and ranked, for "Get" (SPEC §7.6).
+ */
+export const useSearchReleases = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof searchReleases>>, TError,SearchReleasesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof searchReleases>>,
+        TError,
+        SearchReleasesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSearchReleasesMutationOptions(options), queryClient);
+    }
 
 export const getRelinkMediaFileUrl = (mediaFileId: string,) => {
 

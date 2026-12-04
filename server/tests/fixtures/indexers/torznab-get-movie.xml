@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <title>Example</title>
+    <item>
+      <title>The.Matrix.1999.2160p.UHD.BluRay.x265.HDR-GRP</title>
+      <size>60000000000</size>
+      <torznab:attr name="seeders" value="10" />
+      <torznab:attr name="peers" value="12" />
+      <torznab:attr name="infohash" value="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" />
+    </item>
+    <item>
+      <title>The Matrix 1999 1080p BluRay x264</title>
+      <size>10000000000</size>
+      <torznab:attr name="seeders" value="100" />
+      <torznab:attr name="peers" value="120" />
+      <torznab:attr name="infohash" value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" />
+    </item>
+    <item>
+      <title>The Matrix 1999 1080p WEB GERMAN</title>
+      <size>3000000000</size>
+      <torznab:attr name="seeders" value="300" />
+      <torznab:attr name="peers" value="310" />
+      <torznab:attr name="infohash" value="cccccccccccccccccccccccccccccccccccccccc" />
+    </item>
+    <item>
+      <title>The.Matrix.1999.1080p.WEB.mkv.exe</title>
+      <size>2000000000</size>
+      <torznab:attr name="seeders" value="500" />
+      <torznab:attr name="peers" value="500" />
+      <torznab:attr name="infohash" value="dddddddddddddddddddddddddddddddddddddddd" />
+    </item>
+    <item>
+      <title>The Matrix Reloaded 2003 1080p BluRay</title>
+      <size>10000000000</size>
+      <torznab:attr name="seeders" value="900" />
+      <torznab:attr name="peers" value="900" />
+      <torznab:attr name="infohash" value="eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" />
+    </item>
+    <item>
+      <title>The Matrix 1972 1080p</title>
+      <size>10000000000</size>
+      <torznab:attr name="seeders" value="800" />
+      <torznab:attr name="peers" value="800" />
+      <torznab:attr name="infohash" value="ffffffffffffffffffffffffffffffffffffffff" />
+    </item>
+    <item>
+      <title>Sintel 2010 720p WEB</title>
+      <size>700000000</size>
+      <torznab:attr name="seeders" value="700" />
+      <torznab:attr name="peers" value="700" />
+      <torznab:attr name="infohash" value="1111111111111111111111111111111111111111" />
+    </item>
+  </channel>
+</rss>

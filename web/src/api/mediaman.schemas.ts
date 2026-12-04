@@ -1242,6 +1242,154 @@ export interface AttentionFilePage {
   pageInfo: PageInfo;
 }
 
+export type ReleaseResolution = typeof ReleaseResolution[keyof typeof ReleaseResolution];
+
+
+export const ReleaseResolution = {
+  '720p': '720p',
+  '1080p': '1080p',
+  '1440p': '1440p',
+  '2160p': '2160p',
+} as const;
+
+export type DynamicRange = typeof DynamicRange[keyof typeof DynamicRange];
+
+
+export const DynamicRange = {
+  sdr: 'sdr',
+  hdr: 'hdr',
+  dolbyVision: 'dolbyVision',
+} as const;
+
+/**
+ * Size ÷ runtime against the per-resolution tier table (SPEC §8 quality).
+ */
+export type BitrateTier = typeof BitrateTier[keyof typeof BitrateTier];
+
+
+export const BitrateTier = {
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  max: 'max',
+} as const;
+
+/**
+ * The quality chips (SPEC §8 quality). Each list is one chip group; an empty or absent list means any value.
+ */
+export interface QualityFilter {
+  /** @maxItems 10 */
+  resolutions?: ReleaseResolution[];
+  /** @maxItems 10 */
+  dynamicRanges?: DynamicRange[];
+  /** @maxItems 10 */
+  bitrateTiers?: BitrateTier[];
+  /**
+     * Codecs as releases name them in `ReleaseQuality.codec`, e.g. `x265`.
+     * @maxItems 20
+     * @items.maxLength 40
+     */
+  codecs?: string[];
+  /**
+     * Sources as in `ReleaseQuality.source`, e.g. `BluRay`.
+     * @maxItems 20
+     * @items.maxLength 40
+     */
+  sources?: string[];
+  /**
+     * Audio formats as in `ReleaseQuality.audio`.
+     * @maxItems 20
+     * @items.maxLength 40
+     */
+  audio?: string[];
+  /** @maxItems 20 */
+  languages?: LanguageCode[];
+}
+
+/**
+ * What to search for. A movie takes no season; a show takes a season, and optionally chosen episodes of it.
+ */
+export interface ReleaseSearchRequest {
+  /**
+     * The title's provider id as `provider:value`, e.g. `tmdb:tv/1396` (ADR 0006).
+     * @minLength 1
+     * @maxLength 200
+     */
+  titleRef: string;
+  /**
+     * A show's season. Without `episodes`, only whole-season packs match.
+     * @minimum 0
+     * @maximum 1000
+     */
+  season?: number;
+  /**
+     * Chosen episodes of `season`; a release with any of them, or the season pack, matches.
+     * @maxItems 100
+     * @items.minimum 1
+     * @items.maximum 10000
+     */
+  episodes?: number[];
+  filter?: QualityFilter;
+}
+
+/**
+ * A release's quality chips, derived from its name, size and the title's runtime.
+ */
+export interface ReleaseQuality {
+  resolution?: ReleaseResolution;
+  dynamicRange: DynamicRange;
+  bitrateTier?: BitrateTier;
+  codec?: string;
+  source?: string;
+  audio?: string;
+  /** Spoken languages the release name tags. */
+  languages: LanguageCode[];
+}
+
+/**
+ * A torrent release found by an indexer.
+ */
+export interface Release {
+  /** Identifies this result for 30 minutes, to start a download from it. */
+  id: string;
+  indexerId: string;
+  indexerName: string;
+  /** The release name as the indexer gives it. */
+  title: string;
+  /** @minimum 0 */
+  sizeBytes: number;
+  /** @minimum 0 */
+  seeders: number;
+  /** @minimum 0 */
+  leechers: number;
+  publishDate?: string;
+  /** The season the release name gives, for a show. */
+  season?: number;
+  /** The episodes the release name gives; absent for a season pack or a movie. */
+  episodes?: number[];
+  quality: ReleaseQuality;
+  /**
+     * How many of the request's chip groups this release matches.
+     * @minimum 0
+     */
+  chipMatches: number;
+  /** The release name ends in a dangerous extension (SPEC §5); shown flagged in red. */
+  dangerous: boolean;
+}
+
+export interface FailedSource {
+  indexerId: string;
+  name: string;
+  /** What went wrong and what to do next. */
+  reason: string;
+}
+
+export interface ReleaseSearchResult {
+  items: Release[];
+  /** The indexers that failed, with the reason; empty when every one answered. */
+  failedSources: FailedSource[];
+}
+
 /**
  * A title in the metadata provider's catalog.
  */

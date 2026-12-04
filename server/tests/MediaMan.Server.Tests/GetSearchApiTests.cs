@@ -1,0 +1,185 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using MediaMan.Core.Modules;
+using MediaMan.Fakes;
+using MediaMan.Server.Releases;
+using MediaMan.Server.Tests.Conformance;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MediaMan.Server.Tests;
+
+/// <summary>The "Get" search (SPEC §7.6) over Torznab feeds on <see cref="FakeIndexerHttp"/> and <see cref="FakeMetadataProvider"/>.</summary>
+public sealed class GetSearchApiTests : IAsyncDisposable
+{
+    private const string Matrix = "tmdb:movie/603";
+    private const string BreakingBad = "tmdb:tv/1396";
+
+    private readonly FakeMetadataProvider _provider = new();
+    private readonly MediaManFactory _factory;
+
+    public GetSearchApiTests()
+    {
+        _factory = new MediaManFactory { ConfigureServices = s => s.AddSingleton<IMetadataProvider>(_provider) };
+        _factory.IndexerHttp.Serve("t=caps", "torznab-caps.xml");
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ValueTask DisposeAsync() => _factory.DisposeAsync();
+
+    [Fact]
+    public async Task A_movie_search_keeps_the_title_classifies_flags_and_ranks_by_chips_then_seeders()
+    {
+        using var client = await _factory.CreateSignedInClientAsync(Ct);
+        await AddFeedAsync(client, "One", "one.test");
+        _factory.IndexerHttp.Serve("one.test/api?t=movie", "torznab-get-movie.xml");
+
+        var result = await SearchAsync(client, new
+        {
+            titleRef = Matrix,
+            filter = new { resolutions = Of("1080p"), languages = Of("de") },
+        });
+
+        var items = result.GetProperty("items").EnumerateArray().ToList();
+        items.Select(i => i.GetProperty("title").GetString()).Should().Equal(
+            "The Matrix 1999 1080p WEB GERMAN",
+            "The.Matrix.1999.1080p.WEB.mkv.exe",
+            "The Matrix 1999 1080p BluRay x264",
+            "The.Matrix.1999.2160p.UHD.BluRay.x265.HDR-GRP");
+        items.Select(i => i.GetProperty("chipMatches").GetInt32()).Should().Equal(2, 1, 1, 0);
+        items.Select(i => i.GetProperty("dangerous").GetBoolean()).Should().Equal(false, true, false, false);
+        items.Select(i => i.GetProperty("indexerName").GetString()).Should().AllBe("One");
+        items.Select(i => i.GetProperty("id").GetString()).Should().OnlyHaveUniqueItems();
+
+        // 136 minutes: 10 GB at 1080p is 4.4 GB/h (High), 60 GB at 2160p 26.5 GB/h (Max), 3 GB at 1080p 1.3 GB/h (Low).
+        var quality = items.ToDictionary(i => i.GetProperty("title").GetString()!, i => i.GetProperty("quality"));
+        quality["The Matrix 1999 1080p BluRay x264"].GetProperty("bitrateTier").GetString().Should().Be("high");
+        quality["The.Matrix.1999.2160p.UHD.BluRay.x265.HDR-GRP"].GetProperty("bitrateTier").GetString().Should().Be("max");
+        quality["The.Matrix.1999.2160p.UHD.BluRay.x265.HDR-GRP"].GetProperty("dynamicRange").GetString().Should().Be("hdr");
+        quality["The.Matrix.1999.2160p.UHD.BluRay.x265.HDR-GRP"].GetProperty("resolution").GetString().Should().Be("2160p");
+        quality["The Matrix 1999 1080p WEB GERMAN"].GetProperty("bitrateTier").GetString().Should().Be("low");
+        quality["The Matrix 1999 1080p WEB GERMAN"].GetProperty("languages").EnumerateArray().Select(l => l.GetString()).Should().Equal("de");
+        result.GetProperty("failedSources").EnumerateArray().Should().BeEmpty();
+
+        _factory.IndexerHttp.Requests.Should().Contain(r => r.Url.Query.Contains("t=movie", StringComparison.Ordinal)
+            && r.Url.Query.Contains("tmdbid=603", StringComparison.Ordinal) && r.Url.Query.Contains("cat=2000", StringComparison.Ordinal));
+
+        // The ids stay findable for a download to start from them.
+        var cache = _factory.Services.GetRequiredService<ReleaseCache>();
+        var cached = cache.Get(items[0].GetProperty("id").GetString()!);
+        cached!.Release.Title.Should().Be("The Matrix 1999 1080p WEB GERMAN");
+        cached.Release.MagnetUri.Should().Contain("cccccccc");
+        cached.TitleRef.ToString().Should().Be(Matrix);
+    }
+
+    [Fact]
+    public async Task Failing_indexers_are_listed_with_their_reason_and_the_others_still_answer()
+    {
+        using var client = await _factory.CreateSignedInClientAsync(Ct);
+        await AddFeedAsync(client, "One", "one.test");
+        await AddFeedAsync(client, "Slow", "slow.test");
+        await AddFeedAsync(client, "Down", "down.test");
+        var off = await AddFeedAsync(client, "Off", "off.test");
+        using (var disabled = await client.PatchAsJsonAsync($"/indexers/{off}", new { enabled = false }, Ct))
+        {
+            disabled.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        _factory.IndexerHttp.Serve("one.test/api?t=movie", "torznab-get-movie.xml")
+            .Serve("off.test/api?t=movie", "torznab-get-movie.xml")
+            .TimeOut("slow.test/api?t=movie")
+            .Unreachable("down.test/api?t=movie");
+
+        var result = await SearchAsync(client, new { titleRef = Matrix });
+
+        result.GetProperty("items").GetArrayLength().Should().Be(4);
+        var failed = result.GetProperty("failedSources").EnumerateArray()
+            .ToDictionary(f => f.GetProperty("name").GetString()!, f => f.GetProperty("reason").GetString()!);
+        failed.Keys.Should().BeEquivalentTo(["Slow", "Down"]);
+        failed["Slow"].Should().Contain("didn't answer");
+        failed["Down"].Should().Contain("couldn't be reached");
+        failed.Values.Should().NotContain(r => r.Contains("the key", StringComparison.Ordinal));
+        _factory.IndexerHttp.Requests.Should().NotContain(r => r.Url.Host == "off.test");
+    }
+
+    [Fact]
+    public async Task A_show_search_keeps_the_season_pack_and_the_chosen_episodes()
+    {
+        using var client = await _factory.CreateSignedInClientAsync(Ct);
+        await AddFeedAsync(client, "One", "one.test");
+        _factory.IndexerHttp.Serve("one.test/api?t=tvsearch", "torznab-get-show.xml");
+
+        var episode = await SearchAsync(client, new { titleRef = BreakingBad, season = 1, episodes = Of(2) });
+        var items = episode.GetProperty("items").EnumerateArray().ToList();
+        items.Select(i => i.GetProperty("title").GetString()).Should().Equal("Breaking.Bad.S01E02.720p.WEB", "Breaking.Bad.S01.1080p.BluRay.x264");
+        items[0].GetProperty("episodes").EnumerateArray().Select(e => e.GetInt32()).Should().Equal(2);
+        items[1].TryGetProperty("episodes", out _).Should().BeFalse();
+        // 47-minute episodes: one at 0.5 GB is 0.64 GB/h (Low); the 7-episode pack at 20 GB is 3.6 GB/h (Medium).
+        items.Select(i => i.GetProperty("quality").GetProperty("bitrateTier").GetString()).Should().Equal("low", "medium");
+        _factory.IndexerHttp.Requests.Should().Contain(r => r.Url.Query.Contains("season=1", StringComparison.Ordinal)
+            && r.Url.Query.Contains("ep=2", StringComparison.Ordinal) && r.Url.Query.Contains("tvdbid=81189", StringComparison.Ordinal));
+
+        var season = await SearchAsync(client, new { titleRef = BreakingBad, season = 1 });
+        season.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("title").GetString())
+            .Should().Equal("Breaking.Bad.S01.1080p.BluRay.x264");
+    }
+
+    [Fact]
+    public async Task Requests_that_dont_fit_the_title_or_the_contract_are_refused_by_field()
+    {
+        using var client = await _factory.CreateSignedInClientAsync(Ct);
+
+        (await InvalidAsync(client, new { titleRef = Matrix, season = 1 })).Should().Equal("season");
+        (await InvalidAsync(client, new { titleRef = BreakingBad })).Should().Equal("season");
+        (await InvalidAsync(client, new { titleRef = BreakingBad, episodes = Of(1) })).Should().Equal("episodes");
+        (await InvalidAsync(client, new { titleRef = Matrix, filter = new { resolutions = Of("480p") } })).Should().Equal("filter.resolutions");
+        (await InvalidAsync(client, new { titleRef = Matrix, filter = new { languages = Of("xx") } })).Should().Equal("filter.languages");
+
+        using var notCatalog = await client.PostAsJsonAsync("/catalog/releases", new { titleRef = "not a ref" }, Ct);
+        notCatalog.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await ContractDocument.Instance.AssertConformsAsync(notCatalog, Ct);
+        (await notCatalog.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().Should().Be("catalog.invalid");
+
+        using var unknown = await client.PostAsJsonAsync("/catalog/releases", new { titleRef = "tmdb:movie/999999999" }, Ct);
+        unknown.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await ContractDocument.Instance.AssertConformsAsync(unknown, Ct);
+
+        _provider.FailNext(FakeProviderError.Timeout);
+        using var down = await client.PostAsJsonAsync("/catalog/releases", new { titleRef = Matrix }, Ct);
+        down.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        await ContractDocument.Instance.AssertConformsAsync(down, Ct);
+    }
+
+    private static List<T> Of<T>(params T[] items) => [.. items];
+
+    private static async Task<Guid> AddFeedAsync(HttpClient client, string name, string host)
+    {
+        using var created = await client.PostAsJsonAsync("/indexers", new
+        {
+            name,
+            type = "torznab",
+            settings = new Dictionary<string, string> { ["url"] = $"http://{host}/", ["apikey"] = "the key" },
+        }, Ct);
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        return (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+    }
+
+    private static async Task<JsonElement> SearchAsync(HttpClient client, object body)
+    {
+        using var response = await client.PostAsJsonAsync("/catalog/releases", body, Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+    }
+
+    private static async Task<IEnumerable<string>> InvalidAsync(HttpClient client, object body)
+    {
+        using var response = await client.PostAsJsonAsync("/catalog/releases", body, Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        problem.GetProperty("code").GetString().Should().Be("releases.invalid");
+        return problem.GetProperty("errors").EnumerateObject().Select(p => p.Name).ToList();
+    }
+}

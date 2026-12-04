@@ -1617,6 +1617,55 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
 
+  /catalog/releases:
+    post:
+      operationId: searchReleases
+      summary: Searches every enabled indexer for a catalog title's releases, matched, classified and ranked, for "Get" (SPEC §7.6).
+      description: |
+        Searches every enabled indexer in parallel, each for at most 15 s. Releases whose name doesn't match the title,
+        or the season or episodes asked for, are left out; a season pack counts for its episodes. Each release carries
+        its quality (bitrate tier = size ÷ runtime against the tier table, SPEC §8) and how many of the `filter` chips
+        it matches. Results are ranked by chip matches, then seeders. A release whose name ends in a dangerous
+        extension (SPEC §5) is flagged. Indexers that fail are listed in `failedSources` with the reason, and the others'
+        results still come back. A result's `id` stays valid for 30 minutes, to start a download from it.
+      tags: [downloads]
+      x-permission: downloads.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseSearchRequest'
+      responses:
+        '200':
+          description: The matching releases, best first; `items` may be empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseSearchResult'
+        '400':
+          description: |
+            The request is invalid (`releases.invalid`, with `errors` per field), e.g. a season for a movie or no season
+            for a show, or `titleRef` isn't a provider id (`catalog.invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: The metadata provider doesn't know this title (`catalog.not_found`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: The metadata provider didn't answer (`metadata.unavailable`); try again in a moment.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
   /media-files/{mediaFileId}/match:
     put:
       operationId: relinkMediaFile
@@ -3806,6 +3855,195 @@ components:
           type: integer
         posterUrl:
           type: string
+
+    ReleaseSearchRequest:
+      type: object
+      description: What to search for. A movie takes no season; a show takes a season, and optionally chosen episodes of it.
+      required: [titleRef]
+      additionalProperties: false
+      properties:
+        titleRef:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The title's provider id as `provider:value`, e.g. `tmdb:tv/1396` (ADR 0006).
+        season:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          description: A show's season. Without `episodes`, only whole-season packs match.
+        episodes:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          description: Chosen episodes of `season`; a release with any of them, or the season pack, matches.
+          items:
+            type: integer
+            minimum: 1
+            maximum: 10000
+        filter:
+          $ref: '#/components/schemas/QualityFilter'
+
+    QualityFilter:
+      type: object
+      description: The quality chips (SPEC §8 quality). Each list is one chip group; an empty or absent list means any value.
+      additionalProperties: false
+      properties:
+        resolutions:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/ReleaseResolution'
+        dynamicRanges:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/DynamicRange'
+        bitrateTiers:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/BitrateTier'
+        codecs:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 40
+          description: Codecs as releases name them in `ReleaseQuality.codec`, e.g. `x265`.
+        sources:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 40
+          description: Sources as in `ReleaseQuality.source`, e.g. `BluRay`.
+        audio:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 40
+          description: Audio formats as in `ReleaseQuality.audio`.
+        languages:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/LanguageCode'
+
+    ReleaseResolution:
+      type: string
+      enum: [720p, 1080p, 1440p, 2160p]
+
+    DynamicRange:
+      type: string
+      enum: [sdr, hdr, dolbyVision]
+
+    BitrateTier:
+      type: string
+      description: Size ÷ runtime against the per-resolution tier table (SPEC §8 quality).
+      enum: [low, medium, high, max]
+
+    ReleaseSearchResult:
+      type: object
+      required: [items, failedSources]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Release'
+        failedSources:
+          type: array
+          description: The indexers that failed, with the reason; empty when every one answered.
+          items:
+            $ref: '#/components/schemas/FailedSource'
+
+    Release:
+      type: object
+      description: A torrent release found by an indexer.
+      required: [id, indexerId, indexerName, title, sizeBytes, seeders, leechers, quality, chipMatches, dangerous]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: Identifies this result for 30 minutes, to start a download from it.
+        indexerId:
+          type: string
+          format: uuid
+        indexerName:
+          type: string
+        title:
+          type: string
+          description: The release name as the indexer gives it.
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+        seeders:
+          type: integer
+          minimum: 0
+        leechers:
+          type: integer
+          minimum: 0
+        publishDate:
+          type: string
+          format: date-time
+        season:
+          type: integer
+          description: The season the release name gives, for a show.
+        episodes:
+          type: array
+          description: The episodes the release name gives; absent for a season pack or a movie.
+          items:
+            type: integer
+        quality:
+          $ref: '#/components/schemas/ReleaseQuality'
+        chipMatches:
+          type: integer
+          minimum: 0
+          description: How many of the request's chip groups this release matches.
+        dangerous:
+          type: boolean
+          description: The release name ends in a dangerous extension (SPEC §5); shown flagged in red.
+
+    ReleaseQuality:
+      type: object
+      description: A release's quality chips, derived from its name, size and the title's runtime.
+      required: [dynamicRange, languages]
+      additionalProperties: false
+      properties:
+        resolution:
+          $ref: '#/components/schemas/ReleaseResolution'
+        dynamicRange:
+          $ref: '#/components/schemas/DynamicRange'
+        bitrateTier:
+          $ref: '#/components/schemas/BitrateTier'
+        codec:
+          type: string
+        source:
+          type: string
+        audio:
+          type: string
+        languages:
+          type: array
+          description: Spoken languages the release name tags.
+          items:
+            $ref: '#/components/schemas/LanguageCode'
+
+    FailedSource:
+      type: object
+      required: [indexerId, name, reason]
+      additionalProperties: false
+      properties:
+        indexerId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        reason:
+          type: string
+          description: What went wrong and what to do next.
 
     CatalogSearchResult:
       type: object

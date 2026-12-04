@@ -1,0 +1,184 @@
+using MediaMan.Core;
+using MediaMan.Core.Domain;
+using MediaMan.Library.Matching;
+using MediaMan.Server.Endpoints;
+using MediaMan.Server.Hosting;
+using MediaMan.Server.LibraryApi;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace MediaMan.Server.Releases;
+
+public sealed record QualityFilterDto(
+    string[]? Resolutions = null,
+    string[]? DynamicRanges = null,
+    string[]? BitrateTiers = null,
+    string[]? Codecs = null,
+    string[]? Sources = null,
+    string[]? Audio = null,
+    string[]? Languages = null);
+
+public sealed record ReleaseSearchRequest(string? TitleRef, int? Season = null, int[]? Episodes = null, QualityFilterDto? Filter = null)
+{
+    public const int MaxEpisodes = 100;
+    public const int MaxChips = 20;
+    public const int MaxChipLength = 40;
+
+    /// <summary>The search, or the problems keyed by field (the contract's bounds).</summary>
+    public (GetSearch? Search, Dictionary<string, string[]> Errors) Validate()
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(TitleRef) || TitleRef.Length > CatalogEndpoints.MaxQueryLength)
+        {
+            errors["titleRef"] = ["Give the title's catalog id, e.g. tmdb:movie/603, from a catalog search."];
+        }
+
+        if (Season is < 0 or > 1000)
+        {
+            errors["season"] = ["A season is a number from 0 (specials) to 1000."];
+        }
+
+        var episodes = Episodes ?? [];
+        if (episodes.Length > 0 && Season is null)
+        {
+            errors["episodes"] = ["Episodes need their season. Pick the season too."];
+        }
+        else if (episodes.Length > MaxEpisodes || episodes.Any(e => e is < 1 or > 10000) || episodes.Distinct().Count() != episodes.Length)
+        {
+            errors["episodes"] = [$"Pick up to {MaxEpisodes} different episode numbers, each 1 or more."];
+        }
+
+        var f = Filter ?? new QualityFilterDto();
+        var filter = new QualityFilter
+        {
+            Resolutions = Chips<Resolution>(f.Resolutions, "filter.resolutions", TryResolution),
+            DynamicRanges = Chips<DynamicRange>(f.DynamicRanges, "filter.dynamicRanges", Wire.TryParse),
+            BitrateTiers = Chips<BitrateTier>(f.BitrateTiers, "filter.bitrateTiers", Wire.TryParse),
+            Codecs = Chips<string>(f.Codecs, "filter.codecs", Text),
+            Sources = Chips<string>(f.Sources, "filter.sources", Text),
+            Audio = Chips<string>(f.Audio, "filter.audio", Text),
+            Languages = Chips<string>(f.Languages, "filter.languages", (string? v, out string r) => Languages.IsKnown(r = v ?? "")),
+        };
+        return errors.Count > 0 ? (null, errors) : (new GetSearch(TitleRef!.Trim(), Season, episodes, filter), errors);
+
+        IReadOnlyList<T> Chips<T>(string[]? values, string field, TryParse<T> parse)
+        {
+            var parsed = new List<T>();
+            foreach (var value in values ?? [])
+            {
+                if (values!.Length > MaxChips || !parse(value, out var chip))
+                {
+                    errors[field] = [$"'{Shorten(value)}' isn't one of this chip group's values; pick from the chips shown (at most {MaxChips})."];
+                    return [];
+                }
+
+                parsed.Add(chip);
+            }
+
+            return parsed;
+        }
+
+        static bool Text(string? value, out string result) =>
+            !string.IsNullOrWhiteSpace(result = value?.Trim() ?? "") && result.Length <= MaxChipLength;
+    }
+
+    private delegate bool TryParse<T>(string? value, out T result);
+
+    private static bool TryResolution(string? value, out Resolution result)
+    {
+        foreach (var candidate in Enum.GetValues<Resolution>())
+        {
+            if (LibraryQueries.ResolutionName(candidate) == value)
+            {
+                result = candidate;
+                return true;
+            }
+        }
+
+        result = default;
+        return false;
+    }
+
+    private static string Shorten(string? value) => value is null ? "" : value.Length > MaxChipLength ? value[..MaxChipLength] + "…" : value;
+}
+
+public sealed record ReleaseQualityDto(
+    string? Resolution, string DynamicRange, string? BitrateTier, string? Codec, string? Source, string? Audio, IReadOnlyList<string> Languages);
+
+public sealed record ReleaseDto(
+    string Id,
+    Guid IndexerId,
+    string IndexerName,
+    string Title,
+    long SizeBytes,
+    int Seeders,
+    int Leechers,
+    DateTimeOffset? PublishDate,
+    int? Season,
+    IReadOnlyList<int>? Episodes,
+    ReleaseQualityDto Quality,
+    int ChipMatches,
+    bool Dangerous);
+
+public sealed record ReleaseSearchResult(IReadOnlyList<ReleaseDto> Items, IReadOnlyList<FailedSource> FailedSources);
+
+/// <summary>The "Get" search (SPEC §7.6) over <see cref="GetSearchService"/>.</summary>
+public static class GetEndpoints
+{
+    public static IEndpointRouteBuilder MapGetEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/catalog/releases", SearchAsync).RequiresPermission(Permissions.DownloadsCreate);
+        return app;
+    }
+
+    private static async Task<Results<Ok<ReleaseSearchResult>, ValidationProblem, ProblemHttpResult>> SearchAsync(
+        ReleaseSearchRequest request, GetSearchService service, CancellationToken ct)
+    {
+        var (search, errors) = request.Validate();
+        if (search is null)
+        {
+            return Invalid(errors);
+        }
+
+        var outcome = await service.SearchAsync(search, ct);
+        switch (outcome.Status)
+        {
+            case CatalogTitleStatus.Invalid:
+                return Problems.Result(StatusCodes.Status400BadRequest, "catalog.invalid", "This isn't a catalog title.",
+                    "The request doesn't carry a title id from the metadata provider.", "Search for the title and open it from the results.");
+            case CatalogTitleStatus.NotFound:
+                return Problems.Result(StatusCodes.Status404NotFound, "catalog.not_found", "Title not found.",
+                    "The metadata provider doesn't know this title; it may have been removed.", "Search for the title again.");
+            case CatalogTitleStatus.Unavailable:
+                return MatchEndpoints.MetadataUnavailable();
+        }
+
+        if (outcome.Errors is { } fieldErrors)
+        {
+            return Invalid(fieldErrors);
+        }
+
+        return TypedResults.Ok(new ReleaseSearchResult([.. outcome.Releases.Select(ToDto)], outcome.FailedSources));
+    }
+
+    private static ReleaseDto ToDto(FoundRelease f)
+    {
+        var r = f.Release;
+        var q = r.Quality!;
+        return new ReleaseDto(
+            f.Id, f.IndexerId, f.IndexerName, r.Title, Math.Max(0, r.SizeBytes), Math.Max(0, r.Seeders), Math.Max(0, r.Leechers), r.PublishDate,
+            r.Parsed.Season, r.Parsed.Episodes.Count > 0 ? r.Parsed.Episodes : null,
+            new ReleaseQualityDto(
+                LibraryQueries.ResolutionName(q.Resolution), Wire.Name(q.DynamicRange), q.BitrateTier is { } t ? Wire.Name(t) : null,
+                q.Codec, q.Source, q.Audio, [.. q.Languages.Where(Languages.IsKnown)]),
+            f.ChipMatches,
+            f.Dangerous);
+    }
+
+    private static ValidationProblem Invalid(Dictionary<string, string[]> errors) =>
+        TypedResults.ValidationProblem(errors, "The search can't run as asked.", title: "Check the search.",
+            extensions: new Dictionary<string, object?>
+            {
+                [Problems.CodeKey] = "releases.invalid",
+                [Problems.ActionKey] = "Fix the highlighted choices, then search again.",
+            });
+}

@@ -52,8 +52,10 @@ import {
 } from '@faker-js/faker';
 
 import {
+  BitrateTier,
   ContentType,
   DownloadState,
+  DynamicRange,
   FilePriority,
   HomeRowKind,
   LanguageCode,
@@ -61,6 +63,7 @@ import {
   MediaFileStatus,
   Permission,
   ProfileAvatar,
+  ReleaseResolution,
   ServerMode,
   TitleKind,
   VpnMode
@@ -94,6 +97,7 @@ import type {
   PlaybackSession,
   Profile,
   ProfileList,
+  ReleaseSearchResult,
   ServerModeState,
   SignInOptions,
   TitleDetail,
@@ -220,6 +224,8 @@ export const getListAttentionFilesResponseMock = (overrideResponse: Partial<Extr
 export const getSearchCatalogResponseMock = (overrideResponse: Partial<Extract<CatalogSearchResult, object>> = {}): CatalogSearchResult => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({titleRef: faker.string.alpha({length: {min: 10, max: 20}}), kind: faker.helpers.arrayElement(Object.values(TitleKind)), name: faker.string.alpha({length: {min: 10, max: 20}}), year: faker.helpers.arrayElement([faker.number.int(), undefined]), overview: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), posterUrl: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), libraryTitleId: faker.helpers.arrayElement([faker.string.uuid(), undefined])})), ...overrideResponse})
 
 export const getGetCatalogTitleResponseMock = (overrideResponse: Partial<Extract<CatalogTitleDetail, object>> = {}): CatalogTitleDetail => ({titleRef: faker.string.alpha({length: {min: 10, max: 20}}), kind: faker.helpers.arrayElement(Object.values(TitleKind)), name: faker.string.alpha({length: {min: 10, max: 20}}), year: faker.helpers.arrayElement([faker.number.int(), undefined]), overview: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), genres: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.string.alpha({length: {min: 10, max: 20}}))), rating: faker.helpers.arrayElement([faker.number.float({fractionDigits: 2}), undefined]), runtimeMinutes: faker.helpers.arrayElement([faker.number.int(), undefined]), posterUrl: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), backdropUrl: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), seasons: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({number: faker.number.int(), name: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), episodeCount: faker.number.int()})), undefined]), libraryTitleId: faker.helpers.arrayElement([faker.string.uuid(), undefined]), ...overrideResponse})
+
+export const getSearchReleasesResponseMock = (overrideResponse: Partial<Extract<ReleaseSearchResult, object>> = {}): ReleaseSearchResult => ({items: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({id: faker.string.alpha({length: {min: 10, max: 20}}), indexerId: faker.string.uuid(), indexerName: faker.string.alpha({length: {min: 10, max: 20}}), title: faker.string.alpha({length: {min: 10, max: 20}}), sizeBytes: faker.number.int({min: 0}), seeders: faker.number.int({min: 0}), leechers: faker.number.int({min: 0}), publishDate: faker.helpers.arrayElement([faker.date.past().toISOString().slice(0, 19) + 'Z', undefined]), season: faker.helpers.arrayElement([faker.number.int(), undefined]), episodes: faker.helpers.arrayElement([Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => (faker.number.int())), undefined]), quality: {resolution: faker.helpers.arrayElement([faker.helpers.arrayElement(Object.values(ReleaseResolution)), undefined]), dynamicRange: faker.helpers.arrayElement(Object.values(DynamicRange)), bitrateTier: faker.helpers.arrayElement([faker.helpers.arrayElement(Object.values(BitrateTier)), undefined]), codec: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), source: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), audio: faker.helpers.arrayElement([faker.string.alpha({length: {min: 10, max: 20}}), undefined]), languages: faker.helpers.arrayElements(Object.values(LanguageCode))}, chipMatches: faker.number.int({min: 0}), dangerous: faker.datatype.boolean()})), failedSources: Array.from({ length: faker.number.int({min: 1, max: 10}) }, (_, i) => i + 1).map(() => ({indexerId: faker.string.uuid(), name: faker.string.alpha({length: {min: 10, max: 20}}), reason: faker.string.alpha({length: {min: 10, max: 20}})})), ...overrideResponse})
 
 export const getRelinkMediaFileResponseMock = (overrideResponse: Partial<Extract<MediaFileMatch, object>> = {}): MediaFileMatch => ({mediaFileId: faker.string.uuid(), titleId: faker.string.uuid(), status: faker.helpers.arrayElement(Object.values(MediaFileStatus)), ...overrideResponse})
 
