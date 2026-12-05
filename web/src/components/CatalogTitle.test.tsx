@@ -16,7 +16,7 @@ describe('Catalog title page', () => {
     expect(screen.getByText('Not in your library.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Open in your library' })).not.toBeInTheDocument();
     const seasons = within(screen.getByRole('list', { name: 'Seasons' })).getAllByRole('listitem');
-    expect(seasons.map((s) => s.textContent)).toEqual(['Specials2 episodes', 'Season 16 episodes', 'Series Two6 episodes']);
+    expect(seasons.map((s) => s.textContent)).toEqual(['Specials2 episodes', 'Season 16 episodes', 'Series Two6 episodes', 'Season 33 episodes']);
   });
 
   it('links a title in the library to its library page', async () => {

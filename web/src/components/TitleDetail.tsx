@@ -1,20 +1,32 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
   getGetTitleQueryKey,
   useClearPreferredVersion,
+  useGetCatalogTitle,
   useGetTitle,
   useSetPreferredVersion,
 } from '../api/mediaman';
-import type { Episode, MediaVersion, Season, TitleDetail as Title, VersionPreference } from '../api/mediaman.schemas';
+import type {
+  CatalogCollection,
+  CatalogCollectionPart,
+  CatalogTitleDetail,
+  Episode,
+  MediaVersion,
+  Season,
+  TitleDetail as Title,
+  VersionPreference,
+} from '../api/mediaman.schemas';
+import { hasPermission, useAccount } from '../lib/account';
 import { useRefetchAfterPlayback } from '../lib/desktopPlayback';
 import { heroTint } from '../lib/heroTint';
 import { ApiError, artworkSrc } from '../lib/http';
 import { formatDuration, formatSize, versionTags } from '../lib/mediaFormat';
 import type { FixMatchFile } from '../lib/fixMatch';
 import { BackButton } from './BackButton';
-import { FixMatchDialog } from './FixMatchDialog';
+import { FixMatchDialog, PickPoster } from './FixMatchDialog';
+import { GetDialog, type GetTarget } from './GetDialog';
 import { PlayButton, type PlayTarget } from './PlayButton';
 import { WatchedButton } from './WatchedButton';
 import { Chip, LoadError } from './TitleParts';
@@ -44,6 +56,35 @@ function withFiles(episodes: Episode[]): Episode[] {
 function hasFiles(episodes: Episode[]): boolean {
   return withFiles(episodes).length > 0;
 }
+
+/** What a Get on this page is for: an episode, a season, or another movie (SPEC §7.6, §11). */
+interface GetScope {
+  title?: GetTarget;
+  season?: number;
+  episodes?: number[];
+}
+/** Opens the Get dialog; undefined when the profile can't download or the catalog didn't load. */
+type OnGet = ((scope: GetScope) => void) | undefined;
+
+/** The library's seasons plus the catalog's seasons with none of their episodes in the library, each episode missing. */
+function withCatalogSeasons(seasons: Season[], catalog: CatalogTitleDetail | undefined): Season[] {
+  const known = new Set(seasons.map((s) => s.number));
+  const missing = (catalog?.seasons ?? [])
+    .filter((c) => !known.has(c.number))
+    .map((c) => ({
+      id: `catalog-season-${String(c.number)}`,
+      number: c.number,
+      episodes: Array.from({ length: c.episodeCount }, (_, i) => ({
+        id: `catalog-${String(c.number)}-${String(i + 1)}`,
+        number: i + 1,
+        versions: [],
+        watched: false,
+      })),
+    }));
+  return [...seasons, ...missing];
+}
+
+const missingBadge = 'rounded-card border border-highlight px-2 py-0.5 text-xs text-highlight';
 
 /** A season counts as watched when every episode with a file is, as the server counts a show. */
 function seasonWatched(episodes: Episode[]): boolean {
@@ -177,7 +218,7 @@ function formatAirDate(date: string): string {
   return Number.isNaN(parsed.getTime()) ? date : parsed.toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 }
 
-function EpisodeList({ season, choice }: { season: Season; choice: VersionChoice }) {
+function EpisodeList({ season, choice, onGet }: { season: Season; choice: VersionChoice; onGet: OnGet }) {
   const shared = episodesByFile(season.episodes);
   if (season.episodes.length === 0) {
     return <p className="text-fg-muted">No episodes are listed for this season yet.</p>;
@@ -209,7 +250,21 @@ function EpisodeList({ season, choice }: { season: Season; choice: VersionChoice
               )}
               {episode.overview !== undefined && <p className="text-fg-muted">{episode.overview}</p>}
               {episode.versions.length === 0 ? (
-                <p className="text-sm text-fg-muted">Not in library</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className={missingBadge}>Missing</span>
+                  {onGet && (
+                    <button
+                      type="button"
+                      aria-label={`Get ${name}`}
+                      onClick={() => {
+                        onGet({ season: season.number, episodes: [episode.number] });
+                      }}
+                      className={`${buttonClass} bg-highlight px-3 py-1 text-sm text-bg`}
+                    >
+                      Get
+                    </button>
+                  )}
+                </div>
               ) : (
                 <VersionList
                   versions={episode.versions}
@@ -239,7 +294,17 @@ function EpisodeList({ season, choice }: { season: Season; choice: VersionChoice
 }
 
 /** Season tabs (WAI-ARIA tabs: arrow keys, Home and End move between seasons). */
-function SeasonTabs({ titleId, seasons, choice }: { titleId: string; seasons: Season[]; choice: VersionChoice }) {
+function SeasonTabs({
+  titleId,
+  seasons,
+  choice,
+  onGet,
+}: {
+  titleId: string;
+  seasons: Season[];
+  choice: VersionChoice;
+  onGet: OnGet;
+}) {
   const ordered = orderSeasons(seasons);
   const [selectedId, setSelectedId] = useState(ordered[0]?.id);
   const tabs = useRef(new Map<string, HTMLButtonElement>());
@@ -300,7 +365,7 @@ function SeasonTabs({ titleId, seasons, choice }: { titleId: string; seasons: Se
       </div>
       <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-tab-${selected.id}`} tabIndex={0}>
         {selected.overview !== undefined && <p className="mb-6 max-w-3xl text-fg-muted">{selected.overview}</p>}
-        {hasFiles(selected.episodes) && (
+        {hasFiles(selected.episodes) ? (
           <div className="mb-6">
             <WatchedButton
               target={{ titleId, seasonNumber: selected.number }}
@@ -308,8 +373,22 @@ function SeasonTabs({ titleId, seasons, choice }: { titleId: string; seasons: Se
               name={seasonLabel(selected)}
             />
           </div>
+        ) : (
+          onGet && (
+            <div className="mb-6">
+              <button
+                type="button"
+                onClick={() => {
+                  onGet({ season: selected.number });
+                }}
+                className={`${buttonClass} bg-highlight text-bg`}
+              >
+                Get {seasonLabel(selected)}
+              </button>
+            </div>
+          )
         )}
-        <EpisodeList season={selected} choice={choice} />
+        <EpisodeList season={selected} choice={choice} onGet={onGet} />
       </div>
     </div>
   );
@@ -494,14 +573,83 @@ function VersionChoiceBar({ title, choice }: { title: Title; choice: VersionChoi
   );
 }
 
+/** Another movie of the collection that is in the library: its page, and Play when a file can play. */
+function LibraryPart({ part, libraryTitleId }: { part: CatalogCollectionPart; libraryTitleId: string }) {
+  const playable = useGetTitle(libraryTitleId).data?.playable;
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Link to="/titles/$titleId" params={{ titleId: libraryTitleId }} className="text-highlight underline">
+        Open in your library
+      </Link>
+      {playable && isPlayable(playable.versions) && (
+        <PlayButton
+          playableId={playable.id}
+          target={{ name: part.name, resumeSeconds: playable.resumeSeconds, watched: playable.watched }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A movie's provider collection without the movie itself (SPEC §11): Play for those in the library, Get for the rest. */
+function CollectionSection({ collection, titleRef, onGet }: { collection: CatalogCollection; titleRef: string; onGet: OnGet }) {
+  const others = collection.parts.filter((p) => p.titleRef !== titleRef);
+  if (others.length === 0) return null;
+  return (
+    <section aria-labelledby="collection-heading" className="flex max-w-4xl flex-col gap-3">
+      <h2 id="collection-heading" className="text-xl font-semibold">
+        {collection.name}
+      </h2>
+      <ul aria-label={collection.name} className="flex flex-col gap-3">
+        {others.map((part) => (
+          <li key={part.titleRef} className="flex items-center gap-4 rounded-card bg-surface px-4 py-3 shadow-soft">
+            <PickPoster pick={part} className="w-16" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <p className="font-medium">
+                {part.name}
+                {part.year !== undefined && <span className="text-fg-muted"> ({part.year})</span>}
+              </p>
+              {part.libraryTitleId !== undefined ? (
+                <LibraryPart part={part} libraryTitleId={part.libraryTitleId} />
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className={missingBadge}>Not in your library</span>
+                  {onGet && (
+                    <button
+                      type="button"
+                      aria-label={`Get ${part.name}`}
+                      onClick={() => {
+                        onGet({ title: { titleRef: part.titleRef, kind: 'movie', name: part.name } });
+                      }}
+                      className={`${buttonClass} bg-highlight px-3 py-1 text-sm text-bg`}
+                    >
+                      Get
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * A title's detail page: hero, metadata, and the movie's versions or the show's seasons and episodes, with the version
- * Play uses marked and a picker for it (SPEC §11).
+ * Play uses marked and a picker for it (SPEC §11). The catalog entry adds what the library lacks: seasons with no
+ * files, and a movie's collection, with Get for what's missing (SPEC §7.6). Without it the page shows the library alone.
  */
 export function TitleDetail({ titleId }: { titleId: string }) {
   const title = useGetTitle(titleId);
   const choice = useVersionChoice(titleId);
   useRefetchAfterPlayback(getGetTitleQueryKey(titleId));
+  const tmdb = title.data?.externalIds.tmdb;
+  const catalog = useGetCatalogTitle({ ref: `tmdb:${tmdb ?? ''}` }, { query: { enabled: tmdb !== undefined } }).data;
+  const canGet = hasPermission(useAccount().data, 'downloads.create');
+  const [getScope, setGetScope] = useState<GetScope>();
+  const onGet: OnGet = canGet && catalog !== undefined ? setGetScope : undefined;
 
   if (title.isPending) {
     return (
@@ -550,10 +698,28 @@ export function TitleDetail({ titleId }: { titleId: string }) {
               Episodes
             </h2>
             <VersionChoiceBar title={data} choice={choice} />
-            <SeasonTabs titleId={data.id} seasons={data.seasons ?? []} choice={choice} />
+            <SeasonTabs
+              titleId={data.id}
+              seasons={withCatalogSeasons(data.seasons ?? [], catalog)}
+              choice={choice}
+              onGet={onGet}
+            />
           </section>
         )}
+        {data.kind === 'movie' && catalog?.collection !== undefined && (
+          <CollectionSection collection={catalog.collection} titleRef={catalog.titleRef} onGet={onGet} />
+        )}
       </div>
+      {getScope !== undefined && catalog !== undefined && (
+        <GetDialog
+          title={getScope.title ?? catalog}
+          {...(getScope.season !== undefined && { initialSeason: getScope.season })}
+          {...(getScope.episodes !== undefined && { initialEpisodes: getScope.episodes })}
+          onClose={() => {
+            setGetScope(undefined);
+          }}
+        />
+      )}
     </article>
   );
 }

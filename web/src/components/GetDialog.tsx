@@ -141,7 +141,7 @@ function Scope({
   episodes,
   onChange,
 }: {
-  title: CatalogTitleDetail;
+  title: GetTarget;
   season: number;
   episodes: number[];
   onChange: (season: number, episodes: number[]) => void;
@@ -199,13 +199,29 @@ function Scope({
   );
 }
 
-/** The Get dialog (SPEC §7.6, §11): searches indexers for a catalog title, re-ranks by chips, starts a download. */
-export function GetDialog({ title, onClose }: { title: CatalogTitleDetail; onClose: () => void }) {
+/** What Get needs of a title: a collection part passes only its ref, kind and name. */
+export type GetTarget = Pick<CatalogTitleDetail, 'titleRef' | 'kind' | 'name' | 'seasons'>;
+
+/**
+ * The Get dialog (SPEC §7.6, §11): searches indexers for a catalog title, re-ranks by chips, starts a download.
+ * `initialSeason` and `initialEpisodes` open a show on what a library title page's Get was for.
+ */
+export function GetDialog({
+  title,
+  initialSeason,
+  initialEpisodes = [],
+  onClose,
+}: {
+  title: GetTarget;
+  initialSeason?: number;
+  initialEpisodes?: number[];
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const isShow = title.kind === 'show';
   const firstSeason = title.seasons?.find((s) => s.number > 0)?.number ?? title.seasons?.[0]?.number ?? 1;
-  const [season, setSeason] = useState(firstSeason);
-  const [episodes, setEpisodes] = useState<number[]>([]);
+  const [season, setSeason] = useState(initialSeason ?? firstSeason);
+  const [episodes, setEpisodes] = useState<number[]>(initialEpisodes);
   // Chips start empty (any); pre-filling from the last choice or a saved profile is PLAN 4.12.
   const [filter, setFilter] = useState<QualityFilter>({});
   const [prioritize, setPrioritize] = useState(false);

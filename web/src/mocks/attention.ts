@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import type { AttentionFile, CatalogCandidate, CatalogTitleDetail, MediaFileMatch, MediaFileMatchRequest } from '../api/mediaman.schemas';
+import type { AttentionFile, CatalogCandidate, CatalogCollection, CatalogTitleDetail, MediaFileMatch, MediaFileMatchRequest } from '../api/mediaman.schemas';
 import { mockLibrary } from './libraries';
 
 const problem = (body: Record<string, unknown> & { status: number }) =>
@@ -59,7 +59,19 @@ const titleIds: Record<string, string> = {
 };
 const fallbackTitleId = '01920000-0000-7000-8000-000000000101';
 
-/** A catalog title's detail from `mockCatalog`: genres, and seasons for shows (specials first, as TMDB lists them). */
+/** Dune's collection: Dune is in the library, Part Two isn't (it isn't in `mockCatalog`; a Get on it lists movie releases). */
+export const mockDuneCollection: CatalogCollection = {
+  name: 'Dune Collection',
+  parts: [
+    { titleRef: 'tmdb:movie/438631', name: 'Dune', year: 2021, libraryTitleId: '01920000-0000-7000-8000-000000000102' },
+    { titleRef: 'tmdb:movie/693134', name: 'Dune: Part Two', year: 2024 },
+  ],
+};
+
+/**
+ * A catalog title's detail from `mockCatalog`: genres, seasons for shows (specials first, as TMDB lists them; season 3
+ * has no files in the library), and Dune's collection.
+ */
 export function mockCatalogTitle(ref: string): CatalogTitleDetail | undefined {
   const candidate = mockCatalog.find((c) => c.titleRef === ref);
   if (candidate === undefined) return undefined;
@@ -68,8 +80,15 @@ export function mockCatalogTitle(ref: string): CatalogTitleDetail | undefined {
     genres: candidate.kind === 'movie' ? ['Science Fiction', 'Drama'] : ['Comedy'],
     rating: 7.6,
     ...(candidate.kind === 'movie'
-      ? { runtimeMinutes: 116 }
-      : { seasons: [{ number: 0, episodeCount: 2 }, { number: 1, episodeCount: 6 }, { number: 2, name: 'Series Two', episodeCount: 6 }] }),
+      ? { runtimeMinutes: 116, ...(ref === 'tmdb:movie/438631' && { collection: mockDuneCollection }) }
+      : {
+          seasons: [
+            { number: 0, episodeCount: 2 },
+            { number: 1, episodeCount: 6 },
+            { number: 2, name: 'Series Two', episodeCount: 6 },
+            { number: 3, episodeCount: 3 },
+          ],
+        }),
   };
 }
 

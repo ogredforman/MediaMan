@@ -3,7 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MediaVersion, TitleDetail } from '../api/mediaman.schemas';
+import type { ReleaseSearchRequest } from '../api/mediaman.schemas';
+import { mockCatalogTitle, mockDuneCollection } from '../mocks/attention';
 import { mockTitleDetails, mockTitles, mockVersions } from '../mocks/handlers';
+import { mockSettings } from '../mocks/settings';
 import type { MediamanDesktop } from '../lib/desktop';
 import { apiUrl } from '../lib/http';
 import { server } from '../mocks/node';
@@ -438,8 +441,10 @@ describe('TitleDetail', () => {
   it('shows season tabs with the first regular season selected and specials last', async () => {
     renderApp(`/titles/${office}`);
 
-    const tabs = await screen.findAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Season 1', 'Season 2', 'Specials']);
+    // Season 3 comes from the catalog: it has no files in the library.
+    await screen.findByRole('tab', { name: 'Season 3' });
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Season 1', 'Season 2', 'Season 3', 'Specials']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(tabs[0]).toHaveAttribute('tabindex', '0');
     expect(tabs[1]).toHaveAttribute('tabindex', '-1');
@@ -462,7 +467,8 @@ describe('TitleDetail', () => {
     );
 
     const healthCare = must(within(panel).getByRole('heading', { name: '3. Health Care' }).parentElement);
-    expect(healthCare).toHaveTextContent('Not in library');
+    expect(healthCare).toHaveTextContent('Missing');
+    expect(within(healthCare).queryByRole('button', { name: /^Play/ })).not.toBeInTheDocument();
     expect(panel.querySelector('time[datetime="2005-03-24"]')).not.toBeNull();
     expect(panel.querySelectorAll('img')).toHaveLength(0);
   });
@@ -470,10 +476,10 @@ describe('TitleDetail', () => {
   it('switches seasons by click and by arrow keys', async () => {
     const user = userEvent.setup();
     renderApp(`/titles/${office}`);
-    const tabs = await screen.findAllByRole('tab');
+    await screen.findByRole('tab', { name: 'Season 3' });
 
-    await user.click(must(tabs[1]));
-    expect(screen.getByRole('tabpanel', { name: 'Season 2' })).toHaveTextContent('The Dundies');
+    await user.click(screen.getByRole('tab', { name: 'Season 3' }));
+    expect(screen.getByRole('tabpanel', { name: 'Season 3' })).toHaveTextContent('Episode 3');
 
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Specials' })).toHaveFocus();
@@ -554,5 +560,118 @@ describe("a title's Back button", () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
+  });
+});
+
+describe('TitleDetail Get for what is missing', () => {
+  afterEach(() => {
+    server.events.removeAllListeners();
+  });
+
+  function recordSearches() {
+    const bodies: ReleaseSearchRequest[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'POST' && request.url.endsWith('/catalog/releases')) {
+        void request
+          .clone()
+          .json()
+          .then((b) => bodies.push(b as ReleaseSearchRequest));
+      }
+    });
+    return bodies;
+  }
+
+  it('opens Get on a missing episode, scoped to it', async () => {
+    const searches = recordSearches();
+    const user = userEvent.setup();
+    renderApp(`/titles/${office}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Get Health Care' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('checkbox', { name: 'Episode 3' })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: 'Whole season' })).not.toBeChecked();
+    await within(dialog).findByRole('list', { name: 'Releases' });
+    expect(searches).toEqual([{ titleRef: 'tmdb:tv/2316', season: 1, episodes: [3] }]);
+    // Episodes with a file have no Get.
+    expect(screen.queryByRole('button', { name: 'Get Pilot' })).not.toBeInTheDocument();
+  });
+
+  it("lists a catalog season with no files and gets the whole season or one episode", async () => {
+    const searches = recordSearches();
+    const user = userEvent.setup();
+    renderApp(`/titles/${office}`);
+
+    await user.click(await screen.findByRole('tab', { name: 'Season 3' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Season 3' });
+    const episodes = within(panel).getByRole('list', { name: 'Season 3 episodes' });
+    expect(within(episodes).getAllByText('Missing')).toHaveLength(3);
+    expect(within(panel).getByRole('button', { name: 'Get Episode 2' })).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole('button', { name: 'Get Season 3' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('checkbox', { name: 'Whole season' })).toBeChecked();
+    await within(dialog).findByRole('list', { name: 'Releases' });
+    expect(searches).toEqual([{ titleRef: 'tmdb:tv/2316', season: 3 }]);
+    // A season with files offers Mark watched, not Get season.
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('tab', { name: 'Season 1' }));
+    expect(screen.queryByRole('button', { name: 'Get Season 1' })).not.toBeInTheDocument();
+  });
+
+  it("lists a movie's collection with Play for library movies and Get for the rest", async () => {
+    const searches = recordSearches();
+    server.use(
+      http.get('*/catalog/title', () =>
+        HttpResponse.json({
+          ...mockCatalogTitle('tmdb:movie/438631'),
+          collection: {
+            ...mockDuneCollection,
+            parts: [
+              ...mockDuneCollection.parts,
+              { titleRef: 'tmdb:movie/329865', name: 'Arrival', year: 2016, libraryTitleId: arrival },
+            ],
+          },
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp(`/titles/${dune}`);
+
+    const list = await screen.findByRole('list', { name: 'Dune Collection' });
+    const parts = within(list).getAllByRole('listitem');
+    expect(parts.map((p) => p.querySelector('p')?.textContent)).toEqual(['Dune: Part Two (2024)', 'Arrival (2016)']);
+    const arrivalPart = within(must(parts[1]));
+    expect(arrivalPart.getByRole('link', { name: 'Open in your library' })).toHaveAttribute('href', `/titles/${arrival}`);
+    expect(await arrivalPart.findByRole('button', { name: /Arrival/ })).toBeInTheDocument();
+    expect(arrivalPart.queryByRole('button', { name: 'Get Arrival' })).not.toBeInTheDocument();
+
+    await user.click(within(must(parts[0])).getByRole('button', { name: 'Get Dune: Part Two' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Get Dune: Part Two' });
+    await within(dialog).findByRole('list', { name: 'Releases' });
+    expect(searches).toEqual([{ titleRef: 'tmdb:movie/693134' }]);
+  });
+
+  it('hides Get without downloads.create but still lists what is missing', async () => {
+    mockSettings.setPermissions(['library.view']);
+    renderApp(`/titles/${office}`);
+
+    expect(await screen.findByRole('tab', { name: 'Season 3' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Get/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the library alone when the catalog fails', async () => {
+    server.use(
+      http.get('*/catalog/title', () =>
+        HttpResponse.json(
+          { title: "The catalog didn't answer.", status: 503, code: 'metadata.unavailable', action: 'Try again in a moment.' },
+          { status: 503 },
+        ),
+      ),
+    );
+    renderApp(`/titles/${office}`);
+
+    expect(await screen.findByRole('tab', { name: 'Season 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Season 3' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Get/ })).not.toBeInTheDocument();
   });
 });
