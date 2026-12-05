@@ -1,10 +1,13 @@
 import { Link } from '@tanstack/react-router';
+import { useState } from 'react';
 import { useGetCatalogTitle } from '../api/mediaman';
 import type { CatalogSeason, CatalogTitleDetail } from '../api/mediaman.schemas';
+import { hasPermission, useAccount } from '../lib/account';
 import { heroTint } from '../lib/heroTint';
 import { formatDuration } from '../lib/mediaFormat';
 import { BackButton } from './BackButton';
 import { PickPoster } from './FixMatchDialog';
+import { GetDialog } from './GetDialog';
 import { Chip, LoadError } from './TitleParts';
 import { buttonClass } from './formClasses';
 
@@ -13,6 +16,8 @@ function seasonName(season: CatalogSeason): string {
 }
 
 function Hero({ title }: { title: CatalogTitleDetail }) {
+  const account = useAccount().data;
+  const [getting, setGetting] = useState(false);
   const facts = [
     title.year === undefined ? undefined : String(title.year),
     title.runtimeMinutes === undefined ? undefined : formatDuration(title.runtimeMinutes),
@@ -60,6 +65,27 @@ function Hero({ title }: { title: CatalogTitleDetail }) {
                 Open in your library
               </Link>
             </div>
+          )}
+          {hasPermission(account, 'downloads.create') && (
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  setGetting(true);
+                }}
+                className={`${buttonClass} bg-highlight text-bg`}
+              >
+                Get
+              </button>
+            </div>
+          )}
+          {getting && (
+            <GetDialog
+              title={title}
+              onClose={() => {
+                setGetting(false);
+              }}
+            />
           )}
         </div>
       </div>

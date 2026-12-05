@@ -15,6 +15,7 @@ import { mockDownloads } from './downloads';
 import { mockIndexers } from './indexers';
 import { mockLibraries } from './libraries';
 import { mockProfiles } from './profiles';
+import { releaseHandlers } from './releases';
 import { mockSettings } from './settings';
 import { createMockVersions } from './versions';
 import { createMockWatched } from './watched';
@@ -352,6 +353,7 @@ export const handlers = [
   ...mockAttention.handlers,
   ...mockDownloads.handlers,
   ...mockIndexers.handlers,
+  ...releaseHandlers,
   ...mockVersions.handlers,
   ...mockWatched.handlers,
   getGetHomeMockHandler(() => mockWatched.applyHome(mockHome)),

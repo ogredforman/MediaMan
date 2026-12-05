@@ -8,6 +8,7 @@ import type {
   VpnSettingsRequest,
   VpnStatus,
 } from '../api/mediaman.schemas';
+import { mockReleaseName } from './releases';
 import { mockAccount, mockSettings } from './settings';
 
 const problem = (body: Record<string, unknown> & { status: number }) =>
@@ -194,13 +195,22 @@ export function createDownloadsStore() {
     http.get('*/downloads', () => HttpResponse.json({ items: downloads })),
     http.post('*/downloads', async ({ request }) => {
       const body = (await request.json()) as CreateDownloadRequest;
-      if ((body.magnet === undefined) === (body.torrentFile === undefined)) {
+      const releaseName = body.releaseId === undefined ? undefined : mockReleaseName(body.releaseId);
+      if ([body.magnet, body.torrentFile, body.releaseId].filter((v) => v !== undefined).length !== 1) {
         return problem({
           title: 'Add a magnet link or a .torrent file.',
           status: 400,
           code: 'bad_request',
           action: 'Paste a magnet link, or choose a .torrent file.',
           errors: { magnet: ['Send exactly one of a magnet link and a .torrent file.'] },
+        });
+      }
+      if (body.releaseId !== undefined && releaseName === undefined) {
+        return problem({
+          title: 'That search result has expired.',
+          status: 404,
+          code: 'releases.not_found',
+          action: 'Search again, then choose the release.',
         });
       }
       const hash = body.magnet === undefined ? hashOf(next) : /urn:btih:([0-9a-f]{40})/i.exec(body.magnet)?.[1]?.toLowerCase();
@@ -232,7 +242,7 @@ export function createDownloadsStore() {
       }
       const added = download(next++, {
         infoHash: hash,
-        name: body.magnet === undefined ? 'Uploaded torrent' : 'Magnet link',
+        name: releaseName ?? (body.magnet === undefined ? 'Uploaded torrent' : 'Magnet link'),
         state: body.magnet === undefined ? 'queued' : 'fetchingMetadata',
         targetTitleId: body.targetTitleId,
       });
