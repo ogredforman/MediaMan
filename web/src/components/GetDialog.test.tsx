@@ -172,6 +172,38 @@ describe('Get dialog', () => {
     expect(
       within(dialog).getByText('Check the VPN in Settings → Torrents and VPN, then try again.'),
     ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Search again' })).not.toBeInTheDocument();
+  });
+
+  it('offers to search again when a result has expired', async () => {
+    const searches = recordSearches();
+    server.use(
+      http.post(
+        '*/downloads',
+        () =>
+          HttpResponse.json(
+            {
+              title: 'That release has expired.',
+              status: 404,
+              code: 'releases.not_found',
+              action: 'Search again to see current releases.',
+            },
+            { status: 404 },
+          ),
+        { once: true },
+      ),
+    );
+    const { user, dialog } = await openGet(movie);
+    const get = { name: 'Get The.Arrival.1996.1080p.BluRay.x264-GRP' };
+    await user.click(await within(dialog).findByRole('button', get));
+    expect(await within(dialog).findByText('That release has expired.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Search again' }));
+    await waitFor(() => {
+      expect(searches).toHaveLength(2);
+    });
+    expect(within(dialog).queryByText('That release has expired.')).not.toBeInTheDocument();
+    await user.click(await within(dialog).findByRole('button', get));
+    expect(await within(dialog).findByRole('link', { name: 'Follow it in Downloads' })).toBeInTheDocument();
   });
 
   it('says what went wrong with the search and tries again', async () => {

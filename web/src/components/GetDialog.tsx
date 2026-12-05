@@ -305,7 +305,24 @@ export function GetDialog({ title, onClose }: { title: CatalogTitleDetail; onClo
               </Link>
             </p>
           )}
-          {create.isError && <ProblemAlert error={create.error} />}
+          {create.isError && (
+            <div className="flex flex-col items-start gap-2">
+              <ProblemAlert error={create.error} />
+              {/* The server keeps results for 30 minutes; an older one needs a fresh search. */}
+              {create.error.problem.code === 'releases.not_found' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    create.reset();
+                    void search.refetch();
+                  }}
+                  className={`${buttonClass} bg-bg text-fg`}
+                >
+                  Search again
+                </button>
+              )}
+            </div>
+          )}
           {search.data.items.length === 0 ? (
             <p className="text-fg-muted">
               No releases found. Try another season or episodes, or ask an admin to check the indexers.
