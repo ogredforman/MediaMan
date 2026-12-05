@@ -17,15 +17,26 @@ import { Field, FieldError, type FieldErrors } from './FormField';
 import { buttonClass, inputClass } from './formClasses';
 
 const bounds = ['medium', 'high', 'max'] as const;
-const boundLabels: Record<(typeof bounds)[number], string> = { medium: 'Medium from', high: 'High from', max: 'Max above' };
+type Bound = (typeof bounds)[number];
+const boundLabels: Record<Bound, string> = { medium: 'Medium from', high: 'High from', max: 'Max above' };
+
+// Fields stay text while editing so a cleared field can stay blank; parsed on save.
+type TierDraft = { resolution: BitrateTierRow['resolution'] } & Record<Bound, string>;
+const toDraft = (r: BitrateTierRow): TierDraft => ({
+  resolution: r.resolution,
+  medium: String(r.medium),
+  high: String(r.high),
+  max: String(r.max),
+});
+const parse = (v: string) => (v.trim() === '' ? NaN : Number(v));
 
 function TierTable() {
   const queryClient = useQueryClient();
   const tiers = useGetBitrateTiers();
   const save = useSetBitrateTiers();
-  const [draft, setDraft] = useState<BitrateTierRow[]>();
+  const [draft, setDraft] = useState<TierDraft[]>();
   const [errors, setErrors] = useState<FieldErrors>({});
-  const rows = draft ?? tiers.data?.rows ?? [];
+  const rows = draft ?? tiers.data?.rows.map(toDraft) ?? [];
 
   const send = (next: BitrateTierRow[]) => {
     setErrors({});
@@ -45,7 +56,13 @@ function TierTable() {
 
   const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    send(rows);
+    const parsed = rows.map((r) => ({ resolution: r.resolution, medium: parse(r.medium), high: parse(r.high), max: parse(r.max) }));
+    const blank = parsed.filter((r) => bounds.some((b) => Number.isNaN(r[b])));
+    if (blank.length > 0) {
+      setErrors(Object.fromEntries(blank.map((r) => [`rows.${r.resolution}`, ['Enter a number for each tier']])));
+      return;
+    }
+    send(parsed);
   };
 
   const unshown = save.isError && save.error.problem.errors === undefined ? save.error : undefined;
@@ -111,9 +128,9 @@ function TierRow({
   errors,
   onChange,
 }: {
-  row: BitrateTierRow;
+  row: TierDraft;
   errors: string[] | undefined;
-  onChange: (row: BitrateTierRow) => void;
+  onChange: (row: TierDraft) => void;
 }) {
   return (
     <>
@@ -132,7 +149,7 @@ function TierRow({
               aria-invalid={errors !== undefined}
               value={row[b]}
               onChange={(e) => {
-                onChange({ ...row, [b]: Number(e.target.value) });
+                onChange({ ...row, [b]: e.target.value });
               }}
               className={`${inputClass} w-24`}
             />

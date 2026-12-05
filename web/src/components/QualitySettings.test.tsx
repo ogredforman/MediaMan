@@ -39,6 +39,23 @@ describe('Settings → Quality', () => {
     expect(page.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('keeps a cleared field blank and asks for a number instead of saving', async () => {
+    let puts = 0;
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'PUT' && request.url.endsWith('/settings/quality/tiers')) puts++;
+    });
+    const { user, page } = await openQuality();
+    const max = await page.findByRole('spinbutton', { name: '2160p Max above (GB per hour)' });
+    await user.clear(max);
+    expect(max).toHaveValue(null);
+    await user.click(page.getByRole('button', { name: 'Save tiers' }));
+
+    expect(await page.findByRole('alert')).toHaveTextContent('2160p: Enter a number for each tier');
+    expect(max).toHaveAttribute('aria-invalid', 'true');
+    server.events.removeAllListeners();
+    expect(puts).toBe(0);
+  });
+
   it('shows an out-of-order row on that row, and resets to the defaults', async () => {
     const { user, page } = await openQuality();
     const medium = await page.findByRole('spinbutton', { name: '720p Medium from (GB per hour)' });
