@@ -27,6 +27,9 @@ public sealed record MetadataFixture
     public IReadOnlyList<FixtureArtwork> Artwork { get; init; } = [];
     public IReadOnlyList<FixtureSeason> Seasons { get; init; } = [];
 
+    /// <summary>The movie's collection; the fake's collection is every fixture naming the same id.</summary>
+    public CollectionSummary? Collection { get; init; }
+
     public static MetadataFixture Parse(string json) =>
         JsonSerializer.Deserialize<MetadataFixture>(json, _jsonOptions)
             ?? throw new InvalidDataException("Metadata fixture is empty.");
@@ -49,6 +52,7 @@ public sealed record MetadataFixture
         ExternalIds = [.. ExternalIds.Select(ExternalId.Parse)],
         Seasons = [.. Seasons.Select(s => new SeasonSummary(s.Number, s.Name, s.Episodes.Count))],
         Artwork = [.. Artwork.Select(a => new ArtworkRef(a.Type, a.Url, a.Language))],
+        Collection = Collection,
     };
 }
 

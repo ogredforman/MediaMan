@@ -91,7 +91,29 @@ public sealed class TmdbMetadataProvider(
             ExternalIds = externalIds,
             Seasons = title.Seasons?.Select(s => new SeasonSummary(s.SeasonNumber, TextOrNull(s.Name), s.EpisodeCount)).ToList() ?? [],
             Artwork = ArtworkOf(title),
+            Collection = kind == TitleKind.Movie && title.BelongsToCollection is { Id: > 0 } collection
+                ? new CollectionSummary(collection.Id.ToString(CultureInfo.InvariantCulture), TextOrNull(collection.Name) ?? "Collection")
+                : null,
         };
+    }
+
+    public async Task<CollectionDetails> GetCollectionAsync(string collectionId, CancellationToken ct)
+    {
+        if (!int.TryParse(collectionId, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number <= 0)
+        {
+            throw new ArgumentException($"'{collectionId}' isn't a TMDB collection id.", nameof(collectionId));
+        }
+
+        var collection = await GetAsync<TmdbCollection>(
+            $"collection/{number.ToString(CultureInfo.InvariantCulture)}?language={Language}", $"collection {number}", ct);
+        var parts = (collection.Parts ?? [])
+            .Where(p => !string.IsNullOrWhiteSpace(p.Title))
+            .Select(p => new TitleCandidate(
+                TmdbIds.Create(TitleKind.Movie, p.Id), TitleKind.Movie, p.Title!, YearOf(p.ReleaseDate), TextOrNull(p.Overview),
+                ImageUrl(p.PosterPath, ArtworkType.Poster)))
+            .OrderBy(p => p.Year ?? int.MaxValue)
+            .ToList();
+        return new CollectionDetails(collectionId, TextOrNull(collection.Name) ?? "Collection", parts);
     }
 
     public async Task<SeasonDetails> GetSeasonAsync(ExternalId showId, int season, CancellationToken ct)

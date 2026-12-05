@@ -539,6 +539,7 @@ interface IMetadataProvider {
   Task<IReadOnlyList<TitleCandidate>> SearchAsync(TitleQuery q, CancellationToken ct);
   Task<TitleDetails> GetTitleAsync(ExternalId id, CancellationToken ct);
   Task<SeasonDetails> GetSeasonAsync(ExternalId showId, int season, CancellationToken ct);
+  Task<CollectionDetails> GetCollectionAsync(string collectionId, CancellationToken ct); // a movie's TitleDetails.Collection
 }
 interface IArtworkProvider {                            // fanart.tv
   Task<IReadOnlyList<ArtworkRef>> GetArtworkAsync(ExternalId id, CancellationToken ct);
@@ -666,7 +667,7 @@ soft shadows, subtle motion (150–250 ms). Every interactive element is reachab
 - **Profile picker:** avatars in a grid; PIN entry if a PIN is set.
 - **Home:** hero banner (backdrop, logo or title, overview, Play and More info), then rows: Continue Watching, Next Up, Recently Added, genres.
 - **Movies / Shows:** a genre chip bar (All, then each genre, most titles first) over a row per genre (its best-rated titles, with See all), then every title A–Z; a picked genre opens its full poster grid, with the genre in the URL so Back works. Filters (year, watched, resolution) and sort options to come.
-- **Title detail:** backdrop hero, metadata, Play/Resume, version picker, season tabs with an episode list (stills, progress bars), Fix match, Get (for missing episodes or titles).
+- **Title detail:** backdrop hero, metadata, Play/Resume, version picker, season tabs with an episode list (stills, progress bars), Fix match, Get (for missing episodes or titles). A show also lists the seasons and episodes the metadata provider knows that have no file, marked missing with Get; a movie in a provider collection (e.g. a trilogy) lists the collection's other movies, with Play for those in the library and Get for the rest. The collection is read live from the provider (cached), not stored.
 - **Search:** instant results from the library; a "Not in library" section from the catalog.
 - **Get dialog:** quality chips across the top, a live-ranked result list (quality badges, size, seeders, indexer), dangerous-release flags, failed-source notice.
 - **Downloads:** active, seeding and completed lists; VPN status badge always visible; requests tab for approvers ([L], with multiple users).

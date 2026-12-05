@@ -13,6 +13,12 @@ public interface IMetadataProvider
     Task<TitleDetails> GetTitleAsync(ExternalId id, CancellationToken ct);
 
     Task<SeasonDetails> GetSeasonAsync(ExternalId showId, int season, CancellationToken ct);
+
+    /// <summary>
+    /// The movies of a collection (<see cref="TitleDetails.Collection"/>), oldest first, undated last. Throws
+    /// <see cref="KeyNotFoundException"/> when the provider doesn't know it.
+    /// </summary>
+    Task<CollectionDetails> GetCollectionAsync(string collectionId, CancellationToken ct);
 }
 
 /// <summary>Extra artwork, e.g. fanart.tv.</summary>
@@ -64,9 +70,17 @@ public sealed record TitleDetails
 
     public IReadOnlyList<SeasonSummary> Seasons { get; init; } = [];
     public IReadOnlyList<ArtworkRef> Artwork { get; init; } = [];
+
+    /// <summary>The collection a movie belongs to, e.g. a trilogy; null when none.</summary>
+    public CollectionSummary? Collection { get; init; }
 }
 
 public sealed record SeasonSummary(int Number, string? Name, int EpisodeCount);
+
+/// <param name="Id">The provider's own collection id, read back by <see cref="IMetadataProvider.GetCollectionAsync"/>.</param>
+public sealed record CollectionSummary(string Id, string Name);
+
+public sealed record CollectionDetails(string Id, string Name, IReadOnlyList<TitleCandidate> Parts);
 
 public sealed record SeasonDetails
 {

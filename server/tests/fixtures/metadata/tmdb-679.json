@@ -1,6 +1,7 @@
 {
   "id": "tmdb:movie/679",
   "kind": "movie",
+  "collection": { "id": "8091", "name": "Alien Collection" },
   "name": "Aliens",
   "year": 1986,
   "overview": "Ripley returns to the planet where her crew met the alien.",

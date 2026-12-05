@@ -1,0 +1,104 @@
+{
+  "id": 2344,
+  "name": "The Matrix Collection",
+  "overview": "The complete Matrix series.",
+  "poster_path": "/bV9qTVHTVf0gkW0j7p7M0ILD4pG.jpg",
+  "backdrop_path": "/bRm2DEgUiYciDw3myHuYFInD7la.jpg",
+  "parts": [
+    {
+      "adult": false,
+      "backdrop_path": null,
+      "id": 624860,
+      "title": "The Matrix Resurrections",
+      "original_title": "The Matrix Resurrections",
+      "overview": "The Matrix Resurrections overview.",
+      "poster_path": "/8c4a8kE7PizaGQQnditMmI1xbRp.jpg",
+      "media_type": "movie",
+      "genre_ids": [
+        28,
+        878
+      ],
+      "popularity": 10,
+      "release_date": "2021-12-16",
+      "video": false,
+      "vote_average": 7,
+      "vote_count": 1000
+    },
+    {
+      "adult": false,
+      "backdrop_path": null,
+      "id": 604,
+      "title": "The Matrix Reloaded",
+      "original_title": "The Matrix Reloaded",
+      "overview": "The Matrix Reloaded overview.",
+      "poster_path": "/9TGHDvWrqKBzwDxDodHYXEmOE6J.jpg",
+      "media_type": "movie",
+      "genre_ids": [
+        28,
+        878
+      ],
+      "popularity": 10,
+      "release_date": "2003-05-15",
+      "video": false,
+      "vote_average": 7,
+      "vote_count": 1000
+    },
+    {
+      "adult": false,
+      "backdrop_path": null,
+      "id": 603,
+      "title": "The Matrix",
+      "original_title": "The Matrix",
+      "overview": "The Matrix overview.",
+      "poster_path": "/dXNAPwY7VrqMAo51EKhhCJfaGb5.jpg",
+      "media_type": "movie",
+      "genre_ids": [
+        28,
+        878
+      ],
+      "popularity": 10,
+      "release_date": "1999-03-31",
+      "video": false,
+      "vote_average": 7,
+      "vote_count": 1000
+    },
+    {
+      "adult": false,
+      "backdrop_path": null,
+      "id": 999001,
+      "title": "Untitled Matrix Film",
+      "original_title": "Untitled Matrix Film",
+      "overview": "Untitled Matrix Film overview.",
+      "poster_path": null,
+      "media_type": "movie",
+      "genre_ids": [
+        28,
+        878
+      ],
+      "popularity": 10,
+      "release_date": "",
+      "video": false,
+      "vote_average": 7,
+      "vote_count": 1000
+    },
+    {
+      "adult": false,
+      "backdrop_path": null,
+      "id": 605,
+      "title": "The Matrix Revolutions",
+      "original_title": "The Matrix Revolutions",
+      "overview": "The Matrix Revolutions overview.",
+      "poster_path": "/t1wm4PgOQ8e4z1C6tk1yDNrps4T.jpg",
+      "media_type": "movie",
+      "genre_ids": [
+        28,
+        878
+      ],
+      "popularity": 10,
+      "release_date": "2003-11-05",
+      "video": false,
+      "vote_average": 7,
+      "vote_count": 1000
+    }
+  ]
+}

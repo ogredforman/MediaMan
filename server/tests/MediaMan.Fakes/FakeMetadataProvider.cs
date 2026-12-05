@@ -34,6 +34,7 @@ public sealed class FakeMetadataProvider : IMetadataProvider
     private readonly Dictionary<ExternalId, MetadataFixture> _titles;
     private readonly Queue<FakeProviderError> _errors = new();
     private readonly Queue<FakeProviderError> _seasonErrors = new();
+    private readonly Queue<FakeProviderError> _collectionErrors = new();
     private readonly List<TitleQuery> _searchQueries = [];
     private readonly List<ExternalId> _titleRequests = [];
     private readonly List<(ExternalId ShowId, int Season)> _seasonRequests = [];
@@ -116,6 +117,19 @@ public sealed class FakeMetadataProvider : IMetadataProvider
         }
     }
 
+    /// <summary>Makes the next <paramref name="calls"/> collection calls fail with <paramref name="error"/>, after any queued <see cref="FailNext"/> errors.</summary>
+    public void FailNextCollection(FakeProviderError error, int calls = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(calls);
+        lock (_gate)
+        {
+            for (var i = 0; i < calls; i++)
+            {
+                _collectionErrors.Enqueue(error);
+            }
+        }
+    }
+
     public Task<IReadOnlyList<TitleCandidate>> SearchAsync(TitleQuery q, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(q);
@@ -169,6 +183,28 @@ public sealed class FakeMetadataProvider : IMetadataProvider
         var details = Find(showId).Seasons.FirstOrDefault(s => s.Number == season)
             ?? throw new KeyNotFoundException($"No fixture season {season} for '{showId}'.");
         return Task.FromResult(details.ToDetails(showId));
+    }
+
+    public Task<CollectionDetails> GetCollectionAsync(string collectionId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            ThrowQueuedError();
+            ThrowQueuedError(_collectionErrors);
+        }
+
+        var parts = _titles.Values
+            .Where(t => t.Collection?.Id == collectionId)
+            .OrderBy(t => t.Year ?? int.MaxValue)
+            .ThenBy(t => t.Id, StringComparer.Ordinal)
+            .ToList();
+        if (parts.Count == 0)
+        {
+            throw new KeyNotFoundException($"No fixture collection '{collectionId}'.");
+        }
+
+        return Task.FromResult(new CollectionDetails(collectionId, parts[0].Collection!.Name, [.. parts.Select(p => p.ToCandidate())]));
     }
 
     private MetadataFixture Find(ExternalId id) =>

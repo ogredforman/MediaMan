@@ -45,7 +45,13 @@ internal sealed record TmdbTitle(
     string? BackdropPath,
     IReadOnlyList<TmdbSeasonSummary>? Seasons,
     TmdbExternalIds? ExternalIds,
-    TmdbImages? Images);
+    TmdbImages? Images,
+    TmdbCollectionSummary? BelongsToCollection = null);
+
+internal sealed record TmdbCollectionSummary(int Id, string? Name);
+
+/// <summary>A collection from <c>/collection/{id}</c>; its parts are movies.</summary>
+internal sealed record TmdbCollection(int Id, string? Name, IReadOnlyList<TmdbSearchResult>? Parts);
 
 internal sealed record TmdbEpisode(int EpisodeNumber, string? Name, string? Overview, string? AirDate, string? StillPath, int? Runtime);
 

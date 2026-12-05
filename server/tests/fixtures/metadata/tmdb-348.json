@@ -1,6 +1,7 @@
 {
   "id": "tmdb:movie/348",
   "kind": "movie",
+  "collection": { "id": "8091", "name": "Alien Collection" },
   "name": "Alien",
   "year": 1979,
   "overview": "The crew of a commercial spacecraft encounters a deadly lifeform.",

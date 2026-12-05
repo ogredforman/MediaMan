@@ -15,6 +15,10 @@ public sealed record CatalogCandidate(
 
 public sealed record CatalogSeason(int Number, string? Name, int EpisodeCount);
 
+public sealed record CatalogCollectionPart(string TitleRef, string Name, int? Year, string? PosterUrl, Guid? LibraryTitleId);
+
+public sealed record CatalogCollectionDetail(string Name, IReadOnlyList<CatalogCollectionPart> Parts);
+
 public sealed record CatalogTitleDetail(
     string TitleRef,
     string Kind,
@@ -27,7 +31,8 @@ public sealed record CatalogTitleDetail(
     string? PosterUrl,
     string? BackdropUrl,
     IReadOnlyList<CatalogSeason>? Seasons,
-    Guid? LibraryTitleId);
+    Guid? LibraryTitleId,
+    CatalogCollectionDetail? Collection = null);
 
 /// <summary>
 /// The metadata provider's catalog: search for Fix match and "Not in library", and a catalog title's detail
@@ -99,7 +104,9 @@ public static class CatalogEndpoints
         }
 
         var t = lookup.Details!;
-        var inLibrary = await library.LibraryTitleIdsAsync([t.Id], ct);
+        var collection = t.Collection is { } summary ? await fixer.LookUpCollectionAsync(summary, ct) : null;
+        var inLibrary = await library.LibraryTitleIdsAsync([t.Id, .. collection?.Parts.Select(p => p.Id) ?? []], ct);
+        Guid? LibraryId(ExternalId id) => inLibrary.TryGetValue(id.ToString(), out var titleId) ? titleId : null;
         return TypedResults.Ok(new CatalogTitleDetail(
             t.Id.ToString(),
             Wire.Name(t.Kind),
@@ -112,7 +119,9 @@ public static class CatalogEndpoints
             t.Artwork.FirstOrDefault(a => a.Type == ArtworkType.Poster)?.Url,
             t.Artwork.FirstOrDefault(a => a.Type == ArtworkType.Backdrop)?.Url,
             t.Kind == TitleKind.Show ? [.. t.Seasons.Select(s => new CatalogSeason(s.Number, s.Name, s.EpisodeCount))] : null,
-            inLibrary.TryGetValue(t.Id.ToString(), out var titleId) ? titleId : null));
+            LibraryId(t.Id),
+            collection is null ? null : new CatalogCollectionDetail(collection.Name, [.. collection.Parts.Select(p =>
+                new CatalogCollectionPart(p.Id.ToString(), p.Name, p.Year, p.PosterUrl, LibraryId(p.Id)))])));
     }
 
     private static ProblemHttpResult CatalogInvalid(string detail) =>

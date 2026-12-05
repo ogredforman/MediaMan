@@ -1421,8 +1421,27 @@ export interface CatalogSeason {
   episodeCount: number;
 }
 
+export interface CatalogCollectionPart {
+  /** The movie's provider id as `provider:value` (ADR 0006), for its catalog page or a Get. */
+  titleRef: string;
+  name: string;
+  year?: number;
+  posterUrl?: string;
+  /** Set when the movie is in the library, for its library page and Play. */
+  libraryTitleId?: string;
+}
+
 /**
- * A title as the metadata provider describes it. `seasons` is set for shows.
+ * The collection a movie belongs to (e.g. a trilogy), with every movie in it including this one, oldest first.
+ * Absent when the movie has none or the provider couldn't give it; the rest of the title still shows.
+ */
+export interface CatalogCollection {
+  name: string;
+  parts: CatalogCollectionPart[];
+}
+
+/**
+ * A title as the metadata provider describes it. `seasons` is set for shows, `collection` for movies in one.
  */
 export interface CatalogTitleDetail {
   /** The title's provider id as `provider:value` (ADR 0006). */
@@ -1439,6 +1458,7 @@ export interface CatalogTitleDetail {
   seasons?: CatalogSeason[];
   /** Set when the title is in the library (has at least one matched file). */
   libraryTitleId?: string;
+  collection?: CatalogCollection;
 }
 
 export interface MediaFileMatchRequest {

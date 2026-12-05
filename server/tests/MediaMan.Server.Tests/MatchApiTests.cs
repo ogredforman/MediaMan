@@ -174,6 +174,35 @@ public sealed class MatchApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_movie_in_a_collection_lists_its_movies_with_those_in_the_library()
+    {
+        var dune = (await AttentionAsync()).Single(f => f.FileName == "Dune.mkv");
+        using var relink = await PutMatchAsync(dune.MediaFileId, new { titleRef = "tmdb:movie/679" });
+        relink.StatusCode.Should().Be(HttpStatusCode.OK);
+        var titleId = (await relink.Content.ReadFromJsonAsync<MediaFileMatch>(JsonSerializerOptions.Web, Ct))!.TitleId;
+
+        var alien = await GetAsync<CatalogTitleDetail>("/catalog/title?ref=tmdb:movie/348");
+
+        alien.Collection.Should().NotBeNull();
+        alien.Collection!.Name.Should().Be("Alien Collection");
+        alien.Collection.Parts.Should().Equal(
+            new CatalogCollectionPart("tmdb:movie/348", "Alien", 1979, alien.Collection.Parts[0].PosterUrl, null),
+            new CatalogCollectionPart("tmdb:movie/679", "Aliens", 1986, alien.Collection.Parts[1].PosterUrl, titleId));
+        (await GetAsync<CatalogTitleDetail>("/catalog/title?ref=tmdb:movie/438631")).Collection.Should().BeNull("Dune has no collection");
+    }
+
+    [Fact]
+    public async Task A_collection_the_provider_cant_give_leaves_the_title_without_it()
+    {
+        _provider.FailNextCollection(FakeProviderError.Timeout);
+
+        var alien = await GetAsync<CatalogTitleDetail>("/catalog/title?ref=tmdb:movie/348");
+
+        alien.Name.Should().Be("Alien");
+        alien.Collection.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Catalog_detail_errors_say_what_happened_and_conform()
     {
         await AssertProblemAsync(await _client.GetAsync(new Uri("/catalog/title", UriKind.Relative), Ct), HttpStatusCode.BadRequest, "catalog.invalid");

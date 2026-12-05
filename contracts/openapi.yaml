@@ -4105,7 +4105,7 @@ components:
 
     CatalogTitleDetail:
       type: object
-      description: A title as the metadata provider describes it. `seasons` is set for shows.
+      description: A title as the metadata provider describes it. `seasons` is set for shows, `collection` for movies in one.
       required: [titleRef, kind, name, genres]
       additionalProperties: false
       properties:
@@ -4140,6 +4140,42 @@ components:
           type: string
           format: uuid
           description: Set when the title is in the library (has at least one matched file).
+        collection:
+          $ref: '#/components/schemas/CatalogCollection'
+
+    CatalogCollection:
+      type: object
+      description: |
+        The collection a movie belongs to (e.g. a trilogy), with every movie in it including this one, oldest first.
+        Absent when the movie has none or the provider couldn't give it; the rest of the title still shows.
+      required: [name, parts]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogCollectionPart'
+
+    CatalogCollectionPart:
+      type: object
+      required: [titleRef, name]
+      additionalProperties: false
+      properties:
+        titleRef:
+          type: string
+          description: The movie's provider id as `provider:value` (ADR 0006), for its catalog page or a Get.
+        name:
+          type: string
+        year:
+          type: integer
+        posterUrl:
+          type: string
+        libraryTitleId:
+          type: string
+          format: uuid
+          description: Set when the movie is in the library, for its library page and Play.
 
     CatalogSeason:
       type: object

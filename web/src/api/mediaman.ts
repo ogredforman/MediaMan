@@ -5568,7 +5568,9 @@ export const getSearchReleasesUrl = () => {
  * its quality (bitrate tier = size ÷ runtime against the tier table, SPEC §8) and how many of the `filter` chips
  * it matches. Results are ranked by chip matches, then seeders. A release whose name ends in a dangerous
  * extension (SPEC §5) is flagged. Indexers that fail are listed in `failedSources` with the reason, and the others'
- * results still come back. A result's `id` stays valid for 30 minutes, to start a download from it.
+ * results still come back. A result's `id` stays valid for 30 minutes, to start a download from it; searching again
+ * for the same title returns the same ids. Changing chips re-ranks the results in the client from each result's
+ * `quality`; it doesn't need a new search.
  * @summary Searches every enabled indexer for a catalog title's releases, matched, classified and ranked, for "Get" (SPEC §7.6).
  */
 export const searchReleases = async (releaseSearchRequest: ReleaseSearchRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ReleaseSearchResult> => {

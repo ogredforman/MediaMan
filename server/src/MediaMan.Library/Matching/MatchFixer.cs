@@ -104,6 +104,19 @@ public sealed class MatchFixer(MediaManDbContext db, IMetadataProvider provider,
         }
     }
 
+    /// <summary>A movie's collection for its catalog page; null when the provider can't give it, so the page still shows the title.</summary>
+    public async Task<CollectionDetails?> LookUpCollectionAsync(CollectionSummary collection, CancellationToken ct)
+    {
+        try
+        {
+            return await provider.GetCollectionAsync(collection.Id, ct);
+        }
+        catch (Exception e) when (e is KeyNotFoundException or ArgumentException || ProviderSession.IsProviderError(e, ct))
+        {
+            return null;
+        }
+    }
+
     /// <param name="scanRunning">
     /// Whether a library's scan is running; a relink waits for it to finish. The check isn't atomic with the relink: a scan
     /// starting in between waits on SQLite's write lock, and its importer skips the file once it's no longer Pending.

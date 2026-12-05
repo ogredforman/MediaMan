@@ -16,6 +16,7 @@ public sealed class TmdbMetadataProviderTests : IDisposable
     private const string Matrix = "movie/603?append_to_response=external_ids,images&include_image_language=en,null&language=en-US";
     private const string BreakingBad = "tv/1396?append_to_response=external_ids,images&include_image_language=en,null&language=en-US";
     private const string BreakingBadSeason1 = "tv/1396/season/1?language=en-US";
+    private const string MatrixCollection = "collection/2344?language=en-US";
     private const string Image = "https://image.tmdb.org/t/p";
 
     private readonly string _cacheDirectory = Path.Combine(Path.GetTempPath(), "mediaman-tests", Guid.NewGuid().ToString("N"));
@@ -27,7 +28,8 @@ public sealed class TmdbMetadataProviderTests : IDisposable
         .Record(BreakingBadSearch, "search-tv-breaking-bad")
         .Record(Matrix, "movie-603")
         .Record(BreakingBad, "tv-1396")
-        .Record(BreakingBadSeason1, "tv-1396-season-1");
+        .Record(BreakingBadSeason1, "tv-1396-season-1")
+        .Record(MatrixCollection, "collection-2344");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -127,6 +129,32 @@ public sealed class TmdbMetadataProviderTests : IDisposable
             new ArtworkRef(ArtworkType.Backdrop, matrix.Artwork[1].Url, null),
             new ArtworkRef(ArtworkType.Logo, $"{Image}/original/xslT5YyQOaqcVKAZxcoq2YbcbEf.svg", "en"));
         matrix.Artwork[1].Url.Should().StartWith(Image + "/w1280/");
+        matrix.Collection.Should().Be(new CollectionSummary("2344", "The Matrix Collection"));
+    }
+
+    [Fact]
+    public async Task Collection_parts_are_movies_oldest_first_with_undated_last()
+    {
+        using var provider = Provider();
+
+        var collection = await provider.GetCollectionAsync("2344", Ct);
+
+        collection.Name.Should().Be("The Matrix Collection");
+        collection.Parts.Select(p => p.Id.ToString()).Should().Equal(
+            "tmdb:movie/603", "tmdb:movie/604", "tmdb:movie/605", "tmdb:movie/624860", "tmdb:movie/999001");
+        collection.Parts[0].Should().Be(new TitleCandidate(
+            ExternalId.Parse("tmdb:movie/603"), TitleKind.Movie, "The Matrix", 1999, "The Matrix overview.", $"{Image}/w780/dXNAPwY7VrqMAo51EKhhCJfaGb5.jpg"));
+        collection.Parts[^1].Year.Should().BeNull();
+        collection.Parts[^1].PosterUrl.Should().BeNull();
+        await provider.Invoking(p => p.GetCollectionAsync("tv/1396", Ct)).Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task A_show_has_no_collection()
+    {
+        using var provider = Provider();
+
+        (await provider.GetTitleAsync(ExternalId.Parse("tmdb:tv/1396"), Ct)).Collection.Should().BeNull();
     }
 
     [Fact]
