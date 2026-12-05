@@ -12,6 +12,27 @@ export const chipGroups: ChipGroup[] = [
   'languages',
 ];
 
+const chipLabels: Record<string, string> = {
+  sdr: 'SDR',
+  hdr: 'HDR',
+  dolbyVision: 'Dolby Vision',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  max: 'Max',
+};
+/** A chip value as the UI shows it, e.g. `dolbyVision` → Dolby Vision. */
+export const chipLabel = (value: string) => chipLabels[value] ?? value;
+
+/** A filter in a few words, e.g. "1080p, 2160p · HDR"; "Any quality" when no chip is on. */
+export function filterSummary(filter: QualityFilter): string {
+  const parts = chipGroups.flatMap((g) => {
+    const values: string[] = filter[g] ?? [];
+    return values.length === 0 ? [] : [values.map((v) => (g === 'languages' ? v.toUpperCase() : chipLabel(v))).join(', ')];
+  });
+  return parts.length === 0 ? 'Any quality' : parts.join(' · ');
+}
+
 /** A release's values for one chip group. */
 export function valuesOf(q: ReleaseQuality, group: ChipGroup): string[] {
   const one = (v: string | undefined) => (v === undefined ? [] : [v]);

@@ -30,6 +30,7 @@ import { Route as AppSettingsIndexersRouteImport } from './routes/_app/settings.
 import { Route as AppSettingsLibrariesRouteImport } from './routes/_app/settings.libraries'
 import { Route as AppSettingsMetadataRouteImport } from './routes/_app/settings.metadata'
 import { Route as AppSettingsPlaybackRouteImport } from './routes/_app/settings.playback'
+import { Route as AppSettingsQualityRouteImport } from './routes/_app/settings.quality'
 import { Route as AppSettingsSecurityRouteImport } from './routes/_app/settings.security'
 import { Route as AppSettingsServerRouteImport } from './routes/_app/settings.server'
 import { Route as AppSettingsTorrentsRouteImport } from './routes/_app/settings.torrents'
@@ -139,6 +140,11 @@ const AppSettingsPlaybackRoute = AppSettingsPlaybackRouteImport.update({
   path: '/playback',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsQualityRoute = AppSettingsQualityRouteImport.update({
+  id: '/quality',
+  path: '/quality',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsSecurityRoute = AppSettingsSecurityRouteImport.update({
   id: '/security',
   path: '/security',
@@ -180,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/settings/libraries': typeof AppSettingsLibrariesRoute
   '/settings/metadata': typeof AppSettingsMetadataRoute
   '/settings/playback': typeof AppSettingsPlaybackRoute
+  '/settings/quality': typeof AppSettingsQualityRoute
   '/settings/security': typeof AppSettingsSecurityRoute
   '/settings/server': typeof AppSettingsServerRoute
   '/settings/torrents': typeof AppSettingsTorrentsRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/settings/libraries': typeof AppSettingsLibrariesRoute
   '/settings/metadata': typeof AppSettingsMetadataRoute
   '/settings/playback': typeof AppSettingsPlaybackRoute
+  '/settings/quality': typeof AppSettingsQualityRoute
   '/settings/security': typeof AppSettingsSecurityRoute
   '/settings/server': typeof AppSettingsServerRoute
   '/settings/torrents': typeof AppSettingsTorrentsRoute
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/_app/settings/libraries': typeof AppSettingsLibrariesRoute
   '/_app/settings/metadata': typeof AppSettingsMetadataRoute
   '/_app/settings/playback': typeof AppSettingsPlaybackRoute
+  '/_app/settings/quality': typeof AppSettingsQualityRoute
   '/_app/settings/security': typeof AppSettingsSecurityRoute
   '/_app/settings/server': typeof AppSettingsServerRoute
   '/_app/settings/torrents': typeof AppSettingsTorrentsRoute
@@ -261,6 +270,7 @@ export interface FileRouteTypes {
     | '/settings/libraries'
     | '/settings/metadata'
     | '/settings/playback'
+    | '/settings/quality'
     | '/settings/security'
     | '/settings/server'
     | '/settings/torrents'
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
     | '/settings/libraries'
     | '/settings/metadata'
     | '/settings/playback'
+    | '/settings/quality'
     | '/settings/security'
     | '/settings/server'
     | '/settings/torrents'
@@ -313,6 +324,7 @@ export interface FileRouteTypes {
     | '/_app/settings/libraries'
     | '/_app/settings/metadata'
     | '/_app/settings/playback'
+    | '/_app/settings/quality'
     | '/_app/settings/security'
     | '/_app/settings/server'
     | '/_app/settings/torrents'
@@ -478,6 +490,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsPlaybackRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/quality': {
+      id: '/_app/settings/quality'
+      path: '/quality'
+      fullPath: '/settings/quality'
+      preLoaderRoute: typeof AppSettingsQualityRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/security': {
       id: '/_app/settings/security'
       path: '/security'
@@ -516,6 +535,7 @@ interface AppSettingsRouteChildren {
   AppSettingsLibrariesRoute: typeof AppSettingsLibrariesRoute
   AppSettingsMetadataRoute: typeof AppSettingsMetadataRoute
   AppSettingsPlaybackRoute: typeof AppSettingsPlaybackRoute
+  AppSettingsQualityRoute: typeof AppSettingsQualityRoute
   AppSettingsSecurityRoute: typeof AppSettingsSecurityRoute
   AppSettingsServerRoute: typeof AppSettingsServerRoute
   AppSettingsTorrentsRoute: typeof AppSettingsTorrentsRoute
@@ -529,6 +549,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsLibrariesRoute: AppSettingsLibrariesRoute,
   AppSettingsMetadataRoute: AppSettingsMetadataRoute,
   AppSettingsPlaybackRoute: AppSettingsPlaybackRoute,
+  AppSettingsQualityRoute: AppSettingsQualityRoute,
   AppSettingsSecurityRoute: AppSettingsSecurityRoute,
   AppSettingsServerRoute: AppSettingsServerRoute,
   AppSettingsTorrentsRoute: AppSettingsTorrentsRoute,

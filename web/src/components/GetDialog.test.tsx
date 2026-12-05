@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { CreateDownloadRequest, ReleaseSearchRequest } from '../api/mediaman.schemas';
 import { mockDownloads } from '../mocks/downloads';
 import { server } from '../mocks/node';
+import { mockQuality } from '../mocks/quality';
 import { mockMovieReleases } from '../mocks/releases';
 import { mockSettings } from '../mocks/settings';
 import { renderApp } from '../test/renderApp';
@@ -249,6 +250,57 @@ describe('Get dialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
     expect(await within(dialog).findByRole('list', { name: 'Releases' })).toBeInTheDocument();
     expect(within(dialog).queryByText(/sources? failed/)).not.toBeInTheDocument();
+  });
+
+  describe('quality chips', () => {
+    it("pre-fills the chips from the user's last choice", async () => {
+      mockQuality.lastFilter = { resolutions: ['2160p'] };
+      const { dialog } = await openGet(movie);
+      const resolution = await within(dialog).findByRole('group', { name: 'Resolution' });
+      await waitFor(() => {
+        expect(within(resolution).getByRole('button', { name: '2160p' })).toHaveAttribute('aria-pressed', 'true');
+      });
+      expect(releaseNames()[0]).toBe('The.Arrival.1996.2160p.UHD.BluRay.HDR.x265-GRP');
+    });
+
+    it('picks a saved profile into the chips', async () => {
+      mockQuality.addProfile('4K HDR', { resolutions: ['2160p'], dynamicRanges: ['hdr'] });
+      const { user, dialog } = await openGet(movie);
+      await user.selectOptions(await within(dialog).findByRole('combobox', { name: 'Saved profile' }), '4K HDR');
+      const range = within(dialog).getByRole('group', { name: 'Dynamic range' });
+      expect(within(range).getByRole('button', { name: 'HDR' })).toHaveAttribute('aria-pressed', 'true');
+      expect(releaseNames()[0]).toBe('The.Arrival.1996.2160p.UHD.BluRay.HDR.x265-GRP');
+    });
+
+    it('saves the chips as a profile, and says when the name is taken', async () => {
+      mockQuality.addProfile('Small', {});
+      const { user, dialog } = await openGet(movie);
+      const resolution = await within(dialog).findByRole('group', { name: 'Resolution' });
+      await user.click(within(resolution).getByRole('button', { name: '1080p' }));
+
+      await user.click(within(dialog).getByRole('button', { name: 'Save as profile' }));
+      await user.type(within(dialog).getByRole('textbox', { name: 'Profile name' }), 'small');
+      await user.click(within(dialog).getByRole('button', { name: 'Save profile' }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent("You already have a profile called 'small'");
+
+      await user.clear(within(dialog).getByRole('textbox', { name: 'Profile name' }));
+      await user.type(within(dialog).getByRole('textbox', { name: 'Profile name' }), 'Full HD');
+      await user.click(within(dialog).getByRole('button', { name: 'Save profile' }));
+      expect(await within(dialog).findByRole('option', { name: 'Full HD' })).toBeInTheDocument();
+      expect(mockQuality.profiles.find((p) => p.name === 'Full HD')?.filter).toEqual({ resolutions: ['1080p'] });
+    });
+
+    it('remembers the chips on each Get', async () => {
+      const { user, dialog } = await openGet(movie);
+      const resolution = await within(dialog).findByRole('group', { name: 'Resolution' });
+      await user.click(within(resolution).getByRole('button', { name: '2160p' }));
+      await user.click(
+        within(dialog).getByRole('button', { name: 'Get The.Arrival.1996.2160p.UHD.BluRay.HDR.x265-GRP' }),
+      );
+      await waitFor(() => {
+        expect(mockQuality.lastFilter).toEqual({ resolutions: ['2160p'] });
+      });
+    });
   });
 });
 

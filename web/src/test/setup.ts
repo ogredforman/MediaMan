@@ -5,6 +5,7 @@ import { server } from '../mocks/node';
 import { mockAttention } from '../mocks/attention';
 import { mockDownloads } from '../mocks/downloads';
 import { mockIndexers } from '../mocks/indexers';
+import { mockQuality } from '../mocks/quality';
 import { mockLibraries } from '../mocks/libraries';
 import { mockProfiles } from '../mocks/profiles';
 import { mockSettings } from '../mocks/settings';
@@ -29,6 +30,7 @@ afterEach(() => {
   mockAttention.reset();
   mockDownloads.reset();
   mockIndexers.reset();
+  mockQuality.reset();
   mockVersions.reset();
   mockWatched.reset();
 });

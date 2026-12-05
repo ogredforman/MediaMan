@@ -1,7 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useId, useState } from 'react';
-import { searchReleases, useCreateDownload } from '../api/mediaman';
+import { useId, useState, type SubmitEvent } from 'react';
+import {
+  getGetLastQualityFilterQueryKey,
+  getListQualityProfilesQueryKey,
+  searchReleases,
+  useCreateDownload,
+  useCreateQualityProfile,
+  useGetLastQualityFilter,
+  useListQualityProfiles,
+  useSetLastQualityFilter,
+} from '../api/mediaman';
 import { BitrateTier, DynamicRange, ReleaseResolution } from '../api/mediaman.schemas';
 import type {
   CatalogTitleDetail,
@@ -15,19 +24,16 @@ import { applyDownloadUpdate } from '../lib/useLiveEvents';
 import type { ApiError } from '../lib/http';
 import { formatSize } from '../lib/mediaFormat';
 import { Modal, ProblemAlert } from './FixMatchDialog';
+import { Field, type FieldErrors } from './FormField';
 import { buttonClass, inputClass } from './formClasses';
-import { type ChipGroup, chipGroups as groups, rankReleases, valuesOf } from '../lib/releaseRanking';
-
-const labels: Record<string, string> = {
-  sdr: 'SDR',
-  hdr: 'HDR',
-  dolbyVision: 'Dolby Vision',
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  max: 'Max',
-};
-const label = (value: string) => labels[value] ?? value;
+import {
+  type ChipGroup,
+  chipGroups as groups,
+  chipLabel as label,
+  filterSummary,
+  rankReleases,
+  valuesOf,
+} from '../lib/releaseRanking';
 
 const groupNames: Record<ChipGroup, string> = {
   resolutions: 'Resolution',
@@ -86,6 +92,104 @@ function Chips({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Pick a saved profile into the chips, or save the chips as a new one (SPEC §8 quality). */
+function Profiles({ filter, onPick }: { filter: QualityFilter; onPick: (f: QualityFilter) => void }) {
+  const queryClient = useQueryClient();
+  const profiles = useListQualityProfiles();
+  const create = useCreateQualityProfile();
+  const pickId = useId();
+  const [name, setName] = useState<string>();
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const items = profiles.data?.items ?? [];
+
+  const onSave = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setErrors({});
+    create.mutate(
+      { data: { name: name ?? '', filter } },
+      {
+        onSuccess: () => {
+          setName(undefined);
+          void queryClient.invalidateQueries({ queryKey: getListQualityProfilesQueryKey() });
+        },
+        onError: (error) => {
+          setErrors(error.problem.errors ?? {});
+        },
+      },
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        {items.length > 0 && (
+          <label htmlFor={pickId} className="flex items-center gap-3">
+            <span className="text-sm text-fg-muted">Saved profile</span>
+            <select
+              id={pickId}
+              value=""
+              onChange={(e) => {
+                const picked = items.find((p) => p.id === e.target.value);
+                if (picked !== undefined) onPick(picked.filter);
+              }}
+              className={inputClass}
+            >
+              <option value="">Choose a profile…</option>
+              {items.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {name === undefined && (
+          <button
+            type="button"
+            onClick={() => {
+              create.reset();
+              setName('');
+            }}
+            className={`${buttonClass} bg-bg text-fg`}
+          >
+            Save as profile
+          </button>
+        )}
+      </div>
+      {name !== undefined && (
+        <form onSubmit={onSave} className="flex flex-col gap-2" noValidate>
+          <Field label="Profile name" field="name" errors={errors} hint={filterSummary(filter)}>
+            <input
+              value={name}
+              maxLength={60}
+              onChange={(e) => {
+                setName(e.target.value);
+              }}
+              className={inputClass}
+            />
+          </Field>
+          <div className="flex gap-2">
+            <button type="submit" disabled={create.isPending} className={`${buttonClass} bg-highlight text-bg`}>
+              Save profile
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setName(undefined);
+                setErrors({});
+              }}
+              className={`${buttonClass} bg-bg text-fg`}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {create.isError && create.error.problem.errors === undefined && <ProblemAlert error={create.error} />}
     </div>
   );
 }
@@ -222,8 +326,11 @@ export function GetDialog({
   const firstSeason = title.seasons?.find((s) => s.number > 0)?.number ?? title.seasons?.[0]?.number ?? 1;
   const [season, setSeason] = useState(initialSeason ?? firstSeason);
   const [episodes, setEpisodes] = useState<number[]>(initialEpisodes);
-  // Chips start empty (any); pre-filling from the last choice or a saved profile is PLAN 4.12.
-  const [filter, setFilter] = useState<QualityFilter>({});
+  // Chips start as the user's last choice (empty, any, until it loads or if it fails); a change of theirs wins.
+  const last = useGetLastQualityFilter();
+  const [chosen, setFilter] = useState<QualityFilter>();
+  const filter = chosen ?? last.data ?? {};
+  const remember = useSetLastQualityFilter();
   const [prioritize, setPrioritize] = useState(false);
   const [started, setStarted] = useState<Download>();
 
@@ -287,6 +394,7 @@ export function GetDialog({
       {search.data !== undefined && (
         <>
           <Chips items={search.data.items} filter={filter} onChange={setFilter} />
+          <Profiles filter={filter} onPick={setFilter} />
           {failed.length > 0 && (
             <details className="text-sm">
               <summary className="cursor-pointer text-highlight">
@@ -351,6 +459,15 @@ export function GetDialog({
                   release={release}
                   busy={create.isPending || search.isFetching}
                   onGet={() => {
+                    // Remembering is a convenience: if it fails the download still starts, so nothing is shown.
+                    remember.mutate(
+                      { data: filter },
+                      {
+                        onSuccess: (saved) => {
+                          queryClient.setQueryData(getGetLastQualityFilterQueryKey(), saved);
+                        },
+                      },
+                    );
                     create.mutate({
                       data: {
                         releaseId: release.id,

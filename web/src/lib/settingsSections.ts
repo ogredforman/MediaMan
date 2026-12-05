@@ -7,6 +7,7 @@ export interface SettingsSection {
     | '/settings/playback'
     | '/settings/torrents'
     | '/settings/indexers'
+    | '/settings/quality'
     | '/settings/metadata'
     | '/settings/server'
     | '/settings/security'
@@ -25,6 +26,7 @@ export const settingsSections: readonly SettingsSection[] = [
   { to: '/settings/playback', label: 'Playback' },
   { to: '/settings/torrents', label: 'Torrents and VPN', permission: 'settings.manage' },
   { to: '/settings/indexers', label: 'Indexers', permission: 'indexers.manage' },
+  { to: '/settings/quality', label: 'Quality' },
   { to: '/settings/metadata', label: 'Metadata', permission: 'settings.manage' },
   { to: '/settings/server', label: 'Server', permission: 'server.control' },
   { to: '/settings/security', label: 'Security', superadminOnly: true },

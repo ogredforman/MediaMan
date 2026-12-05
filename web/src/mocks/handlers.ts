@@ -13,6 +13,7 @@ import {
 import { mockAttention } from './attention';
 import { mockDownloads } from './downloads';
 import { mockIndexers } from './indexers';
+import { mockQuality } from './quality';
 import { mockLibraries } from './libraries';
 import { mockProfiles } from './profiles';
 import { releaseHandlers } from './releases';
@@ -347,6 +348,8 @@ export const handlers = [
     return mockTokens('setup');
   }),
   ...mockSettings.passwordChangeHandlers,
+  // Before the profile store: its `*/profiles` patterns also match `/quality/profiles`.
+  ...mockQuality.handlers,
   ...mockProfiles.handlers,
   ...mockSettings.handlers,
   ...mockLibraries.handlers,
