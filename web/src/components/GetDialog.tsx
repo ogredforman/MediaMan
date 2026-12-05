@@ -333,7 +333,7 @@ export function GetDialog({ title, onClose }: { title: CatalogTitleDetail; onClo
                 <ReleaseRow
                   key={release.id}
                   release={release}
-                  busy={create.isPending}
+                  busy={create.isPending || search.isFetching}
                   onGet={() => {
                     create.mutate({
                       data: {

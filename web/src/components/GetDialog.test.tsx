@@ -197,9 +197,29 @@ describe('Get dialog', () => {
     const get = { name: 'Get The.Arrival.1996.1080p.BluRay.x264-GRP' };
     await user.click(await within(dialog).findByRole('button', get));
     expect(await within(dialog).findByText('That release has expired.')).toBeInTheDocument();
+    // Hold the fresh search open; returning nothing then falls through to the default handler.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post(
+        '*/catalog/releases',
+        async () => {
+          await gate;
+        },
+        { once: true },
+      ),
+    );
     await user.click(within(dialog).getByRole('button', { name: 'Search again' }));
     await waitFor(() => {
       expect(searches).toHaveLength(2);
+    });
+    // The expired rows stay up during the refetch but can't be clicked.
+    expect(within(dialog).getByRole('button', get)).toBeDisabled();
+    release();
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', get)).toBeEnabled();
     });
     expect(within(dialog).queryByText('That release has expired.')).not.toBeInTheDocument();
     await user.click(await within(dialog).findByRole('button', get));
