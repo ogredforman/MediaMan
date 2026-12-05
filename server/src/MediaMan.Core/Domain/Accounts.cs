@@ -13,6 +13,9 @@ public class User
     public string? TotpSecret { get; set; }
     public bool Disabled { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>The quality chips this user last got a release with, to pre-fill Get (SPEC §7.6 step 2); null until the first.</summary>
+    public QualityFilter? LastQualityFilter { get; set; }
 }
 
 /// <summary>A named bundle of permissions from <see cref="Core.Permissions"/>.</summary>

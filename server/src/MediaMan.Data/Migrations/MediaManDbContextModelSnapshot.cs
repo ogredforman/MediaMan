@@ -822,6 +822,9 @@ namespace MediaMan.Data.Migrations
                     b.Property<bool>("IsSuperadmin")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("LastQualityFilter")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("PasswordHash")
                         .HasColumnType("TEXT");
 

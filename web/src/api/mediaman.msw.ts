@@ -63,9 +63,11 @@ import {
   getCreateLibraryResponseMock,
   getCreatePlaybackSessionResponseMock,
   getCreateProfileResponseMock,
+  getCreateQualityProfileResponseMock,
   getForgetVpnExposedAddressesResponseMock,
   getGetAccountResponseMock,
   getGetArtworkResponseMock,
+  getGetBitrateTiersResponseMock,
   getGetCatalogTitleResponseMock,
   getGetDownloadResponseMock,
   getGetEventsResponseMock,
@@ -73,6 +75,7 @@ import {
   getGetHomeResponseMock,
   getGetIndexerResponseMock,
   getGetIndexerSettingsResponseMock,
+  getGetLastQualityFilterResponseMock,
   getGetLibraryResponseMock,
   getGetMetadataSettingsResponseMock,
   getGetPasswordPolicyResponseMock,
@@ -93,6 +96,7 @@ import {
   getListLibrariesResponseMock,
   getListNetworkInterfacesResponseMock,
   getListProfilesResponseMock,
+  getListQualityProfilesResponseMock,
   getListTitlesResponseMock,
   getLoginResponseMock,
   getOptOutOfVpnResponseMock,
@@ -106,9 +110,11 @@ import {
   getSearchLibraryResponseMock,
   getSearchReleasesResponseMock,
   getSelectSessionProfileResponseMock,
+  getSetBitrateTiersResponseMock,
   getSetDownloadFilePriorityResponseMock,
   getSetDownloadLimitsResponseMock,
   getSetIndexerSettingsResponseMock,
+  getSetLastQualityFilterResponseMock,
   getSetMetadataSettingsResponseMock,
   getSetPasswordPolicyResponseMock,
   getSetServerModeResponseMock,
@@ -119,7 +125,8 @@ import {
   getTestIndexerResponseMock,
   getUpdateIndexerResponseMock,
   getUpdateLibraryResponseMock,
-  getUpdateProfileResponseMock
+  getUpdateProfileResponseMock,
+  getUpdateQualityProfileResponseMock
 } from './mediaman.faker';
 
 import type {
@@ -127,6 +134,7 @@ import type {
   AdoptDownloadsResult,
   AttentionFilePage,
   AuthTokens,
+  BitrateTierSettings,
   CatalogSearchResult,
   CatalogTitleDetail,
   DefinitionImportResult,
@@ -151,6 +159,9 @@ import type {
   PlaybackSession,
   Profile,
   ProfileList,
+  QualityFilter,
+  QualityProfile,
+  QualityProfileList,
   ReleaseSearchResult,
   ServerModeState,
   SignInOptions,
@@ -162,7 +173,7 @@ import type {
   WatchProgress
 } from './mediaman.schemas';
 
-export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetVpnSettingsResponseMock, getSetVpnSettingsResponseMock, getOptOutOfVpnResponseMock, getListNetworkInterfacesResponseMock, getGetTorrentSettingsResponseMock, getSetTorrentSettingsResponseMock, getGetIndexerSettingsResponseMock, getSetIndexerSettingsResponseMock, getGetVpnStatusResponseMock, getRunVpnLeakCheckResponseMock, getForgetVpnExposedAddressesResponseMock, getListIndexerDefinitionsResponseMock, getImportIndexerDefinitionsResponseMock, getListIndexersResponseMock, getCreateIndexerResponseMock, getGetIndexerResponseMock, getUpdateIndexerResponseMock, getTestIndexerResponseMock, getListDownloadsResponseMock, getCreateDownloadResponseMock, getGetDownloadResponseMock, getPauseDownloadResponseMock, getResumeDownloadResponseMock, getSetDownloadFilePriorityResponseMock, getSetDownloadLimitsResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListFoldersResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getAdoptDownloadsResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getGetCatalogTitleResponseMock, getSearchReleasesResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
+export { getGetHealthResponseMock, getCompleteSetupResponseMock, getGetServerModeResponseMock, getSetServerModeResponseMock, getGetPasswordPolicyResponseMock, getSetPasswordPolicyResponseMock, getGetMetadataSettingsResponseMock, getSetMetadataSettingsResponseMock, getGetVpnSettingsResponseMock, getSetVpnSettingsResponseMock, getOptOutOfVpnResponseMock, getListNetworkInterfacesResponseMock, getGetTorrentSettingsResponseMock, getSetTorrentSettingsResponseMock, getGetIndexerSettingsResponseMock, getSetIndexerSettingsResponseMock, getGetBitrateTiersResponseMock, getSetBitrateTiersResponseMock, getListQualityProfilesResponseMock, getCreateQualityProfileResponseMock, getUpdateQualityProfileResponseMock, getGetLastQualityFilterResponseMock, getSetLastQualityFilterResponseMock, getGetVpnStatusResponseMock, getRunVpnLeakCheckResponseMock, getForgetVpnExposedAddressesResponseMock, getListIndexerDefinitionsResponseMock, getImportIndexerDefinitionsResponseMock, getListIndexersResponseMock, getCreateIndexerResponseMock, getGetIndexerResponseMock, getUpdateIndexerResponseMock, getTestIndexerResponseMock, getListDownloadsResponseMock, getCreateDownloadResponseMock, getGetDownloadResponseMock, getPauseDownloadResponseMock, getResumeDownloadResponseMock, getSetDownloadFilePriorityResponseMock, getSetDownloadLimitsResponseMock, getGetSignInOptionsResponseMock, getLoginResponseMock, getRefreshTokensResponseMock, getSelectSessionProfileResponseMock, getGetAccountResponseMock, getListProfilesResponseMock, getCreateProfileResponseMock, getUpdateProfileResponseMock, getGetEventsResponseMock, getListFoldersResponseMock, getListLibrariesResponseMock, getCreateLibraryResponseMock, getGetLibraryResponseMock, getUpdateLibraryResponseMock, getStartLibraryScanResponseMock, getAdoptDownloadsResponseMock, getListAttentionFilesResponseMock, getSearchCatalogResponseMock, getGetCatalogTitleResponseMock, getSearchReleasesResponseMock, getRelinkMediaFileResponseMock, getListGenresResponseMock, getGetHomeResponseMock, getSearchLibraryResponseMock, getListTitlesResponseMock, getGetTitleResponseMock, getGetArtworkResponseMock, getCreatePlaybackSessionResponseMock, getStreamMediaFileResponseMock, getGetSubtitleResponseMock, getReportWatchProgressResponseMock } from './mediaman.faker';
 
 
 export const getGetHealthMockHandler = (overrideResponse?: Health | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<Health> | Health), options?: RequestHandlerOptions) => {
@@ -352,6 +363,100 @@ export const getSetIndexerSettingsMockHandler = (overrideResponse?: IndexerSetti
     return HttpResponse.json(overrideResponse !== undefined
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getSetIndexerSettingsResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getGetBitrateTiersMockHandler = (overrideResponse?: BitrateTierSettings | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<BitrateTierSettings> | BitrateTierSettings), options?: RequestHandlerOptions) => {
+  return http.get('*/settings/quality/tiers', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetBitrateTiersResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSetBitrateTiersMockHandler = (overrideResponse?: BitrateTierSettings | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<BitrateTierSettings> | BitrateTierSettings), options?: RequestHandlerOptions) => {
+  return http.put('*/settings/quality/tiers', async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSetBitrateTiersResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getListQualityProfilesMockHandler = (overrideResponse?: QualityProfileList | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<QualityProfileList> | QualityProfileList), options?: RequestHandlerOptions) => {
+  return http.get('*/quality/profiles', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getListQualityProfilesResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getCreateQualityProfileMockHandler = (overrideResponse?: QualityProfile | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<QualityProfile> | QualityProfile), options?: RequestHandlerOptions) => {
+  return http.post('*/quality/profiles', async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getCreateQualityProfileResponseMock(),
+      { status: 201
+      })
+  }, options)
+}
+
+export const getUpdateQualityProfileMockHandler = (overrideResponse?: QualityProfile | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<QualityProfile> | QualityProfile), options?: RequestHandlerOptions) => {
+  return http.put('*/quality/profiles/:profileId', async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getUpdateQualityProfileResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getDeleteQualityProfileMockHandler = (overrideResponse?: void | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<void> | void), options?: RequestHandlerOptions) => {
+  return http.delete('*/quality/profiles/:profileId', async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+  if (typeof overrideResponse === 'function') {await overrideResponse(info); }
+
+    return new HttpResponse(null,
+      { status: 204
+      })
+  }, options)
+}
+
+export const getGetLastQualityFilterMockHandler = (overrideResponse?: QualityFilter | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<QualityFilter> | QualityFilter), options?: RequestHandlerOptions) => {
+  return http.get('*/quality/last-filter', async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetLastQualityFilterResponseMock(),
+      { status: 200
+      })
+  }, options)
+}
+
+export const getSetLastQualityFilterMockHandler = (overrideResponse?: QualityFilter | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<QualityFilter> | QualityFilter), options?: RequestHandlerOptions) => {
+  return http.put('*/quality/last-filter', async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getSetLastQualityFilterResponseMock(),
       { status: 200
       })
   }, options)
@@ -1062,6 +1167,14 @@ export const getMediaManAPIMock = () => [
   getSetTorrentSettingsMockHandler(),
   getGetIndexerSettingsMockHandler(),
   getSetIndexerSettingsMockHandler(),
+  getGetBitrateTiersMockHandler(),
+  getSetBitrateTiersMockHandler(),
+  getListQualityProfilesMockHandler(),
+  getCreateQualityProfileMockHandler(),
+  getUpdateQualityProfileMockHandler(),
+  getDeleteQualityProfileMockHandler(),
+  getGetLastQualityFilterMockHandler(),
+  getSetLastQualityFilterMockHandler(),
   getGetVpnStatusMockHandler(),
   getRunVpnLeakCheckMockHandler(),
   getForgetVpnExposedAddressesMockHandler(),

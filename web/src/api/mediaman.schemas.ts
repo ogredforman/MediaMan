@@ -1338,6 +1338,67 @@ export interface ReleaseSearchRequest {
 }
 
 /**
+ * A user's named set of quality chips (SPEC §6 SavedQualityProfile).
+ */
+export interface QualityProfile {
+  id: string;
+  /** @maxLength 60 */
+  name: string;
+  filter: QualityFilter;
+}
+
+export interface QualityProfileList {
+  items: QualityProfile[];
+}
+
+export interface QualityProfileInput {
+  /**
+     * Unique among the user's profiles, ignoring case; trimmed.
+     * @minLength 1
+     * @maxLength 60
+     */
+  name: string;
+  filter?: QualityFilter;
+}
+
+/**
+ * Where Medium, High and Max start for one resolution, in GB (10⁹ bytes) per hour of runtime. Below `medium` is Low; Medium and High start at their bound; Max starts above `max`.
+ */
+export interface BitrateTierRow {
+  resolution: ReleaseResolution;
+  /**
+     * @maximum 1000
+     * @exclusiveMinimum 0
+     */
+  medium: number;
+  /**
+     * @maximum 1000
+     * @exclusiveMinimum 0
+     */
+  high: number;
+  /**
+     * @maximum 1000
+     * @exclusiveMinimum 0
+     */
+  max: number;
+}
+
+export interface BitrateTierInput {
+  /**
+     * @minItems 4
+     * @maxItems 4
+     */
+  rows: BitrateTierRow[];
+}
+
+export interface BitrateTierSettings {
+  /** The table in use, one row per resolution, 720p first. */
+  rows: BitrateTierRow[];
+  /** The SPEC §8 table, for a reset. */
+  defaults: BitrateTierRow[];
+}
+
+/**
  * A release's quality chips, derived from its name, size and the title's runtime.
  */
 export interface ReleaseQuality {

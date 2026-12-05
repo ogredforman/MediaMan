@@ -71,6 +71,8 @@ import type {
   AdoptDownloadsResult,
   AttentionFilePage,
   AuthTokens,
+  BitrateTierInput,
+  BitrateTierSettings,
   CatalogSearchResult,
   CatalogTitleDetail,
   CreateDownloadRequest,
@@ -120,6 +122,10 @@ import type {
   ProblemResponse,
   Profile,
   ProfileList,
+  QualityFilter,
+  QualityProfile,
+  QualityProfileInput,
+  QualityProfileList,
   RefreshRequest,
   ReleaseSearchRequest,
   ReleaseSearchResult,
@@ -1686,6 +1692,738 @@ export const useSetIndexerSettings = <TError = ErrorType<Problem | ProblemRespon
         TContext
       > => {
       return useMutation(getSetIndexerSettingsMutationOptions(options), queryClient);
+    }
+
+export const getGetBitrateTiersUrl = () => {
+
+
+
+
+  return `/settings/quality/tiers`
+}
+
+/**
+ * @summary The bitrate tier table Get classifies releases with, and its defaults (SPEC §8 quality).
+ */
+export const getBitrateTiers = async ( options?: Parameters<typeof apiFetch>[1]): Promise<BitrateTierSettings> => {
+
+  return apiFetch<BitrateTierSettings>(getGetBitrateTiersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBitrateTiersQueryKey = () => {
+    return [
+    `/settings/quality/tiers`
+    ] as const;
+    }
+
+
+export const getGetBitrateTiersQueryOptions = <TData = Awaited<ReturnType<typeof getBitrateTiers>>, TError = ErrorType<ProblemResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBitrateTiers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBitrateTiersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBitrateTiers>>> = ({ signal }) => getBitrateTiers({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBitrateTiers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetBitrateTiersQueryResult = NonNullable<Awaited<ReturnType<typeof getBitrateTiers>>>
+export type GetBitrateTiersQueryError = ErrorType<ProblemResponse>
+
+
+export function useGetBitrateTiers<TData = Awaited<ReturnType<typeof getBitrateTiers>>, TError = ErrorType<ProblemResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBitrateTiers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBitrateTiers>>,
+          TError,
+          Awaited<ReturnType<typeof getBitrateTiers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBitrateTiers<TData = Awaited<ReturnType<typeof getBitrateTiers>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBitrateTiers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBitrateTiers>>,
+          TError,
+          Awaited<ReturnType<typeof getBitrateTiers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetBitrateTiers<TData = Awaited<ReturnType<typeof getBitrateTiers>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBitrateTiers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The bitrate tier table Get classifies releases with, and its defaults (SPEC §8 quality).
+ */
+
+export function useGetBitrateTiers<TData = Awaited<ReturnType<typeof getBitrateTiers>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBitrateTiers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetBitrateTiersQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetBitrateTiersUrl = () => {
+
+
+
+
+  return `/settings/quality/tiers`
+}
+
+/**
+ * Send one row for each of 720p, 1080p, 1440p and 2160p, each with 0 < `medium` < `high` < `max` ≤ 1000 GB per hour.
+ * To reset, send the `defaults` from `GET`.
+ * @summary Saves the bitrate tier table; the next Get search classifies with it.
+ */
+export const setBitrateTiers = async (bitrateTierInput: BitrateTierInput, options?: Parameters<typeof apiFetch>[1]): Promise<BitrateTierSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<BitrateTierSettings>(getSetBitrateTiersUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(bitrateTierInput)
+  }
+);}
+
+
+
+
+
+export const getSetBitrateTiersMutationKey = () => ['setBitrateTiers'] as const;
+
+export const getSetBitrateTiersMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setBitrateTiers>>, TError,SetBitrateTiersMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setBitrateTiers>>, TError,SetBitrateTiersMutationVariables, TContext> => {
+
+const mutationKey = getSetBitrateTiersMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setBitrateTiers>>, SetBitrateTiersMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setBitrateTiers(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetBitrateTiersMutationResult = NonNullable<Awaited<ReturnType<typeof setBitrateTiers>>>
+    export type SetBitrateTiersMutationBody = BitrateTierInput
+    export type SetBitrateTiersMutationError = ErrorType<Problem | ProblemResponse>
+    export type SetBitrateTiersMutationVariables = {data: BitrateTierInput}
+
+    /**
+ * @summary Saves the bitrate tier table; the next Get search classifies with it.
+ */
+export const useSetBitrateTiers = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setBitrateTiers>>, TError,SetBitrateTiersMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setBitrateTiers>>,
+        TError,
+        SetBitrateTiersMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetBitrateTiersMutationOptions(options), queryClient);
+    }
+
+export const getListQualityProfilesUrl = () => {
+
+
+
+
+  return `/quality/profiles`
+}
+
+/**
+ * @summary The signed-in user's saved quality profiles, by name (SPEC §8 quality).
+ */
+export const listQualityProfiles = async ( options?: Parameters<typeof apiFetch>[1]): Promise<QualityProfileList> => {
+
+  return apiFetch<QualityProfileList>(getListQualityProfilesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListQualityProfilesQueryKey = () => {
+    return [
+    `/quality/profiles`
+    ] as const;
+    }
+
+
+export const getListQualityProfilesQueryOptions = <TData = Awaited<ReturnType<typeof listQualityProfiles>>, TError = ErrorType<ProblemResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQualityProfiles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListQualityProfilesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listQualityProfiles>>> = ({ signal }) => listQualityProfiles({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listQualityProfiles>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListQualityProfilesQueryResult = NonNullable<Awaited<ReturnType<typeof listQualityProfiles>>>
+export type ListQualityProfilesQueryError = ErrorType<ProblemResponse>
+
+
+export function useListQualityProfiles<TData = Awaited<ReturnType<typeof listQualityProfiles>>, TError = ErrorType<ProblemResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQualityProfiles>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listQualityProfiles>>,
+          TError,
+          Awaited<ReturnType<typeof listQualityProfiles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListQualityProfiles<TData = Awaited<ReturnType<typeof listQualityProfiles>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQualityProfiles>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listQualityProfiles>>,
+          TError,
+          Awaited<ReturnType<typeof listQualityProfiles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListQualityProfiles<TData = Awaited<ReturnType<typeof listQualityProfiles>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQualityProfiles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The signed-in user's saved quality profiles, by name (SPEC §8 quality).
+ */
+
+export function useListQualityProfiles<TData = Awaited<ReturnType<typeof listQualityProfiles>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQualityProfiles>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListQualityProfilesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateQualityProfileUrl = () => {
+
+
+
+
+  return `/quality/profiles`
+}
+
+/**
+ * @summary Saves a named set of quality chips for the signed-in user.
+ */
+export const createQualityProfile = async (qualityProfileInput: QualityProfileInput, options?: Parameters<typeof apiFetch>[1]): Promise<QualityProfile> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<QualityProfile>(getCreateQualityProfileUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(qualityProfileInput)
+  }
+);}
+
+
+
+
+
+export const getCreateQualityProfileMutationKey = () => ['createQualityProfile'] as const;
+
+export const getCreateQualityProfileMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createQualityProfile>>, TError,CreateQualityProfileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createQualityProfile>>, TError,CreateQualityProfileMutationVariables, TContext> => {
+
+const mutationKey = getCreateQualityProfileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createQualityProfile>>, CreateQualityProfileMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createQualityProfile(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateQualityProfileMutationResult = NonNullable<Awaited<ReturnType<typeof createQualityProfile>>>
+    export type CreateQualityProfileMutationBody = QualityProfileInput
+    export type CreateQualityProfileMutationError = ErrorType<Problem | ProblemResponse>
+    export type CreateQualityProfileMutationVariables = {data: QualityProfileInput}
+
+    /**
+ * @summary Saves a named set of quality chips for the signed-in user.
+ */
+export const useCreateQualityProfile = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createQualityProfile>>, TError,CreateQualityProfileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createQualityProfile>>,
+        TError,
+        CreateQualityProfileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateQualityProfileMutationOptions(options), queryClient);
+    }
+
+export const getUpdateQualityProfileUrl = (profileId: string,) => {
+
+
+
+
+  return `/quality/profiles/${profileId}`
+}
+
+/**
+ * @summary Renames a profile or changes its chips. Another user's profile reads as not found.
+ */
+export const updateQualityProfile = async (profileId: string,
+    qualityProfileInput: QualityProfileInput, options?: Parameters<typeof apiFetch>[1]): Promise<QualityProfile> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<QualityProfile>(getUpdateQualityProfileUrl(profileId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(qualityProfileInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateQualityProfileMutationKey = () => ['updateQualityProfile'] as const;
+
+export const getUpdateQualityProfileMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateQualityProfile>>, TError,UpdateQualityProfileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateQualityProfile>>, TError,UpdateQualityProfileMutationVariables, TContext> => {
+
+const mutationKey = getUpdateQualityProfileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateQualityProfile>>, UpdateQualityProfileMutationVariables> = (props) => {
+          const {profileId,data} = props ?? {};
+
+          return  updateQualityProfile(profileId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateQualityProfileMutationResult = NonNullable<Awaited<ReturnType<typeof updateQualityProfile>>>
+    export type UpdateQualityProfileMutationBody = QualityProfileInput
+    export type UpdateQualityProfileMutationError = ErrorType<Problem | ProblemResponse>
+    export type UpdateQualityProfileMutationVariables = {profileId: string;data: QualityProfileInput}
+
+    /**
+ * @summary Renames a profile or changes its chips. Another user's profile reads as not found.
+ */
+export const useUpdateQualityProfile = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateQualityProfile>>, TError,UpdateQualityProfileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateQualityProfile>>,
+        TError,
+        UpdateQualityProfileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateQualityProfileMutationOptions(options), queryClient);
+    }
+
+export const getDeleteQualityProfileUrl = (profileId: string,) => {
+
+
+
+
+  return `/quality/profiles/${profileId}`
+}
+
+/**
+ * @summary Deletes one of the signed-in user's profiles.
+ */
+export const deleteQualityProfile = async (profileId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteQualityProfileUrl(profileId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteQualityProfileMutationKey = () => ['deleteQualityProfile'] as const;
+
+export const getDeleteQualityProfileMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteQualityProfile>>, TError,DeleteQualityProfileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteQualityProfile>>, TError,DeleteQualityProfileMutationVariables, TContext> => {
+
+const mutationKey = getDeleteQualityProfileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteQualityProfile>>, DeleteQualityProfileMutationVariables> = (props) => {
+          const {profileId} = props ?? {};
+
+          return  deleteQualityProfile(profileId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteQualityProfileMutationResult = NonNullable<Awaited<ReturnType<typeof deleteQualityProfile>>>
+
+    export type DeleteQualityProfileMutationError = ErrorType<Problem | ProblemResponse>
+    export type DeleteQualityProfileMutationVariables = {profileId: string}
+
+    /**
+ * @summary Deletes one of the signed-in user's profiles.
+ */
+export const useDeleteQualityProfile = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteQualityProfile>>, TError,DeleteQualityProfileMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteQualityProfile>>,
+        TError,
+        DeleteQualityProfileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteQualityProfileMutationOptions(options), queryClient);
+    }
+
+export const getGetLastQualityFilterUrl = () => {
+
+
+
+
+  return `/quality/last-filter`
+}
+
+/**
+ * @summary The quality chips the signed-in user last got a release with, to pre-fill Get (SPEC §7.6 step 2).
+ */
+export const getLastQualityFilter = async ( options?: Parameters<typeof apiFetch>[1]): Promise<QualityFilter> => {
+
+  return apiFetch<QualityFilter>(getGetLastQualityFilterUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLastQualityFilterQueryKey = () => {
+    return [
+    `/quality/last-filter`
+    ] as const;
+    }
+
+
+export const getGetLastQualityFilterQueryOptions = <TData = Awaited<ReturnType<typeof getLastQualityFilter>>, TError = ErrorType<ProblemResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLastQualityFilter>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLastQualityFilterQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLastQualityFilter>>> = ({ signal }) => getLastQualityFilter({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLastQualityFilter>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLastQualityFilterQueryResult = NonNullable<Awaited<ReturnType<typeof getLastQualityFilter>>>
+export type GetLastQualityFilterQueryError = ErrorType<ProblemResponse>
+
+
+export function useGetLastQualityFilter<TData = Awaited<ReturnType<typeof getLastQualityFilter>>, TError = ErrorType<ProblemResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLastQualityFilter>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLastQualityFilter>>,
+          TError,
+          Awaited<ReturnType<typeof getLastQualityFilter>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLastQualityFilter<TData = Awaited<ReturnType<typeof getLastQualityFilter>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLastQualityFilter>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLastQualityFilter>>,
+          TError,
+          Awaited<ReturnType<typeof getLastQualityFilter>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLastQualityFilter<TData = Awaited<ReturnType<typeof getLastQualityFilter>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLastQualityFilter>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The quality chips the signed-in user last got a release with, to pre-fill Get (SPEC §7.6 step 2).
+ */
+
+export function useGetLastQualityFilter<TData = Awaited<ReturnType<typeof getLastQualityFilter>>, TError = ErrorType<ProblemResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLastQualityFilter>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLastQualityFilterQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetLastQualityFilterUrl = () => {
+
+
+
+
+  return `/quality/last-filter`
+}
+
+/**
+ * @summary Remembers the chips the user just got a release with. Get calls it on each Get, since chip changes re-rank only in the client.
+ */
+export const setLastQualityFilter = async (qualityFilter: QualityFilter, options?: Parameters<typeof apiFetch>[1]): Promise<QualityFilter> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<QualityFilter>(getSetLastQualityFilterUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(qualityFilter)
+  }
+);}
+
+
+
+
+
+export const getSetLastQualityFilterMutationKey = () => ['setLastQualityFilter'] as const;
+
+export const getSetLastQualityFilterMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setLastQualityFilter>>, TError,SetLastQualityFilterMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setLastQualityFilter>>, TError,SetLastQualityFilterMutationVariables, TContext> => {
+
+const mutationKey = getSetLastQualityFilterMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setLastQualityFilter>>, SetLastQualityFilterMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setLastQualityFilter(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetLastQualityFilterMutationResult = NonNullable<Awaited<ReturnType<typeof setLastQualityFilter>>>
+    export type SetLastQualityFilterMutationBody = QualityFilter
+    export type SetLastQualityFilterMutationError = ErrorType<Problem | ProblemResponse>
+    export type SetLastQualityFilterMutationVariables = {data: QualityFilter}
+
+    /**
+ * @summary Remembers the chips the user just got a release with. Get calls it on each Get, since chip changes re-rank only in the client.
+ */
+export const useSetLastQualityFilter = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setLastQualityFilter>>, TError,SetLastQualityFilterMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setLastQualityFilter>>,
+        TError,
+        SetLastQualityFilterMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetLastQualityFilterMutationOptions(options), queryClient);
     }
 
 export const getGetVpnStatusUrl = () => {

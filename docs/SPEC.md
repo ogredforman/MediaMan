@@ -108,7 +108,7 @@ The design must not preclude:
 | Artwork | A cached image | id, titleId? / seasonId? / episodeId? (exactly one owner; ADR 0002), type (poster/backdrop/logo/still), url, localPath, dominantColor |
 | MatchReview | A low-confidence or failed match awaiting a user | id, mediaFileId, candidates[] (titleRef, score), reason |
 | MatchOverride | A user's "Fix match" choice for a path, followed on every rescan instead of a search (7.3) | id, libraryId, path, titleRef, kind, season?, episodes[], absoluteEpisode?, createdAt |
-| User | An account | id, username, passwordHash? (none for an account made while passwords were off that hasn't set one, 7.11), roleId, isSuperadmin, totpSecret?, disabled, createdAt |
+| User | An account | id, username, passwordHash? (none for an account made while passwords were off that hasn't set one, 7.11), roleId, isSuperadmin, totpSecret?, disabled, createdAt, lastQualityFilter? (the chips last used in Get, 7.6) |
 | Role | A named bundle of permissions | id, name, permissions[], isPreset |
 | Profile | A Netflix-style viewer under an account | id, userId, name, avatar, pinHash?, maxRating?, audioLangPrefs[], subtitleLangPrefs[], subtitlesOnByDefault (false for a new profile) |
 | Session | A signed-in device | id, userId, deviceName, refreshTokenHash, createdAt, lastSeenAt, expiresAt, revoked, activeProfileId?, passwordChangeRequired (set at sign-in when the password must be changed, 7.11) |

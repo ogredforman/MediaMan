@@ -111,7 +111,7 @@ public static class ServerSetup
         services.AddScoped<VpnSettingsService>();
         services.AddScoped<IndexerDefinitionService>();
         services.AddScoped<IndexerService>();
-        services.AddSingleton<IQualityClassifier>(new QualityClassifier(BitrateTierTable.Default));
+        services.AddScoped<QualitySettings>();
         services.AddSingleton<ReleaseCache>();
         services.AddSingleton(IndexerCallOptions.Default);
         services.AddScoped<GetSearchService>();
@@ -363,6 +363,7 @@ public static class ServerSetup
         app.MapMatchEndpoints();
         app.MapCatalogEndpoints();
         app.MapGetEndpoints();
+        app.MapQualityEndpoints();
         app.MapVersionPreferenceEndpoints();
         app.MapArtworkEndpoints();
         app.MapPlaybackEndpoints();

@@ -23,6 +23,7 @@ internal static class AccountsModel
             b.Property(u => u.Username).UseCollation("NOCASE");
             b.HasIndex(u => u.Username).IsUnique();
             b.Property(u => u.TotpSecret).HasConversion((ValueConverter)new SecretConverter(secrets));
+            b.Property(u => u.LastQualityFilter).HasJsonConversion();
 
             // At most one Superadmin, enforced by the database (SPEC §5, §7.11).
             b.HasIndex(u => u.IsSuperadmin).IsUnique().HasFilter("\"IsSuperadmin\" = 1");

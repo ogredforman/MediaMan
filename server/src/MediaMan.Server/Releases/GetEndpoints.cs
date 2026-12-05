@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace MediaMan.Server.Releases;
 
+/// <summary>The contract's <c>QualityFilter</c>: chips on the wire, parsed and bounded by <see cref="Parse"/>.</summary>
 public sealed record QualityFilterDto(
     string[]? Resolutions = null,
     string[]? DynamicRanges = null,
@@ -15,15 +16,84 @@ public sealed record QualityFilterDto(
     string[]? Codecs = null,
     string[]? Sources = null,
     string[]? Audio = null,
-    string[]? Languages = null);
-
-public sealed record ReleaseSearchRequest(string? TitleRef, int? Season = null, int[]? Episodes = null, QualityFilterDto? Filter = null)
+    string[]? Languages = null)
 {
-    public const int MaxEpisodes = 100;
     /// <summary>The contract's per-group bounds: the enum groups have few values, the text groups more.</summary>
     public const int MaxEnumChips = 10;
     public const int MaxTextChips = 20;
     public const int MaxChipLength = 40;
+
+    public static QualityFilterDto From(QualityFilter f) => new(
+        [.. f.Resolutions.Select(r => LibraryQueries.ResolutionName(r)!)],
+        [.. f.DynamicRanges.Select(Wire.Name)],
+        [.. f.BitrateTiers.Select(Wire.Name)],
+        [.. f.Codecs], [.. f.Sources], [.. f.Audio], [.. f.Languages]);
+
+    /// <summary>The chips; each bad group adds its problem to <paramref name="errors"/> under <paramref name="prefix"/> and the group's name.</summary>
+    public QualityFilter Parse(string prefix, Dictionary<string, string[]> errors)
+    {
+        return new QualityFilter
+        {
+            Resolutions = Chips<Resolution>(Resolutions, "resolutions", MaxEnumChips, TryResolution),
+            DynamicRanges = Chips<DynamicRange>(DynamicRanges, "dynamicRanges", MaxEnumChips, Wire.TryParse),
+            BitrateTiers = Chips<BitrateTier>(BitrateTiers, "bitrateTiers", MaxEnumChips, Wire.TryParse),
+            Codecs = Chips<string>(Codecs, "codecs", MaxTextChips, Text),
+            Sources = Chips<string>(Sources, "sources", MaxTextChips, Text),
+            Audio = Chips<string>(Audio, "audio", MaxTextChips, Text),
+            Languages = Chips<string>(Languages, "languages", MaxTextChips, (string? v, out string r) => Core.Languages.IsKnown(r = v ?? "")),
+        };
+
+        IReadOnlyList<T> Chips<T>(string[]? values, string group, int max, TryParse<T> parse)
+        {
+            values ??= [];
+            if (values.Length > max)
+            {
+                errors[prefix + group] = [$"Pick at most {max} chips in this group."];
+                return [];
+            }
+
+            var parsed = new List<T>();
+            foreach (var value in values)
+            {
+                if (!parse(value, out var chip))
+                {
+                    errors[prefix + group] = [$"'{Shorten(value)}' isn't one of this chip group's values; pick from the chips shown."];
+                    return [];
+                }
+
+                parsed.Add(chip);
+            }
+
+            return parsed;
+        }
+
+        static bool Text(string? value, out string result) =>
+            !string.IsNullOrWhiteSpace(result = value?.Trim() ?? "") && result.Length <= MaxChipLength;
+    }
+
+    private delegate bool TryParse<T>(string? value, out T result);
+
+    internal static bool TryResolution(string? value, out Resolution result)
+    {
+        foreach (var candidate in Enum.GetValues<Resolution>())
+        {
+            if (LibraryQueries.ResolutionName(candidate) == value)
+            {
+                result = candidate;
+                return true;
+            }
+        }
+
+        result = default;
+        return false;
+    }
+
+    private static string Shorten(string? value) => value is null ? "" : value.Length > MaxChipLength ? value[..MaxChipLength] + "…" : value;
+}
+
+public sealed record ReleaseSearchRequest(string? TitleRef, int? Season = null, int[]? Episodes = null, QualityFilterDto? Filter = null)
+{
+    public const int MaxEpisodes = 100;
 
     /// <summary>The search, or the problems keyed by field (the contract's bounds).</summary>
     public (GetSearch? Search, Dictionary<string, string[]> Errors) Validate()
@@ -49,65 +119,9 @@ public sealed record ReleaseSearchRequest(string? TitleRef, int? Season = null, 
             errors["episodes"] = [$"Pick up to {MaxEpisodes} different episode numbers, each 1 or more."];
         }
 
-        var f = Filter ?? new QualityFilterDto();
-        var filter = new QualityFilter
-        {
-            Resolutions = Chips<Resolution>(f.Resolutions, "filter.resolutions", MaxEnumChips, TryResolution),
-            DynamicRanges = Chips<DynamicRange>(f.DynamicRanges, "filter.dynamicRanges", MaxEnumChips, Wire.TryParse),
-            BitrateTiers = Chips<BitrateTier>(f.BitrateTiers, "filter.bitrateTiers", MaxEnumChips, Wire.TryParse),
-            Codecs = Chips<string>(f.Codecs, "filter.codecs", MaxTextChips, Text),
-            Sources = Chips<string>(f.Sources, "filter.sources", MaxTextChips, Text),
-            Audio = Chips<string>(f.Audio, "filter.audio", MaxTextChips, Text),
-            Languages = Chips<string>(f.Languages, "filter.languages", MaxTextChips, (string? v, out string r) => Languages.IsKnown(r = v ?? "")),
-        };
+        var filter = (Filter ?? new QualityFilterDto()).Parse("filter.", errors);
         return errors.Count > 0 ? (null, errors) : (new GetSearch(TitleRef!.Trim(), Season, episodes, filter), errors);
-
-        IReadOnlyList<T> Chips<T>(string[]? values, string field, int max, TryParse<T> parse)
-        {
-            values ??= [];
-            if (values.Length > max)
-            {
-                errors[field] = [$"Pick at most {max} chips in this group."];
-                return [];
-            }
-
-            var parsed = new List<T>();
-            foreach (var value in values)
-            {
-                if (!parse(value, out var chip))
-                {
-                    errors[field] = [$"'{Shorten(value)}' isn't one of this chip group's values; pick from the chips shown."];
-                    return [];
-                }
-
-                parsed.Add(chip);
-            }
-
-            return parsed;
-        }
-
-        static bool Text(string? value, out string result) =>
-            !string.IsNullOrWhiteSpace(result = value?.Trim() ?? "") && result.Length <= MaxChipLength;
     }
-
-    private delegate bool TryParse<T>(string? value, out T result);
-
-    private static bool TryResolution(string? value, out Resolution result)
-    {
-        foreach (var candidate in Enum.GetValues<Resolution>())
-        {
-            if (LibraryQueries.ResolutionName(candidate) == value)
-            {
-                result = candidate;
-                return true;
-            }
-        }
-
-        result = default;
-        return false;
-    }
-
-    private static string Shorten(string? value) => value is null ? "" : value.Length > MaxChipLength ? value[..MaxChipLength] + "…" : value;
 }
 
 public sealed record ReleaseQualityDto(

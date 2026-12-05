@@ -419,6 +419,193 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
 
+  /settings/quality/tiers:
+    get:
+      operationId: getBitrateTiers
+      summary: The bitrate tier table Get classifies releases with, and its defaults (SPEC §8 quality).
+      tags: [settings]
+      x-permission: settings.manage
+      responses:
+        '200':
+          description: The table in use (the defaults until one is saved) and the defaults, to offer a reset.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BitrateTierSettings'
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      operationId: setBitrateTiers
+      summary: Saves the bitrate tier table; the next Get search classifies with it.
+      description: |
+        Send one row for each of 720p, 1080p, 1440p and 2160p, each with 0 < `medium` < `high` < `max` ≤ 1000 GB per hour.
+        To reset, send the `defaults` from `GET`.
+      tags: [settings]
+      x-permission: settings.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BitrateTierInput'
+      responses:
+        '200':
+          description: The table is saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BitrateTierSettings'
+        '400':
+          description: A row is missing, repeated or out of order (`quality.invalid`); `errors` names it, e.g. `rows.1080p`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /quality/profiles:
+    get:
+      operationId: listQualityProfiles
+      summary: The signed-in user's saved quality profiles, by name (SPEC §8 quality).
+      tags: [downloads]
+      x-permission: authenticated
+      responses:
+        '200':
+          description: The user's profiles; `items` may be empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityProfileList'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createQualityProfile
+      summary: Saves a named set of quality chips for the signed-in user.
+      tags: [downloads]
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityProfileInput'
+      responses:
+        '201':
+          description: The profile is saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityProfile'
+        '400':
+          description: The name is empty, too long or already used by another of the user's profiles, or a chip isn't valid (`quality.invalid`, with `errors` per field).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: The user already has 50 profiles (`quality.profile_limit`). Delete one first.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /quality/profiles/{profileId}:
+    parameters:
+      - $ref: '#/components/parameters/QualityProfileId'
+    put:
+      operationId: updateQualityProfile
+      summary: Renames a profile or changes its chips. Another user's profile reads as not found.
+      tags: [downloads]
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityProfileInput'
+      responses:
+        '200':
+          description: The profile is saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityProfile'
+        '400':
+          description: As for creating one (`quality.invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: The user has no such profile (`quality.not_found`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteQualityProfile
+      summary: Deletes one of the signed-in user's profiles.
+      tags: [downloads]
+      x-permission: authenticated
+      responses:
+        '204':
+          description: The profile is deleted.
+        '404':
+          description: The user has no such profile (`quality.not_found`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /quality/last-filter:
+    get:
+      operationId: getLastQualityFilter
+      summary: The quality chips the signed-in user last got a release with, to pre-fill Get (SPEC §7.6 step 2).
+      tags: [downloads]
+      x-permission: authenticated
+      responses:
+        '200':
+          description: The chips; empty when none are remembered yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityFilter'
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      operationId: setLastQualityFilter
+      summary: Remembers the chips the user just got a release with. Get calls it on each Get, since chip changes re-rank only in the client.
+      tags: [downloads]
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualityFilter'
+      responses:
+        '200':
+          description: The chips are remembered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualityFilter'
+        '400':
+          description: A chip isn't valid (`quality.invalid`, with `errors` per field, e.g. `resolutions`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
   /vpn/status:
     get:
       operationId: getVpnStatus
@@ -2458,6 +2645,13 @@ components:
       schema:
         type: string
         format: uuid
+    QualityProfileId:
+      name: profileId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     MediaFileId:
       name: mediaFileId
       in: path
@@ -3954,6 +4148,95 @@ components:
           maxItems: 20
           items:
             $ref: '#/components/schemas/LanguageCode'
+
+    QualityProfileList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QualityProfile'
+
+    QualityProfile:
+      type: object
+      description: A user's named set of quality chips (SPEC §6 SavedQualityProfile).
+      required: [id, name, filter]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 60
+        filter:
+          $ref: '#/components/schemas/QualityFilter'
+
+    QualityProfileInput:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: Unique among the user's profiles, ignoring case; trimmed.
+        filter:
+          $ref: '#/components/schemas/QualityFilter'
+
+    BitrateTierRow:
+      type: object
+      description: >-
+        Where Medium, High and Max start for one resolution, in GB (10⁹ bytes) per hour of runtime. Below `medium` is Low;
+        Medium and High start at their bound; Max starts above `max`.
+      required: [resolution, medium, high, max]
+      additionalProperties: false
+      properties:
+        resolution:
+          $ref: '#/components/schemas/ReleaseResolution'
+        medium:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000
+        high:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000
+        max:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1000
+
+    BitrateTierInput:
+      type: object
+      required: [rows]
+      additionalProperties: false
+      properties:
+        rows:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/BitrateTierRow'
+
+    BitrateTierSettings:
+      type: object
+      required: [rows, defaults]
+      additionalProperties: false
+      properties:
+        rows:
+          type: array
+          description: The table in use, one row per resolution, 720p first.
+          items:
+            $ref: '#/components/schemas/BitrateTierRow'
+        defaults:
+          type: array
+          description: The SPEC §8 table, for a reset.
+          items:
+            $ref: '#/components/schemas/BitrateTierRow'
 
     ReleaseResolution:
       type: string

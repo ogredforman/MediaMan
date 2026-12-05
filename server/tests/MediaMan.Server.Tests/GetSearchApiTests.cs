@@ -81,6 +81,31 @@ public sealed class GetSearchApiTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Releases_are_classified_against_the_saved_tier_table()
+    {
+        using var client = await _factory.CreateSignedInClientAsync(Ct);
+        await AddFeedAsync(client, "One", "one.test");
+        _factory.IndexerHttp.Serve("one.test/api?t=movie", "torznab-get-movie.xml");
+        using var saved = await client.PutAsJsonAsync("/settings/quality/tiers", new
+        {
+            rows = new object[]
+            {
+                new { resolution = "720p", medium = 0.7, high = 1.5, max = 3 },
+                new { resolution = "1080p", medium = 2, high = 5, max = 12 },
+                new { resolution = "1440p", medium = 2.5, high = 6, max = 14 },
+                new { resolution = "2160p", medium = 4, high = 10, max = 25 },
+            },
+        }, Ct);
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var result = await SearchAsync(client, new { titleRef = Matrix });
+
+        // 10 GB at 1080p over 136 minutes is 4.4 GB/h: High by the defaults, Medium once High starts at 5.
+        result.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("title").GetString() == "The Matrix 1999 1080p BluRay x264")
+            .GetProperty("quality").GetProperty("bitrateTier").GetString().Should().Be("medium");
+    }
+
+    [Fact]
     public async Task An_indexer_that_hangs_throws_unexpectedly_or_lost_its_definition_fails_alone_with_its_reason()
     {
         await using var factory = new MediaManFactory

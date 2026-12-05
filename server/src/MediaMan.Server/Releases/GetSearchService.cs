@@ -8,6 +8,7 @@ using MediaMan.Indexers.Torznab;
 using MediaMan.Library.Matching;
 using MediaMan.Parsing;
 using MediaMan.Server.Indexers;
+using MediaMan.Server.Settings;
 
 namespace MediaMan.Server.Releases;
 
@@ -42,7 +43,7 @@ public sealed record GetSearchOutcome(
 /// rest classified, flagged and ranked by chip matches, then seeders, and cached for a download to start from.
 /// </summary>
 public sealed partial class GetSearchService(
-    MatchFixer fixer, IndexerService indexers, IQualityClassifier classifier, ReleaseCache cache, IndexerCallOptions options,
+    MatchFixer fixer, IndexerService indexers, QualitySettings quality, ReleaseCache cache, IndexerCallOptions options,
     ILogger<GetSearchService> logger)
 {
     public async Task<GetSearchOutcome> SearchAsync(GetSearch search, CancellationToken ct)
@@ -70,6 +71,7 @@ public sealed partial class GetSearchService(
         var sources = await indexers.OpenEnabledAsync(ct);
         var answers = await Task.WhenAll(sources.Select(s => SearchOneAsync(s, query, ct)));
 
+        var classifier = await quality.ClassifierAsync(ct);
         var found = new List<FoundRelease>();
         foreach (var (source, releases) in sources.Zip(answers, (s, a) => (s, a.Releases)))
         {
