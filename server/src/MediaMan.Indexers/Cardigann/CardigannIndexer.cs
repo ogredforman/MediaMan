@@ -48,6 +48,14 @@ public sealed class CardigannIndexer(
         return results;
     }
 
+    /// <exception cref="CardigannResponseException">The sign-in failed, or the reply isn't a torrent (its message says why).</exception>
+    public async Task<TorrentSource> FetchTorrentAsync(Uri torrentUrl, CancellationToken ct)
+    {
+        var session = await SignInAsync(CardigannSettings.Resolve(definition, settings), ct);
+        var (source, status) = await session.FetchTorrentAsync(TorrentLinks.Check(torrentUrl), ct);
+        return source ?? throw new CardigannResponseException(TorrentLinks.NotATorrent(Name, status));
+    }
+
     /// <summary>Signs in and searches with no keywords, as Prowlarr's test does; never throws for a site or definition problem.</summary>
     public async Task<IndexerHealth> TestAsync(CancellationToken ct)
     {

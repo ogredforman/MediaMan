@@ -823,7 +823,7 @@ export interface VpnStatus {
 }
 
 /**
- * Exactly one of `magnet` and `torrentFile`.
+ * Exactly one of `magnet`, `torrentFile` and `releaseId`; `targetTitleId` doesn't go with `releaseId`.
  */
 export interface CreateDownloadRequest {
   /** A `magnet:?xt=urn:btih:` link. */
@@ -834,6 +834,11 @@ export interface CreateDownloadRequest {
   targetTitleId?: string;
   /** For a season pack, the first two episodes download before the rest (SPEC §7.7). Applied once, when the files are known. */
   prioritizeFirstEpisodes?: boolean;
+  /**
+     * The `id` of a result from `POST /catalog/releases` (SPEC §7.6 step 5); the client never sends the release's link.
+     * @maxLength 64
+     */
+  releaseId?: string;
 }
 
 export type DownloadState = typeof DownloadState[keyof typeof DownloadState];

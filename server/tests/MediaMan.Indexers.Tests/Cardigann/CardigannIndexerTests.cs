@@ -133,4 +133,21 @@ public class CardigannIndexerTests
 
         health.Message.Should().Be(CloudflareChallenge.Message("Example HTML"));
     }
+
+    [Fact]
+    public async Task A_torrent_link_is_fetched_with_the_sign_in_cookie_and_a_page_instead_of_the_file_throws_for_the_user()
+    {
+        var http = SignedIn()
+            .ServeContent("download.php?id=1", "d8:announce0:e", "application/x-bittorrent")
+            .ServeContent("download.php?id=2", "<html>Please sign in</html>", "text/html");
+        var indexer = Indexer(http);
+
+        var file = await indexer.FetchTorrentAsync(new Uri("https://examplehtml.invalid/download.php?id=1"), Ct);
+        var page = () => indexer.FetchTorrentAsync(new Uri("https://examplehtml.invalid/download.php?id=2"), Ct);
+
+        file.Should().BeOfType<TorrentFile>().Which.Content.ToArray().Should().Equal("d8:announce0:e"u8.ToArray());
+        (await page.Should().ThrowAsync<CardigannResponseException>()).Which.Message.Should().Contain("sent a page instead of the torrent");
+        http.Requests.Where(r => r.Url.AbsolutePath == "/download.php").Should().HaveCount(2).And.OnlyContain(r => r.Cookie == "session=abc123");
+        http.Requests.Count(r => r.Url.AbsolutePath == "/login.php").Should().Be(2, "signed in once for both fetches");
+    }
 }

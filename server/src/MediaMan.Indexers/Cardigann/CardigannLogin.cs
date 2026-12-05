@@ -24,7 +24,27 @@ public sealed class CardigannSession(IIndexerHttp http, IndexerHttpOptions optio
     public CookieContainer Cookies { get; } = new();
 
     /// <summary>Sends the request and follows up to <see cref="MaxRedirects"/> http(s) redirects; past that, the redirect itself is returned.</summary>
-    public async Task<CardigannPage> FetchAsync(HttpRequestMessage request, CancellationToken ct)
+    public Task<CardigannPage> FetchAsync(HttpRequestMessage request, CancellationToken ct) =>
+        SendAsync(request, async (response, at) => new CardigannPage(at, response.StatusCode, await response.Content.ReadAsStringAsync(ct)), ct);
+
+    /// <summary>
+    /// Fetches a .torrent link as <see cref="FetchAsync"/> does: the file, or the magnet a redirect points to. Null when the reply is
+    /// neither (an error status, or a page such as a sign-in form), with <paramref name="status"/> saying what came back.
+    /// </summary>
+    public async Task<(TorrentSource? Source, HttpStatusCode Status)> FetchTorrentAsync(Uri url, CancellationToken ct) =>
+        await SendAsync(new HttpRequestMessage(HttpMethod.Get, url), async (response, _) =>
+        {
+            if (response.Headers.Location is { IsAbsoluteUri: true, Scheme: "magnet" } magnet)
+            {
+                return ((TorrentSource?)new MagnetLink(magnet.OriginalString), response.StatusCode);
+            }
+
+            var body = response.IsSuccessStatusCode ? await response.Content.ReadAsByteArrayAsync(ct) : [];
+            // A .torrent is a bencoded dictionary, so it starts with 'd'; anything else is a page, not the file.
+            return (body is [(byte)'d', ..] ? new TorrentFile(body) : null, response.StatusCode);
+        }, ct);
+
+    private async Task<T> SendAsync<T>(HttpRequestMessage request, Func<HttpResponseMessage, Uri, Task<T>> read, CancellationToken ct)
     {
         for (var hop = 0; ; hop++)
         {
@@ -83,7 +103,7 @@ public sealed class CardigannSession(IIndexerHttp http, IndexerHttpOptions optio
                     continue;
                 }
 
-                return new CardigannPage(at, response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+                return await read(response, at);
             }
         }
     }

@@ -29,6 +29,15 @@ public enum DownloadFailure
 
     /// <summary>Downloads can be adopted only by a Managed library.</summary>
     LibraryNotManaged,
+
+    /// <summary>The Get result's id is unknown or expired.</summary>
+    ReleaseNotFound,
+
+    /// <summary>The indexer couldn't give the release's torrent; the outcome carries the reason.</summary>
+    SourceUnavailable,
+
+    /// <summary>The title couldn't be added to the library because the metadata provider is down.</summary>
+    MetadataUnavailable,
 }
 
 /// <summary>The contract's <c>Download</c>; also the data of a <c>download.updated</c> event.</summary>

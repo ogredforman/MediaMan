@@ -110,42 +110,50 @@ public sealed partial class GetSearchService(
     private async Task<(IReadOnlyList<ReleaseResult> Releases, FailedSource? Failed)> SearchOneAsync(
         IndexerSource source, SearchQuery query, CancellationToken ct)
     {
+        var (releases, reason) = await CallAsync(source, (indexer, c) => indexer.SearchAsync(query, c), logger, ct);
+        return reason is null ? (releases!, null) : ([], new FailedSource(source.Id, source.Name, reason));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="call"/> on the source's indexer within <see cref="IndexerTimeout"/>. A failure comes back as a reason
+    /// written for the user, never as an exception; only <paramref name="ct"/> being cancelled throws.
+    /// </summary>
+    internal static async Task<(T? Value, string? Reason)> CallAsync<T>(
+        IndexerSource source, Func<IIndexer, CancellationToken, Task<T>> call, ILogger logger, CancellationToken ct)
+    {
         if (source.Indexer is not { } indexer)
         {
-            return ([], new FailedSource(source.Id, source.Name, source.Problem!));
+            return (default, source.Problem!);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(IndexerTimeout);
-        string reason;
         try
         {
-            return (await indexer.SearchAsync(query, timeout.Token), null);
+            return (await call(indexer, timeout.Token), null);
         }
         catch (Exception e) when (e is TorznabResponseException or CardigannResponseException or CardigannDefinitionException
             or FlareSolverrException)
         {
-            reason = e.Message; // written for the user, as on the indexer's Test
+            return (default, e.Message); // written for the user, as on the indexer's Test
         }
         catch (HttpRequestException)
         {
-            reason = $"{source.Name} couldn't be reached. Check that the site is up, or test the indexer in Settings → Indexers.";
+            return (default, $"{source.Name} couldn't be reached. Check that the site is up, or test the indexer in Settings → Indexers.");
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            reason = string.Create(CultureInfo.InvariantCulture,
-                $"{source.Name} didn't answer within {IndexerTimeout.TotalSeconds:0} seconds. Search again, or test the indexer in Settings → Indexers.");
+            return (default, string.Create(CultureInfo.InvariantCulture,
+                $"{source.Name} didn't answer within {IndexerTimeout.TotalSeconds:0} seconds. Try again, or test the indexer in Settings → Indexers."));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // Only the type: a message may carry the indexer's URL with its key.
-            LogSearchFailed(logger, source.Id, e.GetType().Name);
-            reason = $"{source.Name} failed unexpectedly. Test the indexer in Settings → Indexers.";
+            LogIndexerFailed(logger, source.Id, e.GetType().Name);
+            return (default, $"{source.Name} failed unexpectedly. Test the indexer in Settings → Indexers.");
         }
-
-        return ([], new FailedSource(source.Id, source.Name, reason));
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Indexer {IndexerId} failed a search with {ExceptionType}")]
-    private static partial void LogSearchFailed(ILogger logger, Guid indexerId, string exceptionType);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Indexer {IndexerId} failed with {ExceptionType}")]
+    private static partial void LogIndexerFailed(ILogger logger, Guid indexerId, string exceptionType);
 }

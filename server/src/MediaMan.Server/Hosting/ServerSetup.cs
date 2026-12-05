@@ -114,6 +114,7 @@ public static class ServerSetup
         services.AddSingleton<IQualityClassifier>(new QualityClassifier(BitrateTierTable.Default));
         services.AddSingleton<ReleaseCache>();
         services.AddScoped<GetSearchService>();
+        services.AddScoped<ReleaseDownloads>();
         services.AddSingleton<IndexerDefinitionCache>();
         services.AddSingleton<IDefinitionSource>(_ => new HttpDefinitionSource(new HttpClient { Timeout = TimeSpan.FromSeconds(60) }));
         services.AddSingleton<IIndexerHttp>(sp => new HttpIndexerHttp(flareSolverrUrl: async ct =>

@@ -2770,8 +2770,8 @@ export const getCreateDownloadUrl = () => {
 }
 
 /**
- * Send exactly one of `magnet` and `torrentFile`. Downloads start only while the VPN gate is `healthy` or `unprotected` (SPEC §7.8); new downloads get the seeding limits in `GET /settings/torrents`.
- * @summary Starts a download from a magnet link or a .torrent file (SPEC §7.7).
+ * Send exactly one of `magnet`, `torrentFile` and `releaseId`. A `releaseId` from `POST /catalog/releases` starts the result's magnet, or its .torrent fetched through the indexer that found it, linked to the searched title, which is added to the library first if it isn't there yet. Downloads start only while the VPN gate is `healthy` or `unprotected` (SPEC §7.8); new downloads get the seeding limits in `GET /settings/torrents`.
+ * @summary Starts a download from a magnet link, a .torrent file or a Get result (SPEC §7.6, §7.7).
  */
 export const createDownload = async (createDownloadRequest: CreateDownloadRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Download> => {
 
@@ -2837,7 +2837,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateDownloadMutationVariables = {data: CreateDownloadRequest}
 
     /**
- * @summary Starts a download from a magnet link or a .torrent file (SPEC §7.7).
+ * @summary Starts a download from a magnet link, a .torrent file or a Get result (SPEC §7.6, §7.7).
  */
 export const useCreateDownload = <TError = ErrorType<Problem | ProblemResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDownload>>, TError,CreateDownloadMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}

@@ -81,6 +81,32 @@ public sealed class MetadataImporter(MediaManDbContext db, IMetadataProvider pro
         return new ImportResult(linked, attention, deferred);
     }
 
+    /// <summary>
+    /// The stored title with this provider id, or a new one with its artwork, for a download to target before it has files
+    /// (SPEC §7.6 step 5). Seasons come later, with the files. Null when the provider is down or no longer has the title.
+    /// </summary>
+    public async Task<Guid?> ImportTitleAsync(ExternalId titleRef, CancellationToken ct)
+    {
+        if (await FindTitleAsync(titleRef, ct) is { } stored)
+        {
+            return stored.Id;
+        }
+
+        TitleDetails details;
+        try
+        {
+            details = await new ProviderSession(provider, options).GetTitleAsync(titleRef, ct);
+        }
+        catch (Exception e) when (e is ProviderUnavailableException or KeyNotFoundException)
+        {
+            return null;
+        }
+
+        var title = StageTitle(null, details);
+        await db.SaveChangesAsync(ct);
+        return title.Id;
+    }
+
     /// <summary>Stages the title, seasons, episodes and artwork; returns the file's Playables in part order, or null if an episode isn't found.</summary>
     private async Task<List<Playable>?> ImportMetadataAsync(ProviderSession session, MatchDecision decision, CancellationToken ct)
     {

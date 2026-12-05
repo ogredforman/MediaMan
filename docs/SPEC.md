@@ -589,6 +589,7 @@ interface IIndexer {
   string Id { get; }
   Task<IReadOnlyList<ReleaseResult>> SearchAsync(SearchQuery q, CancellationToken ct);
   Task<IndexerHealth> TestAsync(CancellationToken ct);
+  Task<TorrentSource> FetchTorrentAsync(Uri torrentUrl, CancellationToken ct); // the .torrent through its signed-in session; a magnet redirect gives the magnet
 }
 interface IIndexerHttp {                                // all indexer traffic; FlareSolverr behind it
   Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, IndexerHttpOptions o, CancellationToken ct);

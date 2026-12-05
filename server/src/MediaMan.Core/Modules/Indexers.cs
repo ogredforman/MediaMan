@@ -11,6 +11,12 @@ public interface IIndexer
     Task<IReadOnlyList<ReleaseResult>> SearchAsync(SearchQuery q, CancellationToken ct);
 
     Task<IndexerHealth> TestAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Fetches a release's .torrent link through this indexer's session (signed in where the site needs it); a redirect to a
+    /// magnet gives that magnet. Throws as <see cref="SearchAsync"/> does, with a message for the user when the reply isn't a torrent.
+    /// </summary>
+    Task<TorrentSource> FetchTorrentAsync(Uri torrentUrl, CancellationToken ct);
 }
 
 /// <summary>All indexer HTTP traffic goes through here; FlareSolverr sits behind it.</summary>

@@ -4,15 +4,36 @@ using MediaMan.Core.Modules;
 using MediaMan.Server.Endpoints;
 using MediaMan.Server.Hosting;
 using MediaMan.Server.LibraryApi;
+using MediaMan.Server.Releases;
 using MediaMan.Server.Torrents;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace MediaMan.Server.Downloads;
 
-/// <summary>The contract's <c>CreateDownloadRequest</c>: exactly one of a magnet link and a base64 .torrent file.</summary>
-public sealed record CreateDownloadRequest(string? Magnet = null, string? TorrentFile = null, Guid? TargetTitleId = null, bool PrioritizeFirstEpisodes = false)
+/// <summary>The contract's <c>CreateDownloadRequest</c>: exactly one of a magnet link, a base64 .torrent file and a Get result id.</summary>
+public sealed record CreateDownloadRequest(
+    string? Magnet = null, string? TorrentFile = null, Guid? TargetTitleId = null, bool PrioritizeFirstEpisodes = false, string? ReleaseId = null)
 {
     public const int MaxTorrentFileBytes = 10 * 1024 * 1024;
+
+    /// <summary>Cache ids are 32 hex characters; anything much longer isn't one.</summary>
+    public const int MaxReleaseIdLength = 64;
+
+    /// <summary>For a request with <see cref="ReleaseId"/>: the problems keyed by field, none when it can start.</summary>
+    public Dictionary<string, string[]> ValidateRelease()
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (Magnet is not null || TorrentFile is not null || TargetTitleId is not null)
+        {
+            errors["releaseId"] = ["A Get result brings its own torrent and title; send it without a magnet, .torrent file or target title."];
+        }
+        else if (string.IsNullOrWhiteSpace(ReleaseId) || ReleaseId.Length > MaxReleaseIdLength)
+        {
+            errors["releaseId"] = ["This isn't a Get result id. Search again and pick the release."];
+        }
+
+        return errors;
+    }
 
     /// <summary>The source to add, or the problems keyed by field.</summary>
     public (TorrentSource? Source, Dictionary<string, string[]> Errors) Validate()
@@ -87,15 +108,34 @@ public static class DownloadsEndpoints
         return app;
     }
 
-    private static async Task<IResult> CreateAsync(HttpContext http, CreateDownloadRequest request, DownloadService downloads, CancellationToken ct)
+    private static async Task<IResult> CreateAsync(
+        HttpContext http, CreateDownloadRequest request, DownloadService downloads, ReleaseDownloads releases, CancellationToken ct)
     {
+        var user = http.Features.Get<CurrentUser>() ?? throw new InvalidOperationException("Adding a download needs the signed-in user.");
+        if (request.ReleaseId is not null)
+        {
+            var releaseErrors = request.ValidateRelease();
+            if (releaseErrors.Count > 0)
+            {
+                return Invalid(releaseErrors, "The download can't be added.", "Check the download.", "Search again and pick the release.");
+            }
+
+            var outcome = await releases.StartAsync(request.ReleaseId, user.UserId, request.PrioritizeFirstEpisodes, ct);
+            return outcome switch
+            {
+                { Download: { } started } => TypedResults.Created($"/downloads/{started.Id}", started),
+                { Failure: DownloadFailure.SourceUnavailable } => Problems.Result(StatusCodes.Status502BadGateway, "releases.source_unavailable",
+                    "The indexer didn't send the torrent.", outcome.Reason!, "Try again, or pick another release."),
+                _ => Problem(outcome.Failure),
+            };
+        }
+
         var (source, errors) = request.Validate();
         if (source is null)
         {
             return Invalid(errors, "The download can't be added.", "Check the download.", "Fix the marked field, then add the download again.");
         }
 
-        var user = http.Features.Get<CurrentUser>() ?? throw new InvalidOperationException("Adding a download needs the signed-in user.");
         var (download, failure) = await downloads.AddAsync(source, request.TargetTitleId, user.UserId, request.PrioritizeFirstEpisodes, ct);
         return download is null ? Problem(failure) : TypedResults.Created($"/downloads/{download.Id}", download);
     }
@@ -153,6 +193,9 @@ public static class DownloadsEndpoints
             "This library doesn't exist. It may have been removed.", "Go back to the library list and pick it again."),
         DownloadFailure.LibraryNotManaged => Problems.Result(StatusCodes.Status409Conflict, "library.not_managed", "Not a Managed library.",
             "Downloads can go only into a Managed library; MediaMan never writes into an External one.", "Pick a Managed library, or add one in Settings → Libraries."),
+        DownloadFailure.ReleaseNotFound => Problems.Result(StatusCodes.Status404NotFound, "releases.not_found", "This result has expired.",
+            "Search results are kept for 30 minutes, or until the server restarts.", "Search again, then pick the release."),
+        DownloadFailure.MetadataUnavailable => MatchEndpoints.MetadataUnavailable("The catalog couldn't be reached, so the title couldn't be added and nothing started."),
         _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, "Not a failure."),
     };
 }

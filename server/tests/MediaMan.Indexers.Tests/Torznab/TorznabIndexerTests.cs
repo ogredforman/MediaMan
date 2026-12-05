@@ -232,4 +232,25 @@ public class TorznabIndexerTests
         health.Status.Should().Be(IndexerHealthStatus.Failing);
         health.Message.Should().Be(CloudflareChallenge.Message("Example"));
     }
+
+    [Fact]
+    public async Task A_torrent_link_gives_the_file_or_the_magnet_it_redirects_to_and_an_error_status_throws_without_the_url()
+    {
+        const string magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Bunny";
+        var http = new FakeIndexerHttp()
+            .ServeContent("dl/example/?path=1", "", "text/plain", HttpStatusCode.Found, new Dictionary<string, string> { ["Location"] = "/dl/example/file?path=1" })
+            .ServeContent("dl/example/file?path=1", "d4:infod4:name5:Bunnyee", "application/x-bittorrent")
+            .ServeContent("dl/example/?path=2", "", "text/plain", HttpStatusCode.Found, new Dictionary<string, string> { ["Location"] = magnet })
+            .ServeContent("dl/example/?path=3", "gone", "text/plain", HttpStatusCode.NotFound);
+        var indexer = Indexer(http);
+
+        var file = await indexer.FetchTorrentAsync(new Uri("http://localhost:9117/dl/example/?path=1"), Ct);
+        var redirected = await indexer.FetchTorrentAsync(new Uri("http://localhost:9117/dl/example/?path=2"), Ct);
+        var missing = () => indexer.FetchTorrentAsync(new Uri("http://localhost:9117/dl/example/?path=3"), Ct);
+
+        file.Should().BeOfType<TorrentFile>().Which.Content.Length.Should().Be(23);
+        redirected.Should().Be(new MagnetLink(magnet));
+        (await missing.Should().ThrowAsync<TorznabResponseException>()).Which.Message.Should().Be(
+            "Example answered 404 instead of sending the torrent. Search again, or test the indexer in Settings → Indexers.");
+    }
 }

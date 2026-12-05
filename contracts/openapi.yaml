@@ -691,9 +691,11 @@ paths:
           $ref: '#/components/responses/Problem'
     post:
       operationId: createDownload
-      summary: Starts a download from a magnet link or a .torrent file (SPEC §7.7).
+      summary: Starts a download from a magnet link, a .torrent file or a Get result (SPEC §7.6, §7.7).
       description: >-
-        Send exactly one of `magnet` and `torrentFile`. Downloads start only while the VPN gate is `healthy` or
+        Send exactly one of `magnet`, `torrentFile` and `releaseId`. A `releaseId` from `POST /catalog/releases` starts
+        the result's magnet, or its .torrent fetched through the indexer that found it, linked to the searched title, which is
+        added to the library first if it isn't there yet. Downloads start only while the VPN gate is `healthy` or
         `unprotected` (SPEC §7.8); new downloads get the seeding limits in `GET /settings/torrents`.
       tags: [downloads]
       x-permission: downloads.create
@@ -719,7 +721,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '404':
-          description: There's no title with `targetTitleId` (`title.not_found`).
+          description: |
+            There's no title with `targetTitleId` (`title.not_found`), or the `releaseId` is unknown or has expired;
+            results are kept for 30 minutes (`releases.not_found`).
           content:
             application/problem+json:
               schema:
@@ -729,6 +733,20 @@ paths:
             The torrent is already a download (`downloads.duplicate`), the VPN gate isn't open, so torrents can't
             start (`downloads.vpn_not_ready`), or the download folder can't be created or written, e.g. its drive is
             disconnected (`downloads.folder_unavailable`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: |
+            The indexer that found the `releaseId` result couldn't give its torrent: it failed, answered with something
+            else, or was removed or turned off since the search (`releases.source_unavailable`, the reason in `detail`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: The `releaseId` result's title isn't in the library and the metadata provider can't be reached (`metadata.unavailable`).
           content:
             application/problem+json:
               schema:
@@ -3303,7 +3321,7 @@ components:
 
     CreateDownloadRequest:
       type: object
-      description: Exactly one of `magnet` and `torrentFile`.
+      description: Exactly one of `magnet`, `torrentFile` and `releaseId`; `targetTitleId` doesn't go with `releaseId`.
       additionalProperties: false
       properties:
         magnet:
@@ -3321,6 +3339,10 @@ components:
           type: boolean
           default: false
           description: For a season pack, the first two episodes download before the rest (SPEC §7.7). Applied once, when the files are known.
+        releaseId:
+          type: string
+          maxLength: 64
+          description: The `id` of a result from `POST /catalog/releases` (SPEC §7.6 step 5); the client never sends the release's link.
 
     DownloadState:
       type: string
