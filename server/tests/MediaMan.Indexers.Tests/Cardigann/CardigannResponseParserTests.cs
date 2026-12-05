@@ -3,6 +3,7 @@ using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Fakes;
 using MediaMan.Indexers.Cardigann;
+using MediaMan.Indexers.Http;
 
 namespace MediaMan.Indexers.Tests.Cardigann;
 
@@ -17,7 +18,7 @@ public class CardigannResponseParserTests
     {
         var config = CardigannSettings.Resolve(definition, new Dictionary<string, string>());
         var request = CardigannRequestBuilder.Build(definition, config, new SearchQuery { Term = "big buck bunny" })[0];
-        var page = await new CardigannSession(http, _direct).FetchAsync(request.ToHttpRequest(), Ct);
+        var page = await new IndexerSession(http, _direct).FetchAsync(request.ToHttpRequest(), Ct);
         return CardigannResponseParser.Parse(definition, config, definition.Search!.AllPaths().First(), page, IndexerId);
     }
 

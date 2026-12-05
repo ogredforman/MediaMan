@@ -5,7 +5,6 @@ using System.Xml.Linq;
 using MediaMan.Core;
 using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
-using MediaMan.Indexers.Cardigann;
 using MediaMan.Indexers.Http;
 
 namespace MediaMan.Indexers.Torznab;
@@ -114,7 +113,7 @@ public sealed class TorznabIndexer(
     /// <exception cref="TorznabResponseException">The reply isn't a torrent; the message says why.</exception>
     public async Task<TorrentSource> FetchTorrentAsync(Uri torrentUrl, CancellationToken ct)
     {
-        var (source, status) = await new CardigannSession(http, _options).FetchTorrentAsync(TorrentLinks.Check(torrentUrl), ct);
+        var (source, status) = await new IndexerSession(http, _options).FetchTorrentAsync(TorrentLinks.Check(torrentUrl), ct);
         return source ?? throw new TorznabResponseException(TorrentLinks.NotATorrent(name, status));
     }
 

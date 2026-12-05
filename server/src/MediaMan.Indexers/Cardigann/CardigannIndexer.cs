@@ -7,7 +7,7 @@ using MediaMan.Indexers.Http;
 namespace MediaMan.Indexers.Cardigann;
 
 /// <summary>
-/// One configured Cardigann indexer: signs in once per instance (cookies kept in its <see cref="CardigannSession"/>), then builds,
+/// One configured Cardigann indexer: signs in once per instance (cookies kept in its <see cref="IndexerSession"/>), then builds,
 /// fetches and parses the definition's search requests. Build one per use; it isn't meant to be shared across parallel searches.
 /// </summary>
 /// <param name="id">The configured indexer's id (<c>Guid.ToString("D")</c>).</param>
@@ -24,7 +24,7 @@ public sealed class CardigannIndexer(
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(15);
 
     private readonly IndexerHttpOptions _options = options.Timeout is null ? options with { Timeout = DefaultTimeout } : options;
-    private CardigannSession? _session;
+    private IndexerSession? _session;
 
     public string Id => id;
 
@@ -94,14 +94,14 @@ public sealed class CardigannIndexer(
         return new IndexerHealth(IndexerHealthStatus.Failing, problem, clock.UtcNow);
     }
 
-    private async Task<CardigannSession> SignInAsync(IReadOnlyDictionary<string, string> config, CancellationToken ct)
+    private async Task<IndexerSession> SignInAsync(IReadOnlyDictionary<string, string> config, CancellationToken ct)
     {
         if (_session is { } signedIn)
         {
             return signedIn;
         }
 
-        var session = new CardigannSession(http, _options);
+        var session = new IndexerSession(http, _options);
         var login = await CardigannLogin.LoginAsync(definition, config, session, ct);
         if (!login.Succeeded)
         {

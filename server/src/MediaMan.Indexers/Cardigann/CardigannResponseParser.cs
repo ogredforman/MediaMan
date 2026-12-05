@@ -27,7 +27,7 @@ public static class CardigannResponseParser
     /// <exception cref="CardigannResponseException">The indexer answered with an error status or a body that isn't valid JSON.</exception>
     /// <exception cref="CardigannDefinitionException">A selector is invalid, or a field uses a filter or template outside the supported subset.</exception>
     public static IReadOnlyList<ReleaseResult> Parse(
-        CardigannDefinition definition, IReadOnlyDictionary<string, string> config, CardigannSearchPath path, CardigannPage page,
+        CardigannDefinition definition, IReadOnlyDictionary<string, string> config, CardigannSearchPath path, IndexerPage page,
         string indexerId)
     {
         if (!page.IsSuccess)

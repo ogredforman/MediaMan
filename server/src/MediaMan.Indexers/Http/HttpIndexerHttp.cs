@@ -11,7 +11,7 @@ namespace MediaMan.Indexers.Http;
 
 /// <summary>
 /// The real <see cref="IIndexerHttp"/>: one pooled <see cref="HttpClient"/> for every indexer. Cookies and redirects are left to
-/// <c>CardigannSession</c>, so a cookie set on a redirect isn't lost. Bodies are capped, as indexer pages are untrusted.
+/// <c>IndexerSession</c>, so a cookie set on a redirect isn't lost. Bodies are capped, as indexer pages are untrusted.
 /// With <see cref="IndexerHttpOptions.UseFlareSolverr"/> the request goes to FlareSolverr's <c>/v1</c> API instead, and its
 /// answer is turned back into the site's response. Nothing is logged: search URLs can carry an API key or passkey (SPEC §9).
 /// </summary>

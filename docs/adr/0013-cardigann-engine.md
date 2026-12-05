@@ -22,7 +22,7 @@ selectors against HTML pages, both for the login form and (PLAN 4.3) for results
 
 Option 2. `MediaMan.Indexers/Cardigann` loads definitions with YamlDotNet (unknown keys ignored), renders templates with
 `CardigannTemplate` (anything outside the subset fails with a clear `CardigannDefinitionException`), and parses HTML with AngleSharp
-(≥ 1.5.0, below which GHSA-pgww-w46g-26qg applies). Cookies are kept per indexer in a `CookieContainer` by `CardigannSession`, since
+(≥ 1.5.0, below which GHSA-pgww-w46g-26qg applies). Cookies are kept per indexer in a `CookieContainer` by `IndexerSession` (`Http/`, shared with Torznab), since
 `IIndexerHttp` takes plain requests.
 
 ## Consequences
