@@ -16,9 +16,11 @@ public sealed record BitrateTierRow(string? Resolution, double Medium, double Hi
 /// The editable bitrate tier table (SPEC §8 quality), stored as rows of JSON in the <see cref="TiersKey"/> setting, and
 /// the classifier Get uses with it.
 /// </summary>
-public sealed class QualitySettings(MediaManDbContext db)
+public sealed partial class QualitySettings(MediaManDbContext db, ILogger<QualitySettings> logger)
 {
     public const string TiersKey = "quality.bitrateTiers";
+
+    private static int _warnedBadTiers;
 
     public static IReadOnlyList<BitrateTierRow> RowsOf(BitrateTierTable table) =>
     [
@@ -62,12 +64,21 @@ public sealed class QualitySettings(MediaManDbContext db)
         // Only SetTiersAsync writes it, so a bad value means a hand edit; the defaults keep Get working.
         try
         {
-            return TableOf(JsonSerializer.Deserialize<BitrateTierRow[]>(json, JsonSerializerOptions.Web)).Table ?? BitrateTierTable.Default;
+            if (TableOf(JsonSerializer.Deserialize<BitrateTierRow[]>(json, JsonSerializerOptions.Web)).Table is { } table)
+            {
+                return table;
+            }
         }
         catch (JsonException)
         {
-            return BitrateTierTable.Default;
         }
+
+        if (Interlocked.Exchange(ref _warnedBadTiers, 1) == 0)
+        {
+            LogBadTiers(logger, TiersKey);
+        }
+
+        return BitrateTierTable.Default;
     }
 
     public async Task SetTiersAsync(BitrateTierTable table, CancellationToken ct)
@@ -87,4 +98,7 @@ public sealed class QualitySettings(MediaManDbContext db)
     }
 
     public async Task<IQualityClassifier> ClassifierAsync(CancellationToken ct) => new QualityClassifier(await GetTiersAsync(ct));
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The {Key} setting isn't a valid tier table; Get uses the default tiers until it's saved again in Settings → Quality")]
+    private static partial void LogBadTiers(ILogger logger, string key);
 }

@@ -85,7 +85,21 @@ public static class QualityEndpoints
 
         var profile = new SavedQualityProfile { Id = Guid.NewGuid(), UserId = userId, Name = name, Filter = filter };
         db.SavedQualityProfiles.Add(profile);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Lost a race with a concurrent create of the same name: the unique index allowed only one.
+            if (await db.SavedQualityProfiles.AnyAsync(p => p.UserId == userId && p.Id != profile.Id && p.Name == name, ct))
+            {
+                return Invalid(new() { ["name"] = [NameTaken(name)] }, "Fix the highlighted fields, then save.");
+            }
+
+            throw;
+        }
+
         return TypedResults.Created($"/quality/profiles/{profile.Id}", ToDto(profile));
     }
 
@@ -126,7 +140,7 @@ public static class QualityEndpoints
         return TypedResults.Ok(QualityFilterDto.From(filter ?? new QualityFilter()));
     }
 
-    private static async Task<Results<Ok<QualityFilterDto>, ValidationProblem>> SetLastFilterAsync(
+    private static async Task<Results<Ok<QualityFilterDto>, ValidationProblem, ProblemHttpResult>> SetLastFilterAsync(
         QualityFilterDto request, HttpContext http, MediaManDbContext db, CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
@@ -137,7 +151,14 @@ public static class QualityEndpoints
         }
 
         var userId = UserId(http);
-        await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(s => s.SetProperty(u => u.LastQualityFilter, filter), ct);
+        var updated = await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(s => s.SetProperty(u => u.LastQualityFilter, filter), ct);
+        if (updated == 0)
+        {
+            // The account was deleted after the permission check let the request through.
+            return Problems.Result(StatusCodes.Status401Unauthorized, "auth.session_expired", "Your session has ended.",
+                "Your account no longer exists, so the chips weren't saved.", "Sign in again.");
+        }
+
         return TypedResults.Ok(QualityFilterDto.From(filter));
     }
 
@@ -152,12 +173,14 @@ public static class QualityEndpoints
         }
         else if (mine.Exists(p => p.Id != self && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
-            errors["name"] = [$"You already have a profile called '{name}'. Pick another name, or edit that one."];
+            errors["name"] = [NameTaken(name)];
         }
 
         var filter = (request.Filter ?? new QualityFilterDto()).Parse("filter.", errors);
         return (name, filter, errors);
     }
+
+    private static string NameTaken(string name) => $"You already have a profile called '{name}'. Pick another name, or edit that one.";
 
     private static QualityProfileDto ToDto(SavedQualityProfile p) => new(p.Id, p.Name, QualityFilterDto.From(p.Filter));
 

@@ -146,6 +146,33 @@ public sealed class QualityApiTests : IAsyncDisposable
 
     private static string[] Of(params string[] values) => values;
 
+    [Fact]
+    public async Task Concurrent_creates_with_the_same_name_save_one_and_refuse_the_rest_by_name()
+    {
+        using var client = await _factory.CreateSignedInClientAsync(Ct);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => client.PostAsJsonAsync("/quality/profiles", new { name = "Race" }, Ct)));
+        try
+        {
+            responses.Count(r => r.StatusCode == HttpStatusCode.Created).Should().Be(1);
+            foreach (var refused in responses.Where(r => r.StatusCode != HttpStatusCode.Created))
+            {
+                refused.StatusCode.Should().Be(HttpStatusCode.BadRequest, await refused.Content.ReadAsStringAsync(Ct));
+                var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(Ct);
+                problem.GetProperty("errors").EnumerateObject().Select(e => e.Name).Should().Equal("name");
+            }
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+        }
+
+        (await NamesAsync(client)).Should().Equal("Race");
+    }
+
     private static async Task<JsonElement> CreateAsync(HttpClient client, object body)
     {
         using var response = await client.PostAsJsonAsync("/quality/profiles", body, Ct);
