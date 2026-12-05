@@ -1,8 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using MediaMan.Data;
 using MediaMan.Server.Settings;
 using MediaMan.Server.Tests.Conformance;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace MediaMan.Server.Tests;
 
@@ -136,16 +141,6 @@ public sealed class QualityApiTests : IAsyncDisposable
         Task<HttpResponseMessage> Put(object[] r) => client.PutAsJsonAsync("/settings/quality/tiers", new { rows = r }, Ct);
     }
 
-    private static object R(string resolution, double medium, double high, double max) => new { resolution, medium, high, max };
-
-    private static (double, double, double) Row(JsonElement settings, string resolution)
-    {
-        var row = settings.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("resolution").GetString() == resolution);
-        return (row.GetProperty("medium").GetDouble(), row.GetProperty("high").GetDouble(), row.GetProperty("max").GetDouble());
-    }
-
-    private static string[] Of(params string[] values) => values;
-
     [Fact]
     public async Task Concurrent_creates_with_the_same_name_save_one_and_refuse_the_rest_by_name()
     {
@@ -172,6 +167,86 @@ public sealed class QualityApiTests : IAsyncDisposable
 
         (await NamesAsync(client)).Should().Equal("Race");
     }
+
+    [Fact]
+    public async Task The_last_filter_answers_401_when_the_account_is_gone_after_the_permission_check()
+    {
+        await using var factory = new MediaManFactory
+        {
+            ConfigureServices = s => s.ConfigureDbContext<MediaManDbContext>(o => o.AddInterceptors(new LastFilterUpdateMatchesNoUser())),
+        };
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+
+        using var response = await client.PutAsJsonAsync("/quality/last-filter", new { resolutions = Of("1080p") }, Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized, await response.Content.ReadAsStringAsync(Ct));
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().Should().Be("auth.session_expired");
+    }
+
+    [Fact]
+    public async Task A_malformed_tier_table_falls_back_to_the_defaults_with_one_warning()
+    {
+        var logs = new CapturingLoggerProvider();
+        await using var factory = new MediaManFactory { ConfigureServices = s => s.AddSingleton<ILoggerProvider>(logs) };
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+        // The warn-once flag is static; no other test writes a bad table, so starting it afresh here is safe.
+        QualitySettings.WarnedBadTiers = 0;
+
+        await SetTiersSettingAsync(factory, "not json");
+        var notJson = await TiersAsync(client);
+        notJson.GetProperty("rows").ToString().Should().Be(notJson.GetProperty("defaults").ToString());
+
+        await SetTiersSettingAsync(factory, """[{"resolution":"720p","medium":5,"high":1,"max":2}]""");
+        var badRows = await TiersAsync(client);
+        badRows.GetProperty("rows").ToString().Should().Be(badRows.GetProperty("defaults").ToString());
+
+        logs.Entries.Where(e => e.Message.Contains(QualitySettings.TiersKey, StringComparison.Ordinal))
+            .Should().ContainSingle().Which.Level.Should().Be(LogLevel.Warning);
+    }
+
+    private static async Task SetTiersSettingAsync(MediaManFactory factory, string value)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+        var setting = await db.Settings.SingleOrDefaultAsync(s => s.Key == QualitySettings.TiersKey, Ct);
+        if (setting is null)
+        {
+            db.Settings.Add(new Core.Domain.Setting { Key = QualitySettings.TiersKey, Value = value });
+        }
+        else
+        {
+            setting.Value = value;
+        }
+
+        await db.SaveChangesAsync(Ct);
+    }
+
+    /// <summary>Makes the last-filter update match no row, as if the account were deleted after the permission check.</summary>
+    private sealed class LastFilterUpdateMatchesNoUser : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            System.Data.Common.DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.StartsWith("UPDATE \"Users\"", StringComparison.Ordinal)
+                && command.CommandText.Contains("\"LastQualityFilter\"", StringComparison.Ordinal))
+            {
+                command.CommandText = command.CommandText.TrimEnd(';', ' ', '\r', '\n') + " AND 0";
+            }
+
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    private static object R(string resolution, double medium, double high, double max) => new { resolution, medium, high, max };
+
+    private static (double, double, double) Row(JsonElement settings, string resolution)
+    {
+        var row = settings.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("resolution").GetString() == resolution);
+        return (row.GetProperty("medium").GetDouble(), row.GetProperty("high").GetDouble(), row.GetProperty("max").GetDouble());
+    }
+
+    private static string[] Of(params string[] values) => values;
 
     private static async Task<JsonElement> CreateAsync(HttpClient client, object body)
     {

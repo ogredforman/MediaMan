@@ -20,7 +20,8 @@ public sealed partial class QualitySettings(MediaManDbContext db, ILogger<Qualit
 {
     public const string TiersKey = "quality.bitrateTiers";
 
-    private static int _warnedBadTiers;
+    // Internal so a test can reset the warn-once.
+    internal static int WarnedBadTiers;
 
     public static IReadOnlyList<BitrateTierRow> RowsOf(BitrateTierTable table) =>
     [
@@ -73,7 +74,7 @@ public sealed partial class QualitySettings(MediaManDbContext db, ILogger<Qualit
         {
         }
 
-        if (Interlocked.Exchange(ref _warnedBadTiers, 1) == 0)
+        if (Interlocked.Exchange(ref WarnedBadTiers, 1) == 0)
         {
             LogBadTiers(logger, TiersKey);
         }
