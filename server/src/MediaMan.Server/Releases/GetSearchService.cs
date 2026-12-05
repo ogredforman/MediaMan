@@ -17,6 +17,12 @@ public sealed record GetSearch(string? TitleRef, int? Season, IReadOnlyList<int>
 /// <summary>A matched release with its cache id, its indexer's name, its chip matches and whether its name is dangerous.</summary>
 public sealed record FoundRelease(string Id, Guid IndexerId, string IndexerName, ReleaseResult Release, int ChipMatches, bool Dangerous);
 
+/// <summary>How long one indexer call may take before it counts as failed (SPEC §7.6: 15 s); injectable so tests can shorten it.</summary>
+public sealed record IndexerCallOptions(TimeSpan Timeout)
+{
+    public static readonly IndexerCallOptions Default = new(TimeSpan.FromSeconds(15));
+}
+
 /// <summary>An indexer that failed during a search, with the user-facing reason (SPEC §7.6 step 6).</summary>
 public sealed record FailedSource(Guid IndexerId, string Name, string Reason);
 
@@ -32,14 +38,13 @@ public sealed record GetSearchOutcome(
 
 /// <summary>
 /// The "Get" search (SPEC §7.6 steps 3, 4 and 6), a service so automation can reuse it (SPEC §4): every enabled indexer in
-/// parallel, each for at most <see cref="IndexerTimeout"/>; releases that aren't the title, season or episodes dropped; the
+/// parallel, each for at most <see cref="IndexerCallOptions.Timeout"/>; releases that aren't the title, season or episodes dropped; the
 /// rest classified, flagged and ranked by chip matches, then seeders, and cached for a download to start from.
 /// </summary>
 public sealed partial class GetSearchService(
-    MatchFixer fixer, IndexerService indexers, IQualityClassifier classifier, ReleaseCache cache, ILogger<GetSearchService> logger)
+    MatchFixer fixer, IndexerService indexers, IQualityClassifier classifier, ReleaseCache cache, IndexerCallOptions options,
+    ILogger<GetSearchService> logger)
 {
-    public static readonly TimeSpan IndexerTimeout = TimeSpan.FromSeconds(15);
-
     public async Task<GetSearchOutcome> SearchAsync(GetSearch search, CancellationToken ct)
     {
         var lookup = await fixer.LookUpTitleAsync(search.TitleRef, ct);
@@ -110,16 +115,16 @@ public sealed partial class GetSearchService(
     private async Task<(IReadOnlyList<ReleaseResult> Releases, FailedSource? Failed)> SearchOneAsync(
         IndexerSource source, SearchQuery query, CancellationToken ct)
     {
-        var (releases, reason) = await CallAsync(source, (indexer, c) => indexer.SearchAsync(query, c), logger, ct);
+        var (releases, reason) = await CallAsync(source, (indexer, c) => indexer.SearchAsync(query, c), options.Timeout, logger, ct);
         return reason is null ? (releases!, null) : ([], new FailedSource(source.Id, source.Name, reason));
     }
 
     /// <summary>
-    /// Runs <paramref name="call"/> on the source's indexer within <see cref="IndexerTimeout"/>. A failure comes back as a reason
+    /// Runs <paramref name="call"/> on the source's indexer within <paramref name="limit"/>. A failure comes back as a reason
     /// written for the user, never as an exception; only <paramref name="ct"/> being cancelled throws.
     /// </summary>
     internal static async Task<(T? Value, string? Reason)> CallAsync<T>(
-        IndexerSource source, Func<IIndexer, CancellationToken, Task<T>> call, ILogger logger, CancellationToken ct)
+        IndexerSource source, Func<IIndexer, CancellationToken, Task<T>> call, TimeSpan limit, ILogger logger, CancellationToken ct)
     {
         if (source.Indexer is not { } indexer)
         {
@@ -127,7 +132,7 @@ public sealed partial class GetSearchService(
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(IndexerTimeout);
+        timeout.CancelAfter(limit);
         try
         {
             return (await call(indexer, timeout.Token), null);
@@ -144,7 +149,7 @@ public sealed partial class GetSearchService(
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             return (default, string.Create(CultureInfo.InvariantCulture,
-                $"{source.Name} didn't answer within {IndexerTimeout.TotalSeconds:0} seconds. Try again, or test the indexer in Settings → Indexers."));
+                $"{source.Name} didn't answer within {limit.TotalSeconds:0} seconds. Try again, or test the indexer in Settings → Indexers."));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

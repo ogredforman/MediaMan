@@ -20,7 +20,9 @@ public sealed record QualityFilterDto(
 public sealed record ReleaseSearchRequest(string? TitleRef, int? Season = null, int[]? Episodes = null, QualityFilterDto? Filter = null)
 {
     public const int MaxEpisodes = 100;
-    public const int MaxChips = 20;
+    /// <summary>The contract's per-group bounds: the enum groups have few values, the text groups more.</summary>
+    public const int MaxEnumChips = 10;
+    public const int MaxTextChips = 20;
     public const int MaxChipLength = 40;
 
     /// <summary>The search, or the problems keyed by field (the contract's bounds).</summary>
@@ -50,24 +52,31 @@ public sealed record ReleaseSearchRequest(string? TitleRef, int? Season = null, 
         var f = Filter ?? new QualityFilterDto();
         var filter = new QualityFilter
         {
-            Resolutions = Chips<Resolution>(f.Resolutions, "filter.resolutions", TryResolution),
-            DynamicRanges = Chips<DynamicRange>(f.DynamicRanges, "filter.dynamicRanges", Wire.TryParse),
-            BitrateTiers = Chips<BitrateTier>(f.BitrateTiers, "filter.bitrateTiers", Wire.TryParse),
-            Codecs = Chips<string>(f.Codecs, "filter.codecs", Text),
-            Sources = Chips<string>(f.Sources, "filter.sources", Text),
-            Audio = Chips<string>(f.Audio, "filter.audio", Text),
-            Languages = Chips<string>(f.Languages, "filter.languages", (string? v, out string r) => Languages.IsKnown(r = v ?? "")),
+            Resolutions = Chips<Resolution>(f.Resolutions, "filter.resolutions", MaxEnumChips, TryResolution),
+            DynamicRanges = Chips<DynamicRange>(f.DynamicRanges, "filter.dynamicRanges", MaxEnumChips, Wire.TryParse),
+            BitrateTiers = Chips<BitrateTier>(f.BitrateTiers, "filter.bitrateTiers", MaxEnumChips, Wire.TryParse),
+            Codecs = Chips<string>(f.Codecs, "filter.codecs", MaxTextChips, Text),
+            Sources = Chips<string>(f.Sources, "filter.sources", MaxTextChips, Text),
+            Audio = Chips<string>(f.Audio, "filter.audio", MaxTextChips, Text),
+            Languages = Chips<string>(f.Languages, "filter.languages", MaxTextChips, (string? v, out string r) => Languages.IsKnown(r = v ?? "")),
         };
         return errors.Count > 0 ? (null, errors) : (new GetSearch(TitleRef!.Trim(), Season, episodes, filter), errors);
 
-        IReadOnlyList<T> Chips<T>(string[]? values, string field, TryParse<T> parse)
+        IReadOnlyList<T> Chips<T>(string[]? values, string field, int max, TryParse<T> parse)
         {
-            var parsed = new List<T>();
-            foreach (var value in values ?? [])
+            values ??= [];
+            if (values.Length > max)
             {
-                if (values!.Length > MaxChips || !parse(value, out var chip))
+                errors[field] = [$"Pick at most {max} chips in this group."];
+                return [];
+            }
+
+            var parsed = new List<T>();
+            foreach (var value in values)
+            {
+                if (!parse(value, out var chip))
                 {
-                    errors[field] = [$"'{Shorten(value)}' isn't one of this chip group's values; pick from the chips shown (at most {MaxChips})."];
+                    errors[field] = [$"'{Shorten(value)}' isn't one of this chip group's values; pick from the chips shown."];
                     return [];
                 }
 

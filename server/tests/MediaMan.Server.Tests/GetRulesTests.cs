@@ -124,19 +124,42 @@ public sealed class GetRulesTests
     }
 
     [Fact]
-    public void Past_capacity_the_oldest_results_go_first()
+    public void Searching_again_keeps_the_same_id_and_renews_it()
     {
         var clock = new FakeClock();
         var cache = new ReleaseCache(clock);
-        var release = new CachedRelease(new ReleaseResult { IndexerId = "x", Title = "t", Parsed = new ParsedRelease() }, _movie.Id, null, []);
+        var release = Release("magnet:?xt=urn:btih:aaaa");
 
-        var first = cache.Add(release);
+        var id = cache.Add(release);
+        clock.Advance(ReleaseCache.Lifetime - TimeSpan.FromSeconds(1));
+        cache.Add(release with { Release = release.Release with { Seeders = 9 } }).Should().Be(id);
+        clock.Advance(TimeSpan.FromMinutes(1));
+
+        cache.Get(id)!.Release.Seeders.Should().Be(9);
+        cache.Count.Should().Be(1);
+        id.Should().NotContain("aaaa");
+        cache.Add(release with { Season = 1 }).Should().NotBe(id);
+    }
+
+    [Fact]
+    public void Past_capacity_one_trim_drops_the_oldest_down_to_the_trim_size()
+    {
+        var clock = new FakeClock();
+        var cache = new ReleaseCache(clock);
+
+        var first = cache.Add(Release("magnet:first"));
         clock.Advance(TimeSpan.FromSeconds(1));
-        var ids = Enumerable.Range(0, ReleaseCache.Capacity).Select(_ => cache.Add(release)).ToList();
+        var ids = Enumerable.Range(0, ReleaseCache.Capacity).Select(i => cache.Add(Release($"magnet:{i}"))).ToList();
 
         cache.Get(first).Should().BeNull();
-        ids.Should().AllSatisfy(id => cache.Get(id).Should().NotBeNull());
+        cache.Count.Should().Be(ReleaseCache.TrimTo);
+        ids[^1].Should().Match(id => cache.Get(id) != null);
+        cache.Add(Release("magnet:one more"));
+        cache.Count.Should().Be(ReleaseCache.TrimTo + 1);
     }
+
+    private static CachedRelease Release(string magnet) =>
+        new(new ReleaseResult { IndexerId = "x", Title = "t", MagnetUri = magnet, Parsed = new ParsedRelease() }, _movie.Id, null, []);
 
     private static ParsedRelease Parsed(string? title, int? year, int? season, string episodes) =>
         new() { Title = title, Year = year, Season = season, Episodes = Numbers(episodes) };

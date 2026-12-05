@@ -15,7 +15,8 @@ public sealed record ReleaseDownloadOutcome(DownloadDto? Download, DownloadFailu
 /// indexer that found it, linked to the catalog title, which is added to the library first if it isn't there yet.
 /// </summary>
 public sealed class ReleaseDownloads(
-    ReleaseCache cache, VpnGate gate, IndexerService indexers, MetadataImporter importer, DownloadService downloads, ILogger<ReleaseDownloads> logger)
+    ReleaseCache cache, VpnGate gate, IndexerService indexers, MetadataImporter importer, DownloadService downloads,
+    IndexerCallOptions options, ILogger<ReleaseDownloads> logger)
 {
     public async Task<ReleaseDownloadOutcome> StartAsync(string releaseId, Guid requestedBy, bool prioritizeFirstEpisodes, CancellationToken ct)
     {
@@ -66,6 +67,6 @@ public sealed class ReleaseDownloads(
             return (null, $"{indexerSource.Name} gave no link for this release. Pick another release.");
         }
 
-        return await GetSearchService.CallAsync(indexerSource, (indexer, c) => indexer.FetchTorrentAsync(url, c), logger, ct);
+        return await GetSearchService.CallAsync(indexerSource, (indexer, c) => indexer.FetchTorrentAsync(url, c), options.Timeout, logger, ct);
     }
 }

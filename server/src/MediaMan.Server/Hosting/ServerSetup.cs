@@ -113,6 +113,7 @@ public static class ServerSetup
         services.AddScoped<IndexerService>();
         services.AddSingleton<IQualityClassifier>(new QualityClassifier(BitrateTierTable.Default));
         services.AddSingleton<ReleaseCache>();
+        services.AddSingleton(IndexerCallOptions.Default);
         services.AddScoped<GetSearchService>();
         services.AddScoped<ReleaseDownloads>();
         services.AddSingleton<IndexerDefinitionCache>();

@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using MediaMan.Core;
 using MediaMan.Core.Domain;
 
@@ -15,20 +17,29 @@ public sealed class ReleaseCache(IClock clock)
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
 
-    /// <summary>Past this, the oldest entries go first, so a flood of searches can't grow memory without bound.</summary>
+    /// <summary>Past this, expired then oldest entries go, down to <see cref="TrimTo"/>, so a flood of searches can't grow memory without bound.</summary>
     public const int Capacity = 5000;
 
-    private readonly ConcurrentDictionary<string, (DateTimeOffset Expires, CachedRelease Release)> _entries = new(StringComparer.Ordinal);
+    /// <summary>A trim leaves room, so the next adds don't each trigger one.</summary>
+    public const int TrimTo = Capacity * 9 / 10;
 
-    /// <summary>Stores the release and returns its new id.</summary>
+    private readonly ConcurrentDictionary<string, (DateTimeOffset Expires, CachedRelease Release)> _entries = new(StringComparer.Ordinal);
+    private readonly Lock _trim = new();
+
+    public int Count => _entries.Count;
+
+    /// <summary>
+    /// Stores the release and returns its id. The id is derived from the indexer, the release and what was searched for,
+    /// so searching again overwrites (and renews) the same entry and an id already on screen stays valid.
+    /// </summary>
     public string Add(CachedRelease release)
     {
         var now = clock.UtcNow;
-        var id = Guid.NewGuid().ToString("N");
+        var id = IdOf(release);
         _entries[id] = (now + Lifetime, release);
         if (_entries.Count > Capacity)
         {
-            Prune(now);
+            Trim(now);
         }
 
         return id;
@@ -37,20 +48,36 @@ public sealed class ReleaseCache(IClock clock)
     public CachedRelease? Get(string id) =>
         _entries.TryGetValue(id, out var entry) && entry.Expires > clock.UtcNow ? entry.Release : null;
 
-    private void Prune(DateTimeOffset now)
+    // Hashed, so the id never carries the magnet or the indexer's link (which may hold its key).
+    private static string IdOf(CachedRelease cached)
     {
-        var byAge = _entries.OrderBy(e => e.Value.Expires).ToList();
-        var excess = byAge.Count - Capacity;
-        foreach (var (key, value) in byAge)
+        var r = cached.Release;
+        var key = string.Join('\n', r.IndexerId, r.MagnetUri ?? r.TorrentUrl ?? r.Title, cached.TitleRef.ToString(),
+            cached.Season?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", string.Join(',', cached.Episodes));
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 16));
+    }
+
+    private void Trim(DateTimeOffset now)
+    {
+        lock (_trim)
         {
-            if (value.Expires > now && excess <= 0)
+            if (_entries.Count <= Capacity)
             {
-                break;
+                return; // another add trimmed meanwhile
             }
 
-            if (_entries.TryRemove(key, out _))
+            var excess = _entries.Count - TrimTo;
+            foreach (var (key, value) in _entries.OrderBy(e => e.Value.Expires))
             {
-                excess--;
+                if (value.Expires > now && excess <= 0)
+                {
+                    break;
+                }
+
+                if (_entries.TryRemove(key, out _))
+                {
+                    excess--;
+                }
             }
         }
     }

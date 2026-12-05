@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MediaMan.Core.Modules;
+using MediaMan.Data;
 using MediaMan.Fakes;
 using MediaMan.Server.Releases;
 using MediaMan.Server.Tests.Conformance;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MediaMan.Server.Tests;
@@ -71,6 +73,45 @@ public sealed class GetSearchApiTests : IAsyncDisposable
         cached!.Release.Title.Should().Be("The Matrix 1999 1080p WEB GERMAN");
         cached.Release.MagnetUri.Should().Contain("cccccccc");
         cached.TitleRef.ToString().Should().Be(Matrix);
+
+        // Searching again, even with other chips, keeps the ids, so results on screen stay downloadable and the cache doesn't grow.
+        var again = await SearchAsync(client, new { titleRef = Matrix, filter = new { resolutions = Of("2160p") } });
+        again.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString())
+            .Should().BeEquivalentTo(items.Select(i => i.GetProperty("id").GetString()));
+    }
+
+    [Fact]
+    public async Task An_indexer_that_hangs_throws_unexpectedly_or_lost_its_definition_fails_alone_with_its_reason()
+    {
+        await using var factory = new MediaManFactory
+        {
+            ConfigureServices = s => s.AddSingleton<IMetadataProvider>(_provider)
+                .AddSingleton(new IndexerCallOptions(TimeSpan.FromMilliseconds(200))),
+        };
+        factory.IndexerHttp.Serve("t=caps", "torznab-caps.xml");
+        using var client = await factory.CreateSignedInClientAsync(Ct);
+        await AddFeedAsync(client, "One", "one.test");
+        await AddFeedAsync(client, "Hangs", "hangs.test");
+        await AddFeedAsync(client, "Buggy", "buggy.test");
+        await AddDefinedIndexerAsync(client, "Defined");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().IndexerDefinitions.ExecuteDeleteAsync(Ct);
+        }
+
+        factory.IndexerHttp.Serve("one.test/api?t=movie", "torznab-get-movie.xml")
+            .Hang("hangs.test/api?t=movie")
+            .Throw("buggy.test/api?t=movie", new InvalidOperationException("http://buggy.test/api?apikey=the key"));
+
+        var result = await SearchAsync(client, new { titleRef = Matrix });
+
+        result.GetProperty("items").GetArrayLength().Should().Be(4);
+        var failed = result.GetProperty("failedSources").EnumerateArray()
+            .ToDictionary(f => f.GetProperty("name").GetString()!, f => f.GetProperty("reason").GetString()!);
+        failed.Keys.Should().BeEquivalentTo(["Hangs", "Buggy", "Defined"]);
+        failed["Hangs"].Should().StartWith("Hangs didn't answer within");
+        failed["Buggy"].Should().Be("Buggy failed unexpectedly. Test the indexer in Settings → Indexers.");
+        failed["Defined"].Should().Contain("definition was removed");
     }
 
     [Fact]
@@ -135,6 +176,10 @@ public sealed class GetSearchApiTests : IAsyncDisposable
         (await InvalidAsync(client, new { titleRef = BreakingBad, episodes = Of(1) })).Should().Equal("episodes");
         (await InvalidAsync(client, new { titleRef = Matrix, filter = new { resolutions = Of("480p") } })).Should().Equal("filter.resolutions");
         (await InvalidAsync(client, new { titleRef = Matrix, filter = new { languages = Of("xx") } })).Should().Equal("filter.languages");
+        (await InvalidAsync(client, new { titleRef = Matrix, filter = new { resolutions = Enumerable.Repeat("1080p", 11).ToList() } }))
+            .Should().Equal("filter.resolutions");
+        (await InvalidAsync(client, new { titleRef = Matrix, filter = new { codecs = Enumerable.Repeat("x265", 21).ToList() } }))
+            .Should().Equal("filter.codecs");
 
         using var notCatalog = await client.PostAsJsonAsync("/catalog/releases", new { titleRef = "not a ref" }, Ct);
         notCatalog.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -163,6 +208,25 @@ public sealed class GetSearchApiTests : IAsyncDisposable
         }, Ct);
         created.StatusCode.Should().Be(HttpStatusCode.Created);
         return (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+    }
+
+    private static async Task AddDefinedIndexerAsync(HttpClient client, string name)
+    {
+        using (var imported = await client.PostAsJsonAsync("/indexer-definitions/import", new { }, Ct))
+        {
+            imported.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        var list = await client.GetFromJsonAsync<JsonElement>("/indexer-definitions", Ct);
+        var definitionId = list.GetProperty("items").EnumerateArray()
+            .Single(i => i.GetProperty("key").GetString() == "examplehtml").GetProperty("id").GetGuid();
+        using var created = await client.PostAsJsonAsync("/indexers", new
+        {
+            name,
+            definitionId,
+            settings = new Dictionary<string, string> { ["username"] = "me", ["password"] = "secret" },
+        }, Ct);
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
     }
 
     private static async Task<JsonElement> SearchAsync(HttpClient client, object body)

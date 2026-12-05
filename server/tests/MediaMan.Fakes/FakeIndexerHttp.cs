@@ -18,7 +18,7 @@ public sealed class FakeIndexerHttp(string? fixtureDirectory = null) : IIndexerH
 
     private readonly string _fixtureDirectory = fixtureDirectory ?? DefaultFixtureDirectory;
     private readonly Lock _gate = new();
-    private readonly List<(string UrlPart, Func<IndexerHttpOptions, HttpResponseMessage> Respond)> _rules = [];
+    private readonly List<(string UrlPart, Func<IndexerHttpOptions, CancellationToken, Task<HttpResponseMessage>> Respond)> _rules = [];
     private readonly List<FakeIndexerRequest> _requests = [];
 
     /// <summary>The fixtures copied next to the test assembly from <c>server/tests/fixtures/indexers</c>.</summary>
@@ -60,6 +60,18 @@ public sealed class FakeIndexerHttp(string? fixtureDirectory = null) : IIndexerH
             $"The request timed out after {(o.Timeout ?? TimeSpan.FromSeconds(100)).TotalSeconds} seconds.",
             new TimeoutException("The operation was canceled.")));
 
+    /// <summary>Never answers: waits until the caller gives up, to test the caller's own time limit.</summary>
+    public FakeIndexerHttp Hang(string urlPart) =>
+        Add(urlPart, async (_, ct) =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException("Unreachable: the delay only ends by cancellation.");
+        });
+
+    /// <summary>Throws <paramref name="exception"/>, e.g. a bug-shaped failure no indexer code translates.</summary>
+    public FakeIndexerHttp Throw(string urlPart, Exception exception) =>
+        Add(urlPart, _ => throw exception);
+
     /// <summary>Throws what <see cref="HttpClient"/> throws when the host refuses the connection: an <see cref="HttpRequestException"/>.</summary>
     public FakeIndexerHttp Unreachable(string urlPart) =>
         Add(urlPart, _ => throw new HttpRequestException("Connection refused"));
@@ -83,7 +95,7 @@ public sealed class FakeIndexerHttp(string? fixtureDirectory = null) : IIndexerH
         ct.ThrowIfCancellationRequested();
         var url = req.RequestUri ?? throw new ArgumentException("The request has no URL.", nameof(req));
         var body = req.Content is null ? null : await req.Content.ReadAsStringAsync(ct);
-        Func<IndexerHttpOptions, HttpResponseMessage>? respond;
+        Func<IndexerHttpOptions, CancellationToken, Task<HttpResponseMessage>>? respond;
         lock (_gate)
         {
             var cookie = req.Headers.TryGetValues("Cookie", out var cookies) ? string.Join("; ", cookies) : null;
@@ -93,12 +105,15 @@ public sealed class FakeIndexerHttp(string? fixtureDirectory = null) : IIndexerH
             respond = _rules.LastOrDefault(r => url.AbsoluteUri.Contains(r.UrlPart, StringComparison.Ordinal)).Respond;
         }
 
-        var response = respond is null ? Content(HttpStatusCode.NotFound, "Not found", "text/plain") : respond(o);
+        var response = respond is null ? Content(HttpStatusCode.NotFound, "Not found", "text/plain") : await respond(o, ct);
         response.RequestMessage = req;
         return response;
     }
 
-    private FakeIndexerHttp Add(string urlPart, Func<IndexerHttpOptions, HttpResponseMessage> respond)
+    private FakeIndexerHttp Add(string urlPart, Func<IndexerHttpOptions, HttpResponseMessage> respond) =>
+        Add(urlPart, (o, _) => Task.FromResult(respond(o)));
+
+    private FakeIndexerHttp Add(string urlPart, Func<IndexerHttpOptions, CancellationToken, Task<HttpResponseMessage>> respond)
     {
         ArgumentException.ThrowIfNullOrEmpty(urlPart);
         lock (_gate)
