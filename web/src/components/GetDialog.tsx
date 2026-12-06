@@ -15,6 +15,7 @@ import { BitrateTier, DynamicRange, ReleaseResolution } from '../api/mediaman.sc
 import type {
   CatalogTitleDetail,
   Download,
+  FailedSource,
   QualityFilter,
   Release,
   ReleaseQuality,
@@ -52,7 +53,7 @@ function chipOptions(group: ChipGroup, items: Release[]): string[] {
   return [...new Set(items.flatMap((r) => valuesOf(r.quality, group)))].sort();
 }
 
-function Chips({
+export function Chips({
   items,
   filter,
   onChange,
@@ -206,7 +207,26 @@ function badges(q: ReleaseQuality): string[] {
   ].filter((b): b is string => b !== undefined);
 }
 
-function ReleaseRow({ release, busy, onGet }: { release: Release; busy: boolean; onGet: () => void }) {
+/** The indexers that failed a search, folded under a count; nothing when none failed. */
+export function FailedSources({ failed }: { failed: FailedSource[] }) {
+  if (failed.length === 0) return null;
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer text-highlight">
+        {failed.length} {failed.length === 1 ? 'source' : 'sources'} failed
+      </summary>
+      <ul className="mt-1 flex flex-col gap-1 text-fg-muted">
+        {failed.map((f) => (
+          <li key={f.indexerId}>
+            {f.name}: {f.reason}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export function ReleaseRow({ release, busy, onGet }: { release: Release; busy: boolean; onGet: () => void }) {
   return (
     <li className="flex items-center justify-between gap-4 rounded-card bg-bg px-4 py-3">
       <div className="flex min-w-0 flex-col gap-1">
@@ -395,20 +415,7 @@ export function GetDialog({
         <>
           <Chips items={search.data.items} filter={filter} onChange={setFilter} />
           <Profiles filter={filter} onPick={setFilter} />
-          {failed.length > 0 && (
-            <details className="text-sm">
-              <summary className="cursor-pointer text-highlight">
-                {failed.length} {failed.length === 1 ? 'source' : 'sources'} failed
-              </summary>
-              <ul className="mt-1 flex flex-col gap-1 text-fg-muted">
-                {failed.map((f) => (
-                  <li key={f.indexerId}>
-                    {f.name}: {f.reason}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
+          <FailedSources failed={failed} />
           {isPack && (
             <label className="flex items-center gap-2 text-sm">
               <input

@@ -1,5 +1,10 @@
 import { http, HttpResponse } from 'msw';
-import type { Release, ReleaseSearchRequest, ReleaseSearchResult } from '../api/mediaman.schemas';
+import type {
+  RawReleaseSearchRequest,
+  Release,
+  ReleaseSearchRequest,
+  ReleaseSearchResult,
+} from '../api/mediaman.schemas';
 import { mockCatalog } from './attention';
 
 const gb = 1024 ** 3;
@@ -130,7 +135,8 @@ const invalid = (errors: Record<string, string[]>) =>
 /**
  * `POST /catalog/releases` with the server's season rules: movies get `mockMovieReleases`, a show's season gets
  * `mockShowReleases` (only the chosen episodes and the pack when `episodes` is set), and every search lists
- * `mockFailedSource`. Stateless.
+ * `mockFailedSource`. `POST /releases/search`: a blank query is `releases.invalid`, a show search gets season 1, else
+ * the movie results. Stateless.
  */
 export const releaseHandlers = [
   http.post('*/catalog/releases', async ({ request }) => {
@@ -151,6 +157,15 @@ export const releaseHandlers = [
         : mockMovieReleases;
     return HttpResponse.json<ReleaseSearchResult>({
       items,
+      failedSources: [mockFailedSource],
+    });
+  }),
+  // Advanced search: a blank query is invalid; shows get season 1's results, anything else the movie's.
+  http.post('*/releases/search', async ({ request }) => {
+    const body = (await request.json()) as RawReleaseSearchRequest;
+    if (body.query.trim() === '') return invalid({ query: ['Type something to search for.'] });
+    return HttpResponse.json<ReleaseSearchResult>({
+      items: body.kind === 'show' ? mockShowReleases(1) : mockMovieReleases,
       failedSources: [mockFailedSource],
     });
   }),

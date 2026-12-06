@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { getSearchCatalogQueryKey, getSearchLibraryQueryKey, searchCatalog, searchLibrary } from '../api/mediaman';
 import type { CatalogSearchResult, LibrarySearchResults } from '../api/mediaman.schemas';
 import type { ApiError } from '../lib/http';
+import { AdvancedSearchLink } from './AdvancedSearch';
 import { PickPoster } from './FixMatchDialog';
 import { PosterCard } from './PosterGrid';
 
@@ -28,9 +29,12 @@ export function SearchScreen({ query }: { query: string }) {
 
   return (
     <section aria-labelledby="search-heading" className="p-8">
-      <h1 id="search-heading" className="text-2xl font-semibold">
-        Search
-      </h1>
+      <div className="flex items-baseline justify-between gap-4">
+        <h1 id="search-heading" className="text-2xl font-semibold">
+          Search
+        </h1>
+        <AdvancedSearchLink />
+      </div>
 
       {q === '' && <p className="mt-6 text-fg-muted">Type a movie or show name to search your library.</p>}
 

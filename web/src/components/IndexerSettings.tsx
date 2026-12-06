@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type SubmitEvent } from 'react';
+import { AdvancedSearchLink } from './AdvancedSearch';
 import {
   getGetIndexerSettingsQueryKey,
   getListIndexerDefinitionsQueryKey,
@@ -62,9 +63,12 @@ function ProblemAlert({ problem }: { problem: Problem | undefined }) {
 export function IndexerSettings() {
   return (
     <section aria-labelledby="indexers-heading" className="flex flex-col gap-4">
-      <h2 id="indexers-heading" className="text-xl font-semibold">
-        Indexers
-      </h2>
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 id="indexers-heading" className="text-xl font-semibold">
+          Indexers
+        </h2>
+        <AdvancedSearchLink />
+      </div>
       <Definitions />
       <Indexers />
       <FlareSolverr />
