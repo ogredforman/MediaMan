@@ -124,6 +124,45 @@ public sealed record ReleaseSearchRequest(string? TitleRef, int? Season = null, 
     }
 }
 
+public sealed record RawReleaseSearchRequest(string? Query, string? Kind = null, Guid[]? IndexerIds = null, QualityFilterDto? Filter = null)
+{
+    public const int MaxQueryLength = 200;
+    public const int MaxIndexers = 50;
+
+    /// <summary>The search, or the problems keyed by field (the contract's bounds).</summary>
+    public (RawSearch? Search, Dictionary<string, string[]> Errors) Validate()
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var query = Query?.Trim() ?? "";
+        if (query.Length is 0 or > MaxQueryLength)
+        {
+            errors["query"] = [$"Type what to search for, up to {MaxQueryLength} characters."];
+        }
+
+        TitleKind? kind = null;
+        if (Kind is not null)
+        {
+            if (Wire.TryParse<TitleKind>(Kind, out var k))
+            {
+                kind = k;
+            }
+            else
+            {
+                errors["kind"] = ["Pick movie or show, or leave it out to search every category."];
+            }
+        }
+
+        var ids = IndexerIds ?? [];
+        if (ids.Length > MaxIndexers || ids.Distinct().Count() != ids.Length)
+        {
+            errors["indexerIds"] = [$"Pick up to {MaxIndexers} different indexers."];
+        }
+
+        var filter = (Filter ?? new QualityFilterDto()).Parse("filter.", errors);
+        return errors.Count > 0 ? (null, errors) : (new RawSearch(query, kind, ids, filter), errors);
+    }
+}
+
 public sealed record ReleaseQualityDto(
     string? Resolution, string DynamicRange, string? BitrateTier, string? Codec, string? Source, string? Audio, IReadOnlyList<string> Languages);
 
@@ -150,6 +189,7 @@ public static class GetEndpoints
     public static IEndpointRouteBuilder MapGetEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("/catalog/releases", SearchAsync).RequiresPermission(Permissions.DownloadsCreate);
+        app.MapPost("/releases/search", RawSearchAsync).RequiresPermission(Permissions.DownloadsCreate);
         return app;
     }
 
@@ -181,6 +221,19 @@ public static class GetEndpoints
         }
 
         return TypedResults.Ok(new ReleaseSearchResult([.. outcome.Releases.Select(ToDto)], outcome.FailedSources));
+    }
+
+    private static async Task<Results<Ok<ReleaseSearchResult>, ValidationProblem>> RawSearchAsync(
+        RawReleaseSearchRequest request, GetSearchService service, CancellationToken ct)
+    {
+        var (search, errors) = request.Validate();
+        if (search is null)
+        {
+            return Invalid(errors);
+        }
+
+        var (releases, failed, fieldErrors) = await service.RawSearchAsync(search, ct);
+        return fieldErrors is null ? TypedResults.Ok(new ReleaseSearchResult([.. releases.Select(ToDto)], failed)) : Invalid(fieldErrors);
     }
 
     private static ReleaseDto ToDto(FoundRelease f)

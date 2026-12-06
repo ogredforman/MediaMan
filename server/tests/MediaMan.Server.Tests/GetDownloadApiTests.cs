@@ -125,6 +125,21 @@ public sealed class GetDownloadApiTests : IAsyncLifetime
         Engine.GetAll().Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task A_raw_search_result_starts_with_no_target_title_and_imports_nothing_from_the_catalog()
+    {
+        await OpenGateAsync();
+        var releaseId = _factory.Services.GetRequiredService<ReleaseCache>().Add(new CachedRelease(
+            new ReleaseResult { IndexerId = Guid.Empty.ToString(), Title = "The Matrix", MagnetUri = Magnet, Parsed = new() }, null, null, []));
+        _provider.FailNext(FakeProviderError.Timeout, calls: 10); // a catalog lookup would fail the download
+
+        var download = await StartAsync(releaseId);
+
+        download.TryGetProperty("targetTitleId", out _).Should().BeFalse();
+        await using var scope = _factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Titles.CountAsync(Ct)).Should().Be(0);
+    }
+
     private string Cache(ReleaseResult release) =>
         _factory.Services.GetRequiredService<ReleaseCache>().Add(new CachedRelease(release, ExternalId.Parse(Matrix), null, []));
 

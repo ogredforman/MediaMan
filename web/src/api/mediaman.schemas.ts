@@ -835,7 +835,7 @@ export interface CreateDownloadRequest {
   /** For a season pack, the first two episodes download before the rest (SPEC §7.7). Applied once, when the files are known. */
   prioritizeFirstEpisodes?: boolean;
   /**
-     * The `id` of a result from `POST /catalog/releases` (SPEC §7.6 step 5); the client never sends the release's link.
+     * The `id` of a result from `POST /catalog/releases` (SPEC §7.6 step 5) or `POST /releases/search`; the client never sends the release's link.
      * @maxLength 64
      */
   releaseId?: string;
@@ -1334,6 +1334,37 @@ export interface ReleaseSearchRequest {
      * @items.maximum 10000
      */
   episodes?: number[];
+  filter?: QualityFilter;
+}
+
+/**
+ * Searches the indexers' movie or TV categories; absent searches every category.
+ */
+export type RawReleaseSearchRequestKind = typeof RawReleaseSearchRequestKind[keyof typeof RawReleaseSearchRequestKind];
+
+
+export const RawReleaseSearchRequestKind = {
+  movie: 'movie',
+  show: 'show',
+} as const;
+
+/**
+ * A free-text search sent to the indexers as typed.
+ */
+export interface RawReleaseSearchRequest {
+  /**
+     * The search text, e.g. a release name or part of one.
+     * @minLength 1
+     * @maxLength 200
+     */
+  query: string;
+  /** Searches the indexers' movie or TV categories; absent searches every category. */
+  kind?: RawReleaseSearchRequestKind;
+  /**
+     * Only these enabled indexers; absent or empty searches every enabled one.
+     * @maxItems 50
+     */
+  indexerIds?: string[];
   filter?: QualityFilter;
 }
 

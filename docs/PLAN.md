@@ -362,7 +362,9 @@ the Parked review at the end of Stage 3. Downloads page changes wait for Stage 4
 - [x] **4.12b** Web half of 4.12: Settings → Quality with the editable tier table (reset to defaults) and the user's saved profiles; GetDialog pre-fills chips from `GET /quality/last-filter`, offers a saved-profile picker and "Save as profile", and `PUT`s the chips to `/quality/last-filter` on each Get. Component tests with MSW (SPEC §7.6 step 2, §8 quality [M], §11).
 - [x] **4.12e** Review follow-ups for 4.12b: `web/src/components/QualitySettings.tsx:135` a cleared tier field becomes `0` at once (`Number('')`), so the field can't be blanked while typing a new value; keep the raw string in the draft and parse on save.
 - [x] **4.12f** Review follow-ups for 4.12e: `web/src/components/QualitySettings.test.tsx:50` move `server.events.removeAllListeners()` into `afterEach` so a failing assertion doesn't leak the listener; `web/src/components/QualitySettings.tsx` the tier parse could use `Number.isFinite` instead of the NaN check.
-- [ ] **4.13** Add advanced raw search across indexers, with results that download the same way (SPEC §8 indexers [M]).
+- [x] **4.13** Add advanced raw search across indexers, with results that download the same way (SPEC §8 indexers [M]).
+- [ ] **4.13d** Review follow-ups for 4.13: `server/src/MediaMan.Server/Releases/ReleaseDownloads.cs:41` the assignment inside the `if` condition (`(titleId = await ...) is null`) is easy to misread; split it into a plain statement.
+- [ ] **4.13b** Web half of 4.13: an Advanced search page (linked from Search and Settings → Indexers, for `downloads.create`) over `POST /releases/search`: query, kind (any/movie/show), indexer checkboxes from `GET /indexers`, the same results list, chips, failed sources and Get (`POST /downloads { releaseId }`) as GetDialog. Component tests with MSW (SPEC §8 indexers [M]; split from 4.13).
 
 **Exit criteria:**
 - A title not in the library is found through catalog search, Get returns ranked results from real indexers with the chips applied, and one click starts a VPN-gated download that is imported and plays.

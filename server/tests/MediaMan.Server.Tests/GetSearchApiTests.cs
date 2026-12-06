@@ -221,6 +221,91 @@ public sealed class GetSearchApiTests : IAsyncDisposable
         await ContractDocument.Instance.AssertConformsAsync(down, Ct);
     }
 
+    [Fact]
+    public async Task A_raw_search_sends_the_query_as_typed_and_keeps_every_release_ranked_and_cached_without_a_title()
+    {
+        using var client = await _factory.CreateSignedInClientAsync(Ct);
+        await AddFeedAsync(client, "One", "one.test");
+        _factory.IndexerHttp.Serve("one.test/api?t=search", "torznab-get-movie.xml");
+
+        var result = await RawSearchAsync(client, new { query = " matrix 1080p ", filter = new { resolutions = Of("1080p") } });
+
+        var items = result.GetProperty("items").EnumerateArray().ToList();
+        items.Select(i => i.GetProperty("title").GetString()).Should().Contain(["The Matrix Reloaded 2003 1080p BluRay", "Sintel 2010 720p WEB"],
+            "a raw search drops nothing for its name");
+        items.Should().HaveCount(7);
+        items.Select(i => i.GetProperty("chipMatches").GetInt32()).Should().BeInDescendingOrder();
+        items.Where(i => i.GetProperty("quality").TryGetProperty("bitrateTier", out _)).Should().BeEmpty(
+            "there's no runtime to divide the size by");
+        items.Single(i => i.GetProperty("title").GetString() == "The.Matrix.1999.1080p.WEB.mkv.exe").GetProperty("dangerous").GetBoolean().Should().BeTrue();
+        _factory.IndexerHttp.Requests.Should().Contain(r => r.Url.Query.Contains("q=matrix%201080p", StringComparison.Ordinal)
+            && !r.Url.Query.Contains("cat=", StringComparison.Ordinal));
+
+        var cached = _factory.Services.GetRequiredService<ReleaseCache>().Get(items[0].GetProperty("id").GetString()!);
+        cached!.TitleRef.Should().BeNull();
+
+        _factory.IndexerHttp.Serve("one.test/api?t=movie", "torznab-get-movie.xml");
+        await RawSearchAsync(client, new { query = "matrix", kind = "movie" });
+        _factory.IndexerHttp.Requests.Should().Contain(r => r.Url.Query.Contains("t=movie", StringComparison.Ordinal)
+            && r.Url.Query.Contains("cat=2000", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_raw_search_asks_only_the_chosen_indexers_and_lists_the_ones_that_fail()
+    {
+        using var client = await _factory.CreateSignedInClientAsync(Ct);
+        var one = await AddFeedAsync(client, "One", "one.test");
+        var down = await AddFeedAsync(client, "Down", "down.test");
+        await AddFeedAsync(client, "Skipped", "skipped.test");
+        _factory.IndexerHttp.Serve("one.test/api?t=search", "torznab-get-movie.xml")
+            .Serve("skipped.test/api?t=search", "torznab-get-movie.xml")
+            .Unreachable("down.test/api?t=search");
+
+        var result = await RawSearchAsync(client, new { query = "matrix", indexerIds = Of(one, down) });
+
+        result.GetProperty("items").EnumerateArray().Should().OnlyContain(i => i.GetProperty("indexerName").GetString() == "One");
+        result.GetProperty("failedSources").EnumerateArray().Select(f => f.GetProperty("name").GetString()).Should().Equal("Down");
+        _factory.IndexerHttp.Requests.Should().NotContain(r => r.Url.Host == "skipped.test");
+    }
+
+    [Fact]
+    public async Task Raw_searches_that_dont_fit_the_contract_or_name_an_unknown_indexer_are_refused_by_field()
+    {
+        using var client = await _factory.CreateSignedInClientAsync(Ct);
+        var off = await AddFeedAsync(client, "Off", "off.test");
+        using (var disabled = await client.PatchAsJsonAsync($"/indexers/{off}", new { enabled = false }, Ct))
+        {
+            disabled.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        (await RawInvalidAsync(client, new { query = "  " })).Should().Equal("query");
+        (await RawInvalidAsync(client, new { query = new string('a', 201) })).Should().Equal("query");
+        (await RawInvalidAsync(client, new { query = "matrix", kind = "episode" })).Should().Equal("kind");
+        (await RawInvalidAsync(client, new { query = "matrix", indexerIds = Of(off, off) })).Should().Equal("indexerIds");
+        (await RawInvalidAsync(client, new { query = "matrix", indexerIds = Of(off) })).Should().Equal("indexerIds");
+        (await RawInvalidAsync(client, new { query = "matrix", indexerIds = Of(Guid.NewGuid()) })).Should().Equal("indexerIds");
+        (await RawInvalidAsync(client, new { query = "matrix", filter = new { resolutions = Of("480p") } })).Should().Equal("filter.resolutions");
+        _factory.IndexerHttp.Requests.Should().NotContain(r => r.Url.Host == "off.test");
+    }
+
+    private static async Task<JsonElement> RawSearchAsync(HttpClient client, object body)
+    {
+        using var response = await client.PostAsJsonAsync("/releases/search", body, Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+    }
+
+    private static async Task<IEnumerable<string>> RawInvalidAsync(HttpClient client, object body)
+    {
+        using var response = await client.PostAsJsonAsync("/releases/search", body, Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        problem.GetProperty("code").GetString().Should().Be("releases.invalid");
+        return problem.GetProperty("errors").EnumerateObject().Select(p => p.Name).ToList();
+    }
+
     private static List<T> Of<T>(params T[] items) => [.. items];
 
     private static async Task<Guid> AddFeedAsync(HttpClient client, string name, string host)

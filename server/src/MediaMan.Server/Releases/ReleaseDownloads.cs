@@ -37,7 +37,9 @@ public sealed class ReleaseDownloads(
             return new(null, DownloadFailure.SourceUnavailable, reason);
         }
 
-        if (await importer.ImportTitleAsync(cached.TitleRef, ct) is not { } titleId)
+        // A raw search's result has no title: the importer matches its files on completion (SPEC §7.7 step 2).
+        Guid? titleId = null;
+        if (cached.TitleRef is { } titleRef && (titleId = await importer.ImportTitleAsync(titleRef, ct)) is null)
         {
             return new(null, DownloadFailure.MetadataUnavailable);
         }

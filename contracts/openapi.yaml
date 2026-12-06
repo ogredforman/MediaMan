@@ -882,7 +882,8 @@ paths:
       description: >-
         Send exactly one of `magnet`, `torrentFile` and `releaseId`. A `releaseId` from `POST /catalog/releases` starts
         the result's magnet, or its .torrent fetched through the indexer that found it, linked to the searched title, which is
-        added to the library first if it isn't there yet. Downloads start only while the VPN gate is `healthy` or
+        added to the library first if it isn't there yet. A `releaseId` from `POST /releases/search` starts the same way
+        with no target title; its files are matched when it finishes (SPEC §7.7 step 2). Downloads start only while the VPN gate is `healthy` or
         `unprotected` (SPEC §7.8); new downloads get the seeding limits in `GET /settings/torrents`.
       tags: [downloads]
       x-permission: downloads.create
@@ -1866,6 +1867,40 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           description: The metadata provider didn't answer (`metadata.unavailable`); try again in a moment.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+
+  /releases/search:
+    post:
+      operationId: searchRawReleases
+      summary: Advanced raw search, free text across the enabled indexers with no catalog title (SPEC §8 indexers).
+      description: |
+        Sends `query` as typed to every enabled indexer, or only the ones in `indexerIds`, in parallel, each for at most
+        15 s. Nothing is left out for its name: every release comes back, classified (with no bitrate tier, as there's no
+        runtime to divide by), flagged when dangerous, and ranked by `filter` chip matches, then seeders. Indexers that
+        fail are listed in `failedSources` and the others' results still come back. For 30 minutes a result's `id` starts a
+        download through `POST /downloads`, with no target title.
+      tags: [downloads]
+      x-permission: downloads.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RawReleaseSearchRequest'
+      responses:
+        '200':
+          description: The releases, best first; `items` may be empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseSearchResult'
+        '400':
+          description: The request is invalid (`releases.invalid`, with `errors` per field), e.g. an empty query or an indexer that isn't enabled.
           content:
             application/problem+json:
               schema:
@@ -3538,7 +3573,7 @@ components:
         releaseId:
           type: string
           maxLength: 64
-          description: The `id` of a result from `POST /catalog/releases` (SPEC §7.6 step 5); the client never sends the release's link.
+          description: The `id` of a result from `POST /catalog/releases` (SPEC §7.6 step 5) or `POST /releases/search`; the client never sends the release's link.
 
     DownloadState:
       type: string
@@ -4099,6 +4134,32 @@ components:
             type: integer
             minimum: 1
             maximum: 10000
+        filter:
+          $ref: '#/components/schemas/QualityFilter'
+
+    RawReleaseSearchRequest:
+      type: object
+      description: A free-text search sent to the indexers as typed.
+      required: [query]
+      additionalProperties: false
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The search text, e.g. a release name or part of one.
+        kind:
+          type: string
+          enum: [movie, show]
+          description: Searches the indexers' movie or TV categories; absent searches every category.
+        indexerIds:
+          type: array
+          maxItems: 50
+          uniqueItems: true
+          description: Only these enabled indexers; absent or empty searches every enabled one.
+          items:
+            type: string
+            format: uuid
         filter:
           $ref: '#/components/schemas/QualityFilter'
 

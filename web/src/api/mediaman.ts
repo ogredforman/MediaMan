@@ -126,6 +126,7 @@ import type {
   QualityProfile,
   QualityProfileInput,
   QualityProfileList,
+  RawReleaseSearchRequest,
   RefreshRequest,
   ReleaseSearchRequest,
   ReleaseSearchResult,
@@ -3508,7 +3509,7 @@ export const getCreateDownloadUrl = () => {
 }
 
 /**
- * Send exactly one of `magnet`, `torrentFile` and `releaseId`. A `releaseId` from `POST /catalog/releases` starts the result's magnet, or its .torrent fetched through the indexer that found it, linked to the searched title, which is added to the library first if it isn't there yet. Downloads start only while the VPN gate is `healthy` or `unprotected` (SPEC §7.8); new downloads get the seeding limits in `GET /settings/torrents`.
+ * Send exactly one of `magnet`, `torrentFile` and `releaseId`. A `releaseId` from `POST /catalog/releases` starts the result's magnet, or its .torrent fetched through the indexer that found it, linked to the searched title, which is added to the library first if it isn't there yet. A `releaseId` from `POST /releases/search` starts the same way with no target title; its files are matched when it finishes (SPEC §7.7 step 2). Downloads start only while the VPN gate is `healthy` or `unprotected` (SPEC §7.8); new downloads get the seeding limits in `GET /settings/torrents`.
  * @summary Starts a download from a magnet link, a .torrent file or a Get result (SPEC §7.6, §7.7).
  */
 export const createDownload = async (createDownloadRequest: CreateDownloadRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Download> => {
@@ -6386,6 +6387,99 @@ export const useSearchReleases = <TError = ErrorType<Problem | ProblemResponse>,
         TContext
       > => {
       return useMutation(getSearchReleasesMutationOptions(options), queryClient);
+    }
+
+export const getSearchRawReleasesUrl = () => {
+
+
+
+
+  return `/releases/search`
+}
+
+/**
+ * Sends `query` as typed to every enabled indexer, or only the ones in `indexerIds`, in parallel, each for at most
+ * 15 s. Nothing is left out for its name: every release comes back, classified (with no bitrate tier, as there's no
+ * runtime to divide by), flagged when dangerous, and ranked by `filter` chip matches, then seeders. Indexers that
+ * fail are listed in `failedSources` and the others' results still come back. For 30 minutes a result's `id` starts a
+ * download through `POST /downloads`, with no target title.
+ * @summary Advanced raw search, free text across the enabled indexers with no catalog title (SPEC §8 indexers).
+ */
+export const searchRawReleases = async (rawReleaseSearchRequest: RawReleaseSearchRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ReleaseSearchResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ReleaseSearchResult>(getSearchRawReleasesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(rawReleaseSearchRequest)
+  }
+);}
+
+
+
+
+
+export const getSearchRawReleasesMutationKey = () => ['searchRawReleases'] as const;
+
+export const getSearchRawReleasesMutationOptions = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof searchRawReleases>>, TError,SearchRawReleasesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof searchRawReleases>>, TError,SearchRawReleasesMutationVariables, TContext> => {
+
+const mutationKey = getSearchRawReleasesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof searchRawReleases>>, SearchRawReleasesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  searchRawReleases(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SearchRawReleasesMutationResult = NonNullable<Awaited<ReturnType<typeof searchRawReleases>>>
+    export type SearchRawReleasesMutationBody = RawReleaseSearchRequest
+    export type SearchRawReleasesMutationError = ErrorType<Problem | ProblemResponse>
+    export type SearchRawReleasesMutationVariables = {data: RawReleaseSearchRequest}
+
+    /**
+ * @summary Advanced raw search, free text across the enabled indexers with no catalog title (SPEC §8 indexers).
+ */
+export const useSearchRawReleases = <TError = ErrorType<Problem | ProblemResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof searchRawReleases>>, TError,SearchRawReleasesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof searchRawReleases>>,
+        TError,
+        SearchRawReleasesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSearchRawReleasesMutationOptions(options), queryClient);
     }
 
 export const getRelinkMediaFileUrl = (mediaFileId: string,) => {

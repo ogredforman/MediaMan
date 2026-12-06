@@ -15,6 +15,9 @@ namespace MediaMan.Server.Releases;
 /// <summary>What a "Get" searches for: a catalog title, a show's season and chosen episodes, and the chips to rank by.</summary>
 public sealed record GetSearch(string? TitleRef, int? Season, IReadOnlyList<int> Episodes, QualityFilter Filter);
 
+/// <summary>An advanced raw search (SPEC §8 indexers): free text as typed, optionally one kind and only some indexers (empty = every enabled one).</summary>
+public sealed record RawSearch(string Query, TitleKind? Kind, IReadOnlyList<Guid> IndexerIds, QualityFilter Filter);
+
 /// <summary>A matched release with its cache id, its indexer's name, its chip matches and whether its name is dangerous.</summary>
 public sealed record FoundRelease(string Id, Guid IndexerId, string IndexerName, ReleaseResult Release, int ChipMatches, bool Dangerous);
 
@@ -69,6 +72,41 @@ public sealed partial class GetSearchService(
             ExternalIds = [title.Id, .. title.ExternalIds],
         };
         var sources = await indexers.OpenEnabledAsync(ct);
+        var (releases, failed) = await SearchSourcesAsync(
+            sources, query, search.Filter,
+            parsed => (GetRules.Matches(parsed, title, search.Season, search.Episodes), GetRules.RuntimeOf(parsed, title)),
+            r => new CachedRelease(r, title.Id, search.Season, search.Episodes), ct);
+        return new(lookup.Status, releases, failed);
+    }
+
+    /// <summary>
+    /// The advanced raw search (SPEC §8 indexers): the query as typed to the chosen enabled indexers, nothing dropped for
+    /// its name, classified with no runtime (so no bitrate tier) and ranked as Get ranks. Results are cached with no title.
+    /// </summary>
+    public async Task<(IReadOnlyList<FoundRelease> Releases, IReadOnlyList<FailedSource> FailedSources, Dictionary<string, string[]>? Errors)>
+        RawSearchAsync(RawSearch search, CancellationToken ct)
+    {
+        var sources = await indexers.OpenEnabledAsync(ct);
+        if (search.IndexerIds.Count > 0)
+        {
+            if (search.IndexerIds.Any(id => sources.All(s => s.Id != id)))
+            {
+                return ([], [], new() { ["indexerIds"] = ["One of these indexers was removed or turned off. Refresh the list and pick again."] });
+            }
+
+            sources = [.. sources.Where(s => search.IndexerIds.Contains(s.Id))];
+        }
+
+        var query = new SearchQuery { Term = search.Query, Kind = search.Kind };
+        var (releases, failed) = await SearchSourcesAsync(sources, query, search.Filter, _ => (true, null), r => new CachedRelease(r, null, null, []), ct);
+        return (releases, failed, null);
+    }
+
+    /// <summary>Searches the sources in parallel; <paramref name="judge"/> says whether a parsed release is kept and its runtime for the tier.</summary>
+    private async Task<(IReadOnlyList<FoundRelease>, IReadOnlyList<FailedSource>)> SearchSourcesAsync(
+        IReadOnlyList<IndexerSource> sources, SearchQuery query, QualityFilter filter, Func<ParsedRelease, (bool Keep, TimeSpan? Runtime)> judge,
+        Func<ReleaseResult, CachedRelease> cacheAs, CancellationToken ct)
+    {
         var answers = await Task.WhenAll(sources.Select(s => SearchOneAsync(s, query, ct)));
 
         var classifier = await quality.ClassifierAsync(ct);
@@ -78,24 +116,20 @@ public sealed partial class GetSearchService(
             foreach (var release in releases)
             {
                 var parsed = ReleaseParser.Parse(release.Title, []);
-                if (!GetRules.Matches(parsed, title, search.Season, search.Episodes))
+                var (keep, runtime) = judge(parsed);
+                if (!keep)
                 {
                     continue;
                 }
 
-                var classified = release with
-                {
-                    Parsed = parsed,
-                    Quality = classifier.Classify(parsed, release.SizeBytes, GetRules.RuntimeOf(parsed, title)),
-                };
-                var id = cache.Add(new CachedRelease(classified, title.Id, search.Season, search.Episodes));
+                var classified = release with { Parsed = parsed, Quality = classifier.Classify(parsed, release.SizeBytes, runtime) };
+                var id = cache.Add(cacheAs(classified));
                 var dangerous = DangerousFiles.Is(release.Title) || release.DangerousFiles is { Count: > 0 };
-                found.Add(new FoundRelease(id, source.Id, source.Name, classified, GetRules.ChipMatches(classified.Quality, search.Filter), dangerous));
+                found.Add(new FoundRelease(id, source.Id, source.Name, classified, GetRules.ChipMatches(classified.Quality, filter), dangerous));
             }
         }
 
-        return new(
-            lookup.Status,
+        return (
             [.. found.OrderByDescending(f => f.ChipMatches).ThenByDescending(f => f.Release.Seeders)],
             [.. answers.Select(a => a.Failed).OfType<FailedSource>()]);
     }

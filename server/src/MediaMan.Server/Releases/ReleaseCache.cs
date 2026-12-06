@@ -6,8 +6,8 @@ using MediaMan.Core.Domain;
 
 namespace MediaMan.Server.Releases;
 
-/// <summary>A release found by a "Get" search, with what it was searched for, so a download can start from its id.</summary>
-public sealed record CachedRelease(ReleaseResult Release, ExternalId TitleRef, int? Season, IReadOnlyList<int> Episodes);
+/// <summary>A release found by a "Get" search, with what it was searched for, so a download can start from its id; a raw search has no title.</summary>
+public sealed record CachedRelease(ReleaseResult Release, ExternalId? TitleRef, int? Season, IReadOnlyList<int> Episodes);
 
 /// <summary>
 /// "Get" results by id for <see cref="Lifetime"/> (SPEC §6.1: transient, cached briefly), so a client picks a result by id
@@ -52,7 +52,7 @@ public sealed class ReleaseCache(IClock clock)
     private static string IdOf(CachedRelease cached)
     {
         var r = cached.Release;
-        var key = string.Join('\n', r.IndexerId, r.MagnetUri ?? r.TorrentUrl ?? r.Title, cached.TitleRef.ToString(),
+        var key = string.Join('\n', r.IndexerId, r.MagnetUri ?? r.TorrentUrl ?? r.Title, cached.TitleRef?.ToString() ?? "",
             cached.Season?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", string.Join(',', cached.Episodes));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 16));
     }
