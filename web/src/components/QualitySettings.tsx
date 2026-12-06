@@ -57,7 +57,7 @@ function TierTable() {
   const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const parsed = rows.map((r) => ({ resolution: r.resolution, medium: parse(r.medium), high: parse(r.high), max: parse(r.max) }));
-    const blank = parsed.filter((r) => bounds.some((b) => Number.isNaN(r[b])));
+    const blank = parsed.filter((r) => bounds.some((b) => !Number.isFinite(r[b])));
     if (blank.length > 0) {
       setErrors(Object.fromEntries(blank.map((r) => [`rows.${r.resolution}`, ['Enter a number for each tier']])));
       return;

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { mockQuality, mockTierDefaults } from '../mocks/quality';
 import { server } from '../mocks/node';
 import { mockSettings } from '../mocks/settings';
@@ -13,6 +13,10 @@ async function openQuality() {
 }
 
 describe('Settings → Quality', () => {
+  afterEach(() => {
+    server.events.removeAllListeners();
+  });
+
   it('saves an edited tier row', async () => {
     let body: unknown;
     server.events.on('request:start', ({ request }) => {
@@ -35,7 +39,6 @@ describe('Settings → Quality', () => {
         rows: mockTierDefaults.map((r) => (r.resolution === '1080p' ? { ...r, high: 5 } : r)),
       });
     });
-    server.events.removeAllListeners();
     expect(page.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -52,7 +55,6 @@ describe('Settings → Quality', () => {
 
     expect(await page.findByRole('alert')).toHaveTextContent('2160p: Enter a number for each tier');
     expect(max).toHaveAttribute('aria-invalid', 'true');
-    server.events.removeAllListeners();
     expect(puts).toBe(0);
   });
 
