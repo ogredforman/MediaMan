@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CreateDownloadRequest, RawReleaseSearchRequest } from '../api/mediaman.schemas';
 import { mockIndexer } from '../mocks/indexers';
@@ -53,6 +54,37 @@ describe('Advanced search', () => {
     const user = await openPage();
     expect(await screen.findByText('Searches every enabled indexer.')).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: /Search text/ }), 'Arrival');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByRole('list', { name: 'Releases' });
+    expect(searches).toEqual([{ query: 'Arrival' }]);
+  });
+
+  it('asks the indexers again when Search is pressed with an unchanged request', async () => {
+    const searches = record<RawReleaseSearchRequest>('/releases/search');
+    const user = await openPage();
+    await user.type(screen.getByRole('textbox', { name: /Search text/ }), 'Arrival');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByRole('list', { name: 'Releases' });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => {
+      expect(searches).toEqual([{ query: 'Arrival' }, { query: 'Arrival' }]);
+    });
+  });
+
+  it('drops a picked indexer that is no longer enabled', async () => {
+    const searches = record<RawReleaseSearchRequest>('/releases/search');
+    const user = userEvent.setup();
+    const { queryClient } = renderApp('/advanced-search');
+    await user.click(await screen.findByRole('checkbox', { name: mockIndexer.name }));
+    server.use(http.get('*/indexers', () => HttpResponse.json({ items: [{ ...mockIndexer, enabled: false }] })));
+    await queryClient.invalidateQueries();
+    await waitFor(() => {
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    });
     await user.type(screen.getByRole('textbox', { name: /Search text/ }), 'Arrival');
     await user.click(screen.getByRole('button', { name: 'Search' }));
     await screen.findByRole('list', { name: 'Releases' });

@@ -67,11 +67,16 @@ export function AdvancedSearch() {
     e.preventDefault();
     create.reset();
     setStarted(undefined);
-    setRequest({
+    // A picked indexer may since have been disabled or removed; don't send it.
+    const indexerIds = picked.filter((id) => enabled.some((i) => i.id === id));
+    const next: RawReleaseSearchRequest = {
       query,
       ...(kind !== 'any' && { kind }),
-      ...(picked.length > 0 && { indexerIds: picked }),
-    });
+      ...(indexerIds.length > 0 && { indexerIds }),
+    };
+    // The same request would be served from the cache; pressing Search means ask the indexers again.
+    if (JSON.stringify(next) === JSON.stringify(request)) void search.refetch();
+    else setRequest(next);
   };
 
   return (
