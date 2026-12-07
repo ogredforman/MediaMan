@@ -51,11 +51,16 @@ for (const licence of mpv.licences) {
   await writeFile(path.join(mpvOutput, 'licenses', mpv.name, fileNameOf(licence)), await pinned(licence, cacheOf(mpv), fail));
 }
 
+// Fresh, so a release attaches only the pinned tools' sources, never one left from an older pin.
+await rm(sourcesOutput, { recursive: true, force: true });
 await mkdir(sourcesOutput, { recursive: true });
 for (const tool of [jellyfinFfmpeg, mpv]) {
   await pinned(tool.source, cacheOf(tool), fail);
   await copyFile(path.join(cacheOf(tool), fileNameOf(tool.source)), path.join(sourcesOutput, fileNameOf(tool.source)));
 }
 
-run('npm run package:win -w desktop', 'build the installer with electron-builder');
+// A release sets VERSION (scripts/release.mjs); otherwise the installer carries desktop/package.json's 0.0.0-dev.
+const version = process.env.VERSION;
+if (version !== undefined && !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) fail(`VERSION "${version}" isn't X.Y.Z or X.Y.Z-suffix.`);
+run(`npm run package:win -w desktop${version ? ` -- -c.extraMetadata.version=${version}` : ''}`, 'build the installer with electron-builder');
 console.log('Built the installer in dist/installer and the source archives for the release in dist/sources.');

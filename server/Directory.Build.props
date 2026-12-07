@@ -10,11 +10,13 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
-  <!-- The app version lives only in the root package.json (PLAN 2.5.5); /health and Settings → About report it as is.
+  <!-- A release sets the VERSION environment variable from its tag (scripts/release.mjs, ADR 0014), which MSBuild sees
+       as $(Version); otherwise the root package.json's 0.0.0-dev. /health and Settings → About report it as is.
        The regex takes the top-level "version" key (two-space indent, as npm writes it), never a nested one. -->
   <PropertyGroup>
     <MediaManPackageJson>$([System.IO.Path]::Combine('$(MSBuildThisFileDirectory)', '..', 'package.json'))</MediaManPackageJson>
-    <MediaManVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MediaManPackageJson)')), '(?m)^ {2}"version"\s*:\s*"([^"]+)"').Groups[1].Value)</MediaManVersion>
+    <MediaManVersion>$(Version)</MediaManVersion>
+    <MediaManVersion Condition="'$(MediaManVersion)' == ''">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MediaManPackageJson)')), '(?m)^ {2}"version"\s*:\s*"([^"]+)"').Groups[1].Value)</MediaManVersion>
     <Version>$(MediaManVersion)</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>

@@ -1,6 +1,6 @@
 {
   "name": "@mediaman/desktop",
-  "version": "0.2.1",
+  "version": "0.0.0-dev",
   "description": "MediaMan desktop app",
   "private": true,
   "license": "AGPL-3.0-only",
