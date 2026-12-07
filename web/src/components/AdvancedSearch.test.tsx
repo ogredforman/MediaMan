@@ -43,7 +43,9 @@ describe('Advanced search', () => {
     await user.click(screen.getByRole('button', { name: 'Search' }));
 
     const list = await screen.findByRole('list', { name: 'Releases' });
-    expect(within(list).getByText(mockShowReleases(1)[0].title)).toBeInTheDocument();
+    const [pack] = mockShowReleases(1);
+    if (pack === undefined) throw new Error('fixture needs a season 1 release');
+    expect(within(list).getByText(pack.title)).toBeInTheDocument();
     expect(screen.getByText('1 source failed')).toBeInTheDocument();
     expect(searches).toEqual([{ query: 'The Office', kind: 'show', indexerIds: [mockIndexer.id] }]);
   });
@@ -103,6 +105,7 @@ describe('Advanced search', () => {
     if (uhd === undefined) throw new Error('fixture needs a 2160p release');
     await user.click(within(screen.getByRole('group', { name: 'Resolution' })).getByRole('button', { name: '2160p' }));
     const first = within(screen.getByRole('list', { name: 'Releases' })).getAllByRole('button', { name: /^Get / })[0];
+    if (first === undefined) throw new Error('expected a Get button');
     expect(first).toHaveAccessibleName(`Get ${uhd.title}`);
     expect(searches).toHaveLength(1);
 
