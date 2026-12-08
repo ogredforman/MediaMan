@@ -376,6 +376,33 @@ the Parked review at the end of Stage 3. Downloads page changes wait for Stage 4
 
 ---
 
+## Stage 4.5 — Helpers that run themselves
+
+**Goal:** no user ever installs, starts or babysits a Cloudflare helper or a VPN app. MediaMan fetches,
+starts, health-checks, restarts and stops what it needs, the same in the desktop app and on a headless
+server. Starts after v0.3.1, which ships Stage 4 with the external FlareSolverr address (Byparr works there
+too, as a drop-in) and the system VPN as they are. Spikes come first; if a spike's check fails, stop and
+decide before the tasks that depend on it.
+
+- [ ] **4.5.1** Spike and ADR 0015: a bundled Cloudflare helper. Verify Byparr (GPL-3.0, Python + Playwright Firefox, ships Docker or `uv run` only) against what the earlier discussion left unchecked: it runs on Windows without Docker, whether Linux needs a display (Xvfb), its `/v1` matches FlareSolverr's `request.get` request and response (cookies, user agent, `maxTimeout`), its size per platform, and whether its start-up GeoIP download can be turned off or pre-bundled. Pick the delivery: a self-contained bundle per OS built in our CI and published on MediaMan's GitHub releases with checksums, or `uv` plus a pinned lockfile; downloaded on first need into the data directory, never in the installer. Record why not FlareSolverr (losing to Turnstile and Managed Challenges, slower releases). Update SPEC §8 indexers, §9 privacy (outbound calls may also reach MediaMan's own release host for optional components, only on a Cloudflare challenge or an explicit update) and §10.3 (the helper behind a new interface with a fake). No production code ships from the spike.
+- [ ] **4.5.2** Spike and ADR 0016: a built-in WireGuard path. The user pastes their provider's WireGuard config once and MediaMan runs the tunnel itself as a separate process exposing a SOCKS5 proxy on loopback (e.g. wireproxy; check its licence, maintenance, platforms and size), which the VPN gate already accepts as a path: no system VPN, no admin rights, nothing else to keep running. Prove on Windows that torrent traffic exits through it, the leak check sees the VPN exit, and torrents pause when the tunnel drops. Decide whether indexer and helper traffic use the same path. Update SPEC §7.8, §8 VPN gate, §9 (the WireGuard private key is a secret, encrypted with the per-install key and never logged) and §10.3. No production code ships from the spike.
+- [ ] **4.5.3** A supervised helper process in the server behind a new SPEC §10.3 interface with a fake (the pattern for both helpers): start on demand, wait until healthy, restart with backoff after a crash, stop when idle and when the server stops, leave no orphan after a server crash, and log to the data directory. The desktop app and a headless server behave the same. Tests on the fake, no real processes (SPEC §10.3, §10.4).
+- [ ] **4.5.4** Build the Cloudflare helper bundle chosen in 4.5.1 in CI (Windows first; Linux and macOS in 8.7), published with checksums under its own version, so a helper fix ships without a MediaMan release. The release script stays the one from ADR 0014.
+- [ ] **4.5.5** Manage the Cloudflare helper: fetch the pinned bundle on the first challenge (checksum verified, progress shown, a clear error with a retry when it fails), run it through 4.5.3, and check for a newer helper on its own schedule. Settings → Indexers shows its state (Not needed yet, Downloading, Running, Failing) and keeps the external address as an override for people who run their own. Contract first for the state and any new routes; conformance tests and permission rows (SPEC §8 indexers [M]).
+- [ ] **4.5.6** Use the helper as a fallback chain in `IIndexerHttp`: a direct request first, then the helper when a Cloudflare challenge is detected, with no per-indexer setup (the per-indexer switch becomes "always use the helper"). Definitions with an `info_flaresolverr` note start with it on. A failed source says which step failed and what to do next. Tests on `FakeIndexerHttp` (SPEC §7.6, §8 indexers [M]).
+- [ ] **4.5.7** Built-in WireGuard path from 4.5.2: import a provider's `.conf` in Settings → VPN and in the setup wizard's VPN step (offered first, the system VPN and SOCKS5 stay), the private key encrypted through `ISecretProtector`; the server runs the tunnel through 4.5.3 and the VPN gate uses it as its SOCKS5 path, with the leak check and the pause-on-failure unchanged. Contract first; fake-driven tests, conformance tests and permission rows (SPEC §7.8, §8 VPN gate [M]).
+- [ ] **4.5.8** Last resort, desktop only: when the helper can't solve a site, its failed source offers "Solve in a window". The desktop app opens the site in its own Chromium window, the user passes the check, and the clearance cookies and user agent go to the server for that indexer until they expire. Check first that the clearance works from the server's `HttpClient` (Cloudflare may also check the connection's fingerprint); if it doesn't, stop and decide before routing that indexer's requests through the desktop app. Tests through the desktop fakes and MSW (SPEC §7.6, §10.3).
+- [ ] **4.5.9** Recommended sites: mark the popular, trusted, well-stocked public sites among the imported definitions and offer to add them in one click, so users don't configure every site by hand (from Parked; SPEC §8 indexers, §11).
+- [ ] **4.5.10** Test on Windows by hand from a fresh install: add 1337x and search with no helper installed, paste a WireGuard config with no VPN app running, download through it, and fix or park what it finds.
+
+**Exit criteria:**
+- On a fresh Windows install, a Cloudflare-protected site searches with nothing installed or started by hand: MediaMan fetches the helper on first need and starts, restarts and stops it, in the desktop app and headless.
+- With a provider's WireGuard config pasted once and no VPN app running, torrents go through the built-in tunnel, the leak check passes, and torrents pause when the tunnel drops.
+- When the helper can't solve a site, the desktop app gets the user through it in a window.
+- All tests run on fakes in CI, with no network.
+
+---
+
 ## Stage 5 — MVP: browser playback
 
 **Goal:** the same library plays in any modern browser, desktop or phone, at the best quality the client supports.
@@ -443,6 +470,7 @@ stage completes them.
 - [ ] **8.4** Write the README install and first-run guide, growing the Stage 2.5 Windows guide with VPN setup and Linux (SPEC §9 data portability).
 - [ ] **8.5** Auto-update in the desktop app from GitHub Releases (electron-updater), keeping the upgrade guarantee from 2.5.3.
 - [ ] **8.6** macOS player: a small N-API addon loading libmpv in-process and rendering into the main window under the same React overlay as Windows and Linux (ADR 0011), behind `IPlayer` with the `playerContract` suite; bundled libmpv and its licence notice; MPV crashes reported as a playback error, not a hung window.
+- [ ] **8.7** Build the Cloudflare helper bundle (4.5.4) and the WireGuard tunnel (4.5.7) for linux-x64, linux-arm64 and macOS, with their licence notices, and add both to the Docker image plan so a headless server manages them the same way (SPEC §9 portability).
 
 **Exit criteria:** a fresh Windows machine goes from download to first playback of a library title, and to a first download through a configured VPN, by following the README with no manual dependency installs. The Linux AppImage does the same on a clean Linux machine.
 
@@ -561,4 +589,4 @@ Ideas and tangents captured mid-work (via `/devflow:park`). Not scheduled. Revie
 - [ ] Cardigann `download:` blocks (selectors on a details page to find the real .torrent or magnet, `infohash`): the definition model has none, so `FetchTorrentAsync` fetches the result's link as is (parked 2026-12-04 from PLAN 4.10b).
 - [ ] Horizontal media rows (Home/genre carousels): hide the native scrollbar entirely and add hover edge-scrolling, where the row glides smoothly opposite the cursor with speed rising toward the edges, while items stay hoverable and clickable (parked 2026-12-08; suggested stage: 4, for v0.3.1 or v0.4.0)
 - [ ] Get dialog ("Get <title>"): the Cancel button doesn't close the popup, only Esc does (parked 2026-12-08; suggested stage: 4)
-- [ ] Indexers: mark the popular, trusted, well-stocked public sites among the imported definitions (or offer "add the common public sites" in one click) so users needn't pick and configure every site by hand (parked 2026-12-08; suggested stage: 4)
+- [x] Indexers: mark the popular, trusted, well-stocked public sites among the imported definitions (or offer "add the common public sites" in one click) so users needn't pick and configure every site by hand (parked 2026-12-08; suggested stage: 4; scheduled as 4.5.9)
