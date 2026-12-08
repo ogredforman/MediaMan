@@ -74,6 +74,9 @@ describe('Settings → Indexers', () => {
     await user.selectOptions(within(form).getByLabelText('Site'), mockHtmlDefinition.id);
     expect(within(form).getByLabelText('Name')).toHaveValue('Example HTML');
     expect(within(form).getByText('Sign up & verify at example.org first.')).toBeInTheDocument();
+    // `info_flaresolverr` is a note by the FlareSolverr checkbox, not a field.
+    expect(within(form).getByText(/may sit behind a Cloudflare check/)).toBeInTheDocument();
+    expect(within(form).queryByText('info_flaresolverr')).not.toBeInTheDocument();
     await user.type(within(form).getByLabelText('Username'), 'me');
     await user.type(within(form).getByLabelText('Password'), 'secret');
     await user.click(within(form).getByLabelText('Only freeleech'));

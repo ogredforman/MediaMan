@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useState, type SubmitEvent } from 'react';
+import { useId, useState, type ReactNode, type SubmitEvent } from 'react';
 import { AdvancedSearchLink } from './AdvancedSearch';
 import {
   getGetIndexerSettingsQueryKey,
@@ -38,6 +38,19 @@ const healthLabels: Record<HealthStatus, string> = {
 const secretNames = new Set(['apikey', 'api_key', 'cookie', 'passkey', 'pin', 'token', 'sid']);
 const isSecret = (setting: IndexerDefinitionSetting) =>
   setting.type === 'password' || secretNames.has(setting.name.toLowerCase());
+// `info`, `info_flaresolverr`, `info_cookie`…: notes, not values; the server rejects them as settings.
+const isInfo = (setting: IndexerDefinitionSetting) => setting.type.startsWith('info');
+const flareSolverrNote =
+  'This site may sit behind a Cloudflare check. If its searches fail, set the FlareSolverr address below and turn on Use FlareSolverr.';
+
+function Note({ title, children }: { title?: string; children?: ReactNode }) {
+  return (
+    <aside className="rounded-card border-l-2 border-highlight bg-bg px-3 py-2 text-sm text-fg-muted">
+      {title !== undefined && <p className="font-medium text-fg">{title}</p>}
+      {children !== undefined && <p>{children}</p>}
+    </aside>
+  );
+}
 
 const torznabSettings: IndexerDefinitionSetting[] = [
   { name: 'url', type: 'text', label: 'Feed URL (as Jackett or Prowlarr shows it)' },
@@ -425,7 +438,7 @@ function IndexerForm({
     // A secret left blank isn't sent, so an edit keeps the saved one; an explicit clear sends '' (contract `updateIndexer`).
     const settings = Object.fromEntries(
       fields
-        .filter((s) => s.type !== 'info' && !(isSecret(s) && valueOf(s) === '' && !cleared.has(s.name)))
+        .filter((s) => !isInfo(s) && !(isSecret(s) && valueOf(s) === '' && !cleared.has(s.name)))
         .map((s) => [s.name, valueOf(s)]),
     );
     if (indexer === undefined) {
@@ -497,22 +510,26 @@ function IndexerForm({
           className={inputClass}
         />
       </Field>
-      {fields.map((setting) => (
-        <SettingField
-          key={setting.name}
-          setting={setting}
-          value={valueOf(setting)}
-          saved={indexer?.secretsSet.includes(setting.name) === true}
-          cleared={cleared.has(setting.name)}
-          errors={errors}
-          onChange={(value) => {
-            setValues({ ...values, [setting.name]: value });
-          }}
-          onClear={() => {
-            setCleared(new Set(cleared).add(setting.name));
-          }}
-        />
-      ))}
+      {/* The FlareSolverr note goes beside its checkbox, not where the definition lists it. */}
+      {fields
+        .filter((s) => s.type !== 'info_flaresolverr')
+        .map((setting) => (
+          <SettingField
+            key={setting.name}
+            setting={setting}
+            value={valueOf(setting)}
+            saved={indexer?.secretsSet.includes(setting.name) === true}
+            cleared={cleared.has(setting.name)}
+            errors={errors}
+            onChange={(value) => {
+              setValues({ ...values, [setting.name]: value });
+            }}
+            onClear={() => {
+              setCleared(new Set(cleared).add(setting.name));
+            }}
+          />
+        ))}
+      {fields.some((s) => s.type === 'info_flaresolverr') && <Note>{flareSolverrNote}</Note>}
       {indexer === undefined && (
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -557,18 +574,15 @@ function SettingField({
 }) {
   const label = setting.label ?? setting.name;
   const field = `settings.${setting.name}`;
-  if (setting.type === 'info') {
+  if (isInfo(setting)) {
     // Definitions write their notes as HTML; parsed inertly (scripts don't run) and shown as text, so entities decode.
     const note =
       setting.default === undefined
         ? undefined
         : new DOMParser().parseFromString(setting.default, 'text/html').body.textContent;
-    return (
-      <div className="text-sm text-fg-muted">
-        <p className="font-medium">{label}</p>
-        {note !== undefined && <p>{note}</p>}
-      </div>
-    );
+    // A built-in note (`info_cookie`…) with neither label nor text has nothing to show but its key.
+    if (setting.label === undefined && note === undefined) return null;
+    return <Note title={setting.label}>{note}</Note>;
   }
   if (setting.type === 'checkbox') {
     return (

@@ -50,6 +50,7 @@ export const mockHtmlDefinition: IndexerDefinition = {
   sourceUrl: 'https://indexers.prowlarr.com/master/11/package.zip',
   settings: [
     { name: 'info', type: 'info', label: 'About', default: '<b>Sign up</b> &amp; verify at example.org first.' },
+    { name: 'info_flaresolverr', type: 'info_flaresolverr' },
     { name: 'username', type: 'text', label: 'Username' },
     { name: 'password', type: 'password', label: 'Password' },
     { name: 'sort', type: 'select', label: 'Sort by', default: 'seeders', options: { seeders: 'Seeders', date: 'Date' } },
