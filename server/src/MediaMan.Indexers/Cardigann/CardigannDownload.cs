@@ -1,10 +1,11 @@
+using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using MediaMan.Indexers.Http;
 
 namespace MediaMan.Indexers.Cardigann;
 
 /// <summary>Reads a result's details page with the definition's <c>download</c> block (selectors in order, then <c>infohash</c>).</summary>
-public static class CardigannDownload
+public static partial class CardigannDownload
 {
     /// <returns>A magnet, or an absolute http(s) .torrent URL resolved against the page; null when the page has neither.</returns>
     /// <exception cref="CardigannResponseException">The site answered with an error status or a Cloudflare challenge.</exception>
@@ -42,7 +43,8 @@ public static class CardigannDownload
                 }
             }
 
-            if (block.Infohash is { Hash: { } hashField } infohash && Read(root, hashField, variables) is { } hash)
+            if (block.Infohash is { Hash: { } hashField } infohash && Read(root, hashField, variables) is { } hash
+                && InfohashPattern().IsMatch(hash))
             {
                 var title = infohash.Title is { } titleField ? Read(root, titleField, variables) : null;
                 return $"magnet:?xt=urn:btih:{Uri.EscapeDataString(hash)}&dn={Uri.EscapeDataString(title ?? hash)}";
@@ -56,6 +58,10 @@ public static class CardigannDownload
 
         return null;
     }
+
+    // A v1 infohash, hex or base32; anything else would put site text into the magnet.
+    [GeneratedRegex("^(?:[0-9a-fA-F]{40}|[A-Za-z2-7]{32})$")]
+    private static partial Regex InfohashPattern();
 
     private static string? Read(CardigannResponseParser.HtmlRow root, CardigannField field, Dictionary<string, object?> variables) =>
         root.Read(field, variables) is { } raw && CardigannFilters.Apply(raw, field.Filters).Trim() is { Length: > 0 } value ? value : null;

@@ -70,7 +70,7 @@ public sealed class CardigannIndexer(
                 return new MagnetLink(link);
             }
 
-            url = new Uri(link);
+            url = TorrentLinks.Check(new Uri(link));
         }
 
         var (source, status) = await session.FetchTorrentAsync(url, ct);

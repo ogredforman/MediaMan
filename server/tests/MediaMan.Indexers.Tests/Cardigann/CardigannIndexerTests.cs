@@ -189,11 +189,24 @@ public class CardigannIndexerTests
     [Fact]
     public async Task Without_a_link_the_infohash_block_builds_a_magnet()
     {
-        var http = new FakeIndexerHttp().ServeContent("torrent/7/", """<h1>Film 2024</h1><span class="infohash"> ABC123 </span>""", "text/html");
+        var http = new FakeIndexerHttp().ServeContent("torrent/7/", """<h1>Film 2024</h1><span class="infohash"> 0123456789abcdef0123456789ABCDEF01234567 </span>""", "text/html");
 
         var source = await FetchDetailsAsync(http);
 
-        source.Should().Be(new MagnetLink("magnet:?xt=urn:btih:ABC123&dn=Film%202024"));
+        source.Should().Be(new MagnetLink("magnet:?xt=urn:btih:0123456789abcdef0123456789ABCDEF01234567&dn=Film%202024"));
+    }
+
+    [Theory]
+    [InlineData("ABC123")]
+    [InlineData("0123456789abcdef0123456789abcdef0123456g")]
+    [InlineData("0123456789abcdef0123456789abcdef01234567&tr=x")]
+    public async Task An_infohash_that_is_not_40_hex_or_32_base32_characters_is_not_a_link(string hash)
+    {
+        var http = new FakeIndexerHttp().ServeContent("torrent/7/", $"""<h1>Film 2024</h1><span class="infohash">{hash}</span>""", "text/html");
+
+        var fetch = () => FetchDetailsAsync(http);
+
+        (await fetch.Should().ThrowAsync<CardigannResponseException>()).Which.Message.Should().Contain("has no magnet or torrent link");
     }
 
     [Fact]
