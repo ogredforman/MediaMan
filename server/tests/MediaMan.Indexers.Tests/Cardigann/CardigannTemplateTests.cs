@@ -103,6 +103,41 @@ public class CardigannTemplateTests
         apply.Should().Throw<CardigannDefinitionException>().WithMessage("*'2006-01-02 MST'*");
     }
 
+    [Theory]
+    [InlineData("timeago", "2 hours ago", "2026-12-08T10:00:00.0000000+00:00")]
+    [InlineData("timeago", "1 week, 3 days ago", "2026-11-28T12:00:00.0000000+00:00")]
+    [InlineData("timeago", "an hour ago", "2026-12-08T11:00:00.0000000+00:00")]
+    [InlineData("timeago", "3 mins", "2026-12-08T11:57:00.0000000+00:00")]
+    [InlineData("timeago", "1.5 hr ago", "2026-12-08T10:30:00.0000000+00:00")]
+    [InlineData("timeago", "2 months and 1 year ago", "2025-10-09T12:00:00.0000000+00:00")]
+    [InlineData("timeago", "just now", "2026-12-08T12:00:00.0000000+00:00")]
+    [InlineData("timeago", "5 fortnights ago", "5 fortnights ago")]
+    [InlineData("timeago", "unknown", "unknown")]
+    [InlineData("reltime", "2 days ago", "2026-12-06T12:00:00.0000000+00:00")]
+    [InlineData("fuzzytime", "4 hours ago", "2026-12-08T08:00:00.0000000+00:00")]
+    [InlineData("fuzzytime", "Today 10:30", "2026-12-08T10:30:00.0000000+00:00")]
+    [InlineData("fuzzytime", "Yesterday at 9:07 PM", "2026-12-07T21:07:00.0000000+00:00")]
+    [InlineData("fuzzytime", "Y-day", "2026-12-07T00:00:00.0000000+00:00")]
+    [InlineData("fuzzytime", "Tomorrow", "2026-12-09T00:00:00.0000000+00:00")]
+    [InlineData("fuzzytime", "18:45", "2026-12-08T18:45:00.0000000+00:00")]
+    [InlineData("fuzzytime", "2026-10-01 18:30", "2026-10-01T18:30:00.0000000+00:00")]
+    [InlineData("fuzzytime", "Today at noonish", "Today at noonish")]
+    [InlineData("fuzzytime", "someday", "someday")]
+    public void Applies_relative_date_filters_against_now(string name, string input, string expected)
+    {
+        var now = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+
+        CardigannFilters.Apply(input, [new CardigannFilter { Name = name }], now).Should().Be(expected);
+    }
+
+    [Fact]
+    public void A_relative_date_filter_without_a_time_is_a_definition_error()
+    {
+        var apply = () => CardigannFilters.Apply("2 hours ago", [new CardigannFilter { Name = "timeago" }]);
+
+        apply.Should().Throw<CardigannDefinitionException>().WithMessage("*'timeago'*outside a result field*");
+    }
+
     [Fact]
     public void An_unknown_filter_is_reported()
     {

@@ -42,7 +42,7 @@ public sealed class CardigannIndexer(
         foreach (var request in CardigannRequestBuilder.Build(definition, config, q))
         {
             var page = await session.FetchAsync(request.ToHttpRequest(), ct);
-            results.AddRange(CardigannResponseParser.Parse(definition, config, request.SearchPath!, page, id));
+            results.AddRange(CardigannResponseParser.Parse(definition, config, request.SearchPath!, page, id, clock.UtcNow));
         }
 
         return results;

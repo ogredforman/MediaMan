@@ -19,8 +19,10 @@ public class CardigannResponseParserTests
         var config = CardigannSettings.Resolve(definition, new Dictionary<string, string>());
         var request = CardigannRequestBuilder.Build(definition, config, new SearchQuery { Term = "big buck bunny" })[0];
         var page = await new IndexerSession(http, _direct).FetchAsync(request.ToHttpRequest(), Ct);
-        return CardigannResponseParser.Parse(definition, config, definition.Search!.AllPaths().First(), page, IndexerId);
+        return CardigannResponseParser.Parse(definition, config, definition.Search!.AllPaths().First(), page, IndexerId, _now);
     }
+
+    private static readonly DateTimeOffset _now = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
 
     private static CardigannDefinition Inline(string fields, string rows = "table#torrents > tbody > tr") => CardigannDefinitionLoader.Load($"""
         id: inline
@@ -195,13 +197,34 @@ public class CardigannResponseParserTests
                 title:
                   selector: a.title
                   filters:
-                    - name: fuzzytime
+                    - name: nosuchfilter
             """);
         var http = new FakeIndexerHttp().Serve("browse.php", "examplehtml-search.html");
 
         var search = () => SearchAsync(http, definition);
 
-        await search.Should().ThrowAsync<CardigannDefinitionException>().WithMessage("*'fuzzytime'*");
+        await search.Should().ThrowAsync<CardigannDefinitionException>().WithMessage("*'nosuchfilter'*");
+    }
+
+    [Fact]
+    public async Task A_relative_date_field_is_read_against_the_clock()
+    {
+        var definition = Inline("""
+                title:
+                  selector: a.title
+                download:
+                  selector: a[href^="download.php"]
+                  attribute: href
+                date:
+                  text: "3 hours ago"
+                  filters:
+                    - name: timeago
+            """);
+        var http = new FakeIndexerHttp().Serve("browse.php", "examplehtml-search.html");
+
+        var results = await SearchAsync(http, definition);
+
+        results.Should().NotBeEmpty().And.OnlyContain(r => r.PublishDate == _now.AddHours(-3));
     }
 
     [Fact]

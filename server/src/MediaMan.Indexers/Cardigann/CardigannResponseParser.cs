@@ -24,11 +24,12 @@ public static class CardigannResponseParser
     /// </summary>
     /// <param name="config">From <see cref="CardigannSettings.Resolve"/>.</param>
     /// <param name="path">The search path the page answers, for its response type.</param>
+    /// <param name="now">From <c>IClock</c>, for the relative-date filters.</param>
     /// <exception cref="CardigannResponseException">The indexer answered with an error status or a body that isn't valid JSON.</exception>
     /// <exception cref="CardigannDefinitionException">A selector is invalid, or a field uses a filter or template outside the supported subset.</exception>
     public static IReadOnlyList<ReleaseResult> Parse(
         CardigannDefinition definition, IReadOnlyDictionary<string, string> config, CardigannSearchPath path, IndexerPage page,
-        string indexerId)
+        string indexerId, DateTimeOffset now)
     {
         if (!page.IsSuccess)
         {
@@ -51,7 +52,7 @@ public static class CardigannResponseParser
             foreach (var row in rows)
             {
                 var variables = CardigannSettings.Variables(config);
-                if (ReadFields(search.Fields, row, variables) is { } fields && ToResult(fields, site, indexerId) is { } result)
+                if (ReadFields(search.Fields, row, variables, now) is { } fields && ToResult(fields, site, indexerId) is { } result)
                 {
                     results.Add(result);
                 }
@@ -89,7 +90,7 @@ public static class CardigannResponseParser
 
     /// <returns>Field name → value (null when optional and absent); null when the row must be skipped.</returns>
     private static Dictionary<string, string?>? ReadFields(
-        Dictionary<string, CardigannField> fields, IRow row, Dictionary<string, object?> variables)
+        Dictionary<string, CardigannField> fields, IRow row, Dictionary<string, object?> variables, DateTimeOffset now)
     {
         var values = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var (name, field) in fields)
@@ -97,7 +98,7 @@ public static class CardigannResponseParser
             var value = field.Text is not null ? CardigannTemplate.Render(field.Text, variables) : row.Read(field, variables);
             if (value is not null)
             {
-                value = CardigannFilters.Apply(value, field.Filters).Trim();
+                value = CardigannFilters.Apply(value, field.Filters, now).Trim();
             }
             else if (field.Default is not null)
             {

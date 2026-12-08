@@ -1,18 +1,22 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace MediaMan.Indexers.Cardigann;
 
 /// <summary>Cardigann string filters, as used by <c>keywordsfilters</c> and result fields.</summary>
-public static class CardigannFilters
+public static partial class CardigannFilters
 {
-    public static string Apply(string value, IEnumerable<CardigannFilter> filters) =>
-        filters.Aggregate(value, Apply);
+    /// <param name="now">From <c>IClock</c>, for the relative-date filters; null where they can't be used (keyword filters).</param>
+    public static string Apply(string value, IEnumerable<CardigannFilter> filters, DateTimeOffset? now = null) =>
+        filters.Aggregate(value, (current, filter) => Apply(current, filter, now));
 
-    /// <exception cref="CardigannDefinitionException">The filter isn't supported.</exception>
-    public static string Apply(string value, CardigannFilter filter)
+    /// <exception cref="CardigannDefinitionException">The filter isn't supported, or needs <paramref name="now"/> and has none.</exception>
+    public static string Apply(string value, CardigannFilter filter, DateTimeOffset? now = null)
     {
+        DateTimeOffset Now() => now ?? throw new CardigannDefinitionException(
+            $"The definition uses the date filter '{filter.Name}' outside a result field, where MediaMan can't apply it.");
         var args = filter.ArgList();
         string Arg(int n) => n < args.Count ? args[n] : "";
         return filter.Name switch
@@ -32,10 +36,106 @@ public static class CardigannFilters
             "split" => Split(value, Arg(0), Arg(1)),
             "querystring" => QueryString(value, Arg(0)),
             "dateparse" => DateParse(value, Arg(0)),
+            "timeago" or "reltime" => Iso(TimeAgo(value, Now())) ?? value,
+            "fuzzytime" => Iso(FuzzyTime(value, Now())) ?? value,
             _ => throw new CardigannDefinitionException(
                 $"The definition uses the filter '{filter.Name}', which MediaMan doesn't support yet."),
         };
     }
+
+    private static string? Iso(DateTimeOffset? date) => date?.ToString("o", CultureInfo.InvariantCulture);
+
+    /// <summary>"2 hours ago", "1 week, 3 days", "an hour ago", "just now" (Jackett's units; a month is 30 days, a year 365).</summary>
+    private static DateTimeOffset? TimeAgo(string text, DateTimeOffset now)
+    {
+        var lower = text.ToLowerInvariant();
+        if (NowWord().IsMatch(lower))
+        {
+            return now;
+        }
+
+        var matches = TimeAgoPart().Matches(OneWord().Replace(lower, "1"));
+        if (matches.Count == 0)
+        {
+            return null;
+        }
+
+        var ago = TimeSpan.Zero;
+        foreach (Match match in matches)
+        {
+            if (!double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var count)
+                || UnitOf(match.Groups[2].Value) is not { } unit)
+            {
+                return null;
+            }
+
+            ago += unit * count;
+        }
+
+        return now - ago;
+    }
+
+    private static TimeSpan? UnitOf(string unit) => unit switch
+    {
+        "s" => TimeSpan.FromSeconds(1),
+        "m" => TimeSpan.FromMinutes(1),
+        _ when unit.StartsWith("sec", StringComparison.Ordinal) => TimeSpan.FromSeconds(1),
+        _ when unit.StartsWith("min", StringComparison.Ordinal) => TimeSpan.FromMinutes(1),
+        _ when unit.StartsWith("mo", StringComparison.Ordinal) => TimeSpan.FromDays(30),
+        _ when unit.StartsWith('h') => TimeSpan.FromHours(1),
+        _ when unit.StartsWith('d') => TimeSpan.FromDays(1),
+        _ when unit.StartsWith('w') => TimeSpan.FromDays(7),
+        _ when unit.StartsWith('y') => TimeSpan.FromDays(365),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Relative text (<see cref="TimeAgo"/>), today/yesterday/tomorrow with an optional time, a time alone (today), or an
+    /// absolute date (UTC without a zone). A Unix timestamp is left for the date field to read.
+    /// </summary>
+    // shortcut: no weekday names ("Monday 12:00") and times are UTC since the site's zone is unknown; add both if a definition needs them.
+    private static DateTimeOffset? FuzzyTime(string text, DateTimeOffset now)
+    {
+        var trimmed = text.Trim();
+        var lower = trimmed.ToLowerInvariant();
+        if (AgoWord().IsMatch(lower) || NowWord().IsMatch(lower))
+        {
+            return TimeAgo(trimmed, now);
+        }
+
+        var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+        if (RelativeDay().Match(lower) is { Success: true } day)
+        {
+            var date = today.AddDays(day.Groups[1].Value switch { "today" => 0, "tomorrow" => 1, _ => -1 });
+            var time = day.Groups[2].Value.Trim();
+            return time.Length == 0 ? date
+                : TimeOnly.TryParse(time, CultureInfo.InvariantCulture, out var at) ? date + at.ToTimeSpan() : null;
+        }
+
+        if (TimeOnly.TryParse(trimmed, CultureInfo.InvariantCulture, out var timeOfDay))
+        {
+            return today + timeOfDay.ToTimeSpan();
+        }
+
+        return DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var absolute)
+            ? absolute
+            : null;
+    }
+
+    [GeneratedRegex(@"(\d+(?:\.\d+)?)\s*([a-z]+)")]
+    private static partial Regex TimeAgoPart();
+
+    [GeneratedRegex(@"\ban?\b")]
+    private static partial Regex OneWord();
+
+    [GeneratedRegex(@"\bnow\b")]
+    private static partial Regex NowWord();
+
+    [GeneratedRegex(@"\bago\b")]
+    private static partial Regex AgoWord();
+
+    [GeneratedRegex(@"^(today|yesterday|y-day|tomorrow)[\s,]*(?:at\s+)?(.*)$")]
+    private static partial Regex RelativeDay();
 
     // Longest first, so "2006" wins over "2" and "15" over "1". Go's reference time is Mon Jan 2 15:04:05 MST 2006.
     private static readonly (string Go, string Net)[] _layoutTokens =
