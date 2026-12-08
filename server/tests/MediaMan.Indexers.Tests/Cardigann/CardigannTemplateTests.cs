@@ -107,6 +107,8 @@ public class CardigannTemplateTests
     [InlineData("timeago", "2 hours ago", "2026-12-08T10:00:00.0000000+00:00")]
     [InlineData("timeago", "1 week, 3 days ago", "2026-11-28T12:00:00.0000000+00:00")]
     [InlineData("timeago", "an hour ago", "2026-12-08T11:00:00.0000000+00:00")]
+    [InlineData("timeago", "a week ago", "2026-12-01T12:00:00.0000000+00:00")]
+    [InlineData("timeago", "posted a long while, 2 days ago", "2026-12-06T12:00:00.0000000+00:00")]
     [InlineData("timeago", "3 mins", "2026-12-08T11:57:00.0000000+00:00")]
     [InlineData("timeago", "1.5 hr ago", "2026-12-08T10:30:00.0000000+00:00")]
     [InlineData("timeago", "2 months and 1 year ago", "2025-10-09T12:00:00.0000000+00:00")]

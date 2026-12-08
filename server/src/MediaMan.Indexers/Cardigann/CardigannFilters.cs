@@ -125,7 +125,8 @@ public static partial class CardigannFilters
     [GeneratedRegex(@"(\d+(?:\.\d+)?)\s*([a-z]+)")]
     private static partial Regex TimeAgoPart();
 
-    [GeneratedRegex(@"\ban?\b")]
+    // Only directly before a unit, so "a long while, 2 days" doesn't pair "1 long".
+    [GeneratedRegex(@"\ban?(?=\s+(?:sec|min|mo|h|d|w|y)[a-z]*\b)")]
     private static partial Regex OneWord();
 
     [GeneratedRegex(@"\bnow\b")]
