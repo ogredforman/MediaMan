@@ -1,0 +1,60 @@
+---
+# Fixture Cardigann definition for a public HTML site whose search rows link only to a details page (hand-written; no real site).
+id: exampledetails
+name: Example Details
+description: "Fixture public site with the magnet or .torrent link on each release's details page"
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://exampledetails.invalid/
+
+caps:
+  categorymappings:
+    - {id: 1, cat: Movies, desc: "Movies"}
+  modes:
+    search: [q]
+
+settings:
+  - name: mirror
+    type: text
+    label: Torrent mirror
+    default: https://exampledetails.invalid/dl/
+
+download:
+  selectors:
+    - selector: a[href^="magnet:?xt="]
+      attribute: href
+      filters:
+        - name: replace
+          args: ["&tr=dead", ""]
+    - selector: a[href^="{{ .Config.mirror }}"]
+      attribute: href
+  infohash:
+    hash:
+      selector: span.infohash
+    title:
+      selector: h1
+
+search:
+  paths:
+    - path: search
+  inputs:
+    q: "{{ .Keywords }}"
+  rows:
+    selector: table.results > tbody > tr
+  fields:
+    title:
+      selector: a.name
+    details:
+      selector: a.name
+      attribute: href
+    download:
+      selector: a.name
+      attribute: href
+    size:
+      selector: td.size
+    seeders:
+      selector: td.seeders
+    leechers:
+      selector: td.leechers

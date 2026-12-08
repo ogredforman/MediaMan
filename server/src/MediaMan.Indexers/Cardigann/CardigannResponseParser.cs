@@ -14,7 +14,7 @@ public sealed class CardigannResponseException(string message, Exception? inner 
 /// <summary>Turns a search response into results with the definition's <c>rows</c> and <c>fields</c> (Cardigann <c>search</c> block).</summary>
 public static class CardigannResponseParser
 {
-    private static readonly HtmlParser _html = new();
+    internal static readonly HtmlParser Html = new();
 
     /// <summary>
     /// One result per row with a title and a magnet, torrent link or infohash; other rows are skipped. A row is also skipped when a
@@ -67,7 +67,7 @@ public static class CardigannResponseParser
     }
 
     private static IEnumerable<IRow> HtmlRows(string body, string selector) =>
-        _html.ParseDocument(body).QuerySelectorAll(selector).Select(e => new HtmlRow(e));
+        Html.ParseDocument(body).QuerySelectorAll(selector).Select(e => new HtmlRow(e));
 
     private static IEnumerable<IRow> JsonRows(CardigannDefinition definition, string body, string selector)
     {
@@ -155,7 +155,7 @@ public static class CardigannResponseParser
         };
     }
 
-    private static bool IsMagnet(string link) => link.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsMagnet(string link) => link.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase);
 
     private static string? Value(Dictionary<string, string?> fields, string name) =>
         fields.GetValueOrDefault(name) is { Length: > 0 } value ? value : null;
@@ -200,17 +200,19 @@ public static class CardigannResponseParser
         return DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date) ? date : null;
     }
 
-    private interface IRow
+    internal interface IRow
     {
         /// <summary>The field's raw value before filters; null when nothing matches.</summary>
         string? Read(CardigannField field, IReadOnlyDictionary<string, object?> variables);
     }
 
-    private sealed class HtmlRow(IElement row) : IRow
+    internal sealed class HtmlRow(IElement row) : IRow
     {
         public string? Read(CardigannField field, IReadOnlyDictionary<string, object?> variables)
         {
-            var element = string.IsNullOrWhiteSpace(field.Selector) ? row : row.QuerySelector(field.Selector);
+            // Selectors are templates too (e.g. {{ .Config.sitelink }}), as in Prowlarr.
+            var query = field.Selector is { } s && s.Contains("{{", StringComparison.Ordinal) ? CardigannTemplate.Render(s, variables) : field.Selector;
+            var element = string.IsNullOrWhiteSpace(query) ? row : row.QuerySelector(query);
             if (element is null)
             {
                 return null;

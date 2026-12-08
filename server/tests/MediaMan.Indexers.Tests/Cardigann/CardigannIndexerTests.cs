@@ -150,4 +150,59 @@ public class CardigannIndexerTests
         http.Requests.Where(r => r.Url.AbsolutePath == "/download.php").Should().HaveCount(2).And.OnlyContain(r => r.Cookie == "session=abc123");
         http.Requests.Count(r => r.Url.AbsolutePath == "/login.php").Should().Be(2, "signed in once for both fetches");
     }
+
+    private static readonly Uri _detailsUrl = new("https://exampledetails.invalid/torrent/7/");
+
+    private static Task<TorrentSource> FetchDetailsAsync(FakeIndexerHttp http) =>
+        Indexer(http, "exampledetails").FetchTorrentAsync(_detailsUrl, Ct);
+
+    [Fact]
+    public async Task A_download_block_takes_the_magnet_from_the_details_page_with_its_filters()
+    {
+        var http = new FakeIndexerHttp().ServeContent("torrent/7/", """
+            <h1>Film 2024</h1>
+            <a href="https://exampledetails.invalid/dl/abc.torrent">Torrent</a>
+            <a href="magnet:?xt=urn:btih:abc&tr=dead">Magnet</a>
+            """, "text/html");
+
+        var source = await FetchDetailsAsync(http);
+
+        source.Should().Be(new MagnetLink("magnet:?xt=urn:btih:abc"), "the first selector wins, and its filter dropped the tracker");
+        http.Requests.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Without_a_magnet_the_next_selector_gives_a_torrent_link_fetched_in_the_same_session()
+    {
+        var http = new FakeIndexerHttp()
+            .ServeContent("torrent/7/", """<a href="/other">x</a><a href="https://exampledetails.invalid/dl/abc.torrent">T</a>""", "text/html",
+                headers: _session)
+            .ServeContent("abc.torrent", "d8:announce0:e", "application/x-bittorrent");
+
+        var source = await FetchDetailsAsync(http);
+
+        source.Should().BeOfType<TorrentFile>().Which.Content.ToArray().Should().Equal("d8:announce0:e"u8.ToArray());
+        http.Requests[^1].Url.Should().Be(new Uri("https://exampledetails.invalid/dl/abc.torrent"));
+        http.Requests[^1].Cookie.Should().Be("session=abc123", "the cookie the details page set is kept");
+    }
+
+    [Fact]
+    public async Task Without_a_link_the_infohash_block_builds_a_magnet()
+    {
+        var http = new FakeIndexerHttp().ServeContent("torrent/7/", """<h1>Film 2024</h1><span class="infohash"> ABC123 </span>""", "text/html");
+
+        var source = await FetchDetailsAsync(http);
+
+        source.Should().Be(new MagnetLink("magnet:?xt=urn:btih:ABC123&dn=Film%202024"));
+    }
+
+    [Fact]
+    public async Task A_details_page_without_any_link_or_an_error_status_throws_for_the_user()
+    {
+        var empty = () => FetchDetailsAsync(new FakeIndexerHttp().ServeContent("torrent/7/", "<h1>Gone</h1>", "text/html"));
+        var error = () => FetchDetailsAsync(new FakeIndexerHttp().ServeContent("torrent/7/", "", "text/html", HttpStatusCode.NotFound));
+
+        (await empty.Should().ThrowAsync<CardigannResponseException>()).Which.Message.Should().Contain("has no magnet or torrent link");
+        (await error.Should().ThrowAsync<CardigannResponseException>()).Which.Message.Should().Contain("answered 404");
+    }
 }

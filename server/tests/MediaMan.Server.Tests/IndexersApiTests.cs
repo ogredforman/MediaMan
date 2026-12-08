@@ -23,7 +23,7 @@ public sealed class IndexersApiTests
 
         var first = await ImportAsync(client, new { });
         first.GetProperty("sourceUrl").GetString().Should().Be("https://indexers.prowlarr.com/master/11/package.zip");
-        first.GetProperty("added").GetInt32().Should().Be(2);
+        first.GetProperty("added").GetInt32().Should().Be(3);
         factory.Definitions.Requests.Should().ContainSingle();
 
         var yaml = await File.ReadAllTextAsync(Path.Combine(MediaMan.Fakes.FakeDefinitionSource.DefaultFixtureDirectory, "examplejson.yml"), Ct);
@@ -32,13 +32,13 @@ public sealed class IndexersApiTests
         var second = await ImportAsync(client, new { url = "https://example.test/defs.zip" });
         second.GetProperty("added").GetInt32().Should().Be(0);
         second.GetProperty("updated").GetInt32().Should().Be(1);
-        second.GetProperty("unchanged").GetInt32().Should().Be(1);
+        second.GetProperty("unchanged").GetInt32().Should().Be(2);
         second.GetProperty("skipped").EnumerateArray().Single().GetProperty("key").GetString().Should().Be("broken");
 
         using var list = await client.GetAsync(new Uri("/indexer-definitions", UriKind.Relative), Ct);
         await ContractDocument.Instance.AssertConformsAsync(list, Ct);
         var items = (await list.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").EnumerateArray().ToList();
-        items.Select(i => i.GetProperty("key").GetString()).Should().BeEquivalentTo(["examplehtml", "examplejson"]);
+        items.Select(i => i.GetProperty("key").GetString()).Should().BeEquivalentTo(["exampledetails", "examplehtml", "examplejson"]);
         var json = items.Single(i => i.GetProperty("key").GetString() == "examplejson");
         json.GetProperty("name").GetString().Should().StartWith("Renamed ");
         json.GetProperty("sourceUrl").GetString().Should().Be("https://example.test/defs.zip");

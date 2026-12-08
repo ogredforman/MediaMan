@@ -48,11 +48,32 @@ public sealed class CardigannIndexer(
         return results;
     }
 
+    /// <summary>
+    /// With a <c>download</c> block, <paramref name="torrentUrl"/> is the release's details page: the magnet or .torrent link is
+    /// read from it first.
+    /// </summary>
     /// <exception cref="CardigannResponseException">The sign-in failed, or the reply isn't a torrent (its message says why).</exception>
+    /// <exception cref="CardigannDefinitionException">The definition's download block can't be used.</exception>
     public async Task<TorrentSource> FetchTorrentAsync(Uri torrentUrl, CancellationToken ct)
     {
-        var session = await SignInAsync(CardigannSettings.Resolve(definition, settings), ct);
-        var (source, status) = await session.FetchTorrentAsync(TorrentLinks.Check(torrentUrl), ct);
+        var config = CardigannSettings.Resolve(definition, settings);
+        var session = await SignInAsync(config, ct);
+        var url = TorrentLinks.Check(torrentUrl);
+        if (definition.Download is not null)
+        {
+            var page = await session.FetchAsync(new HttpRequestMessage(HttpMethod.Get, url), ct);
+            var link = CardigannDownload.FindLink(definition, config, page)
+                ?? throw new CardigannResponseException(
+                    $"{Name}'s release page has no magnet or torrent link. The site may have changed: update the indexer definitions, then try again.");
+            if (CardigannResponseParser.IsMagnet(link))
+            {
+                return new MagnetLink(link);
+            }
+
+            url = new Uri(link);
+        }
+
+        var (source, status) = await session.FetchTorrentAsync(url, ct);
         return source ?? throw new CardigannResponseException(TorrentLinks.NotATorrent(Name, status));
     }
 

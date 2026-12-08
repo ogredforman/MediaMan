@@ -121,9 +121,9 @@ public sealed class FakeIndexerTests
 
         var files = await source.FetchAsync(from, Ct);
 
-        files.Select(f => f.Key).Should().Equal("examplehtml", "examplejson");
-        files[0].SourceUrl.Should().Be(new Uri("https://definitions.invalid/v10/examplehtml.yml"));
-        files[0].Yaml.Should().Contain("id: examplehtml");
+        files.Select(f => f.Key).Should().Equal("exampledetails", "examplehtml", "examplejson");
+        files[1].SourceUrl.Should().Be(new Uri("https://definitions.invalid/v10/examplehtml.yml"));
+        files[1].Yaml.Should().Contain("id: examplehtml");
         source.Requests.Should().Equal(from);
     }
 
@@ -137,6 +137,6 @@ public sealed class FakeIndexerTests
         var files = await source.FetchAsync(from, Ct);
 
         files.Single(f => f.Key == "examplehtml").Yaml.Should().Be("id: examplehtml\n# v2");
-        files.Should().HaveCount(2);
+        files.Should().HaveCount(3);
     }
 }

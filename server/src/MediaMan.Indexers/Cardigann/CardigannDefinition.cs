@@ -23,6 +23,9 @@ public sealed class CardigannDefinition
     public List<CardigannSetting> Settings { get; set; } = [];
     public CardigannLoginBlock? Login { get; set; }
     public CardigannSearchBlock? Search { get; set; }
+
+    /// <summary>How a result's details page gives the magnet or .torrent link; absent when the search rows carry it.</summary>
+    public CardigannDownloadBlock? Download { get; set; }
 }
 
 public sealed class CardigannCaps
@@ -146,6 +149,22 @@ public sealed class CardigannField
     /// <summary>CSS selector → value template; the first selector the element matches or contains wins, <c>*</c> matches any.</summary>
     public Dictionary<string, string>? Case { get; set; }
     public List<CardigannFilter> Filters { get; set; } = [];
+}
+
+/// <summary>
+/// Cardigann <c>download</c>: selectors tried in order on the details page, then <c>infohash</c>.
+/// shortcut: <c>before</c>, <c>method: post</c> and <c>usebeforeresponse</c> are ignored, upgrade when a definition in use needs them.
+/// </summary>
+public sealed class CardigannDownloadBlock
+{
+    public List<CardigannField> Selectors { get; set; } = [];
+    public CardigannInfohashBlock? Infohash { get; set; }
+}
+
+public sealed class CardigannInfohashBlock
+{
+    public CardigannField? Hash { get; set; }
+    public CardigannField? Title { get; set; }
 }
 
 public sealed class CardigannFilter
