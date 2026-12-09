@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router';
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useState, type KeyboardEvent } from 'react';
 import type { HomeItem } from '../api/mediaman.schemas';
 import { artworkSrc } from '../lib/http';
 import { episodeLabel, formatPosition } from '../lib/mediaFormat';
+import { useEdgeGlide } from '../lib/useEdgeGlide';
 import { WatchedBadge, WatchedButton } from './WatchedButton';
 
 
@@ -106,11 +107,13 @@ export interface SeeAll {
 /**
  * A horizontally scrolling row of cards (Home's rows, and the genre rows on Movies and Shows), with an optional "See
  * all" link by the heading. One card per row is in the tab order (the last one focused), so Tab moves between rows;
- * Left/Right, Home and End move between cards, and focusing a card scrolls it into view.
+ * Left/Right, Home and End move between cards, and focusing a card scrolls it into view. The mouse glides the row by
+ * hovering near its edges (no scrollbar); wheel, trackpad and touch scroll it natively.
  */
 export function TitleRow({ heading, items, seeAll }: { heading: string; items: HomeItem[]; seeAll?: SeeAll }) {
   const headingId = useId();
-  const list = useRef<HTMLUListElement>(null);
+  const glide = useEdgeGlide();
+  const list = glide.ref;
   const [active, setActive] = useState(0);
   const wide = items.every((item) => item.episode !== undefined);
   const current = Math.min(active, items.length - 1);
@@ -125,13 +128,8 @@ export function TitleRow({ heading, items, seeAll }: { heading: string; items: H
     cards[next]?.focus();
   };
 
-  const scroll = (direction: 1 | -1) => {
-    const el = list.current;
-    if (el !== null) el.scrollBy({ left: direction * el.clientWidth * 0.8, behavior: 'smooth' });
-  };
-
   return (
-    <section aria-labelledby={headingId} className="group/row relative flex flex-col gap-3">
+    <section aria-labelledby={headingId} className="relative flex flex-col gap-3">
       <div className="flex items-baseline gap-4 px-8">
         <h2 id={headingId} className="text-xl font-semibold">
           {heading}
@@ -147,25 +145,10 @@ export function TitleRow({ heading, items, seeAll }: { heading: string; items: H
           </Link>
         )}
       </div>
-      {/* Keyboard users move with the arrow keys; these are for the mouse, so they stay out of the tab order. */}
-      {(['left', 'right'] as const).map((side) => (
-        <button
-          key={side}
-          type="button"
-          tabIndex={-1}
-          aria-hidden="true"
-          onClick={() => {
-            scroll(side === 'left' ? -1 : 1);
-          }}
-          className={`absolute top-10 bottom-12 z-10 w-8 bg-bg/70 text-2xl text-highlight opacity-0 transition-opacity duration-(--motion-normal) group-hover/row:opacity-100 ${side === 'left' ? 'left-0' : 'right-0'}`}
-        >
-          {side === 'left' ? '‹' : '›'}
-        </button>
-      ))}
       <ul
-        ref={list}
         aria-labelledby={headingId}
-        className="flex snap-x snap-mandatory scroll-px-8 gap-4 overflow-x-auto px-8 pt-1 pb-3 [scrollbar-width:thin]"
+        {...glide}
+        className="flex snap-x snap-mandatory scroll-px-8 gap-4 overflow-x-auto px-8 pt-1 pb-3 [scrollbar-width:thin] motion-safe:[scrollbar-width:none]"
       >
         {items.map((item, index) => (
           <li key={`${item.title.id}:${item.playableId ?? ''}`} className="shrink-0 snap-start">
