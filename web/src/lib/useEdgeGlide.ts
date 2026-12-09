@@ -21,8 +21,9 @@ const reducedMotion = () =>
   typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Glides a list (spread the result on it) while the mouse hovers near its edges. Snapping is off during the glide (mandatory snap would pull
- * each small step back) and back on when it stops, so the row settles on a card.
+ * Glides a list (spread the result on it) while the mouse hovers near its edges, until it reaches that end. Snapping is
+ * off during the glide (mandatory snap would pull each small step back) and back on when it stops, so the row settles
+ * on a card.
  */
 export function useEdgeGlide() {
   const list = useRef<HTMLUListElement>(null);
@@ -39,7 +40,10 @@ export function useEdgeGlide() {
   const step = (now: number) => {
     const state = glide.current;
     const el = list.current;
-    if (el === null || state.speed === 0) {
+    // At the end it glides towards (or not overflowing); the 1 px allows for fractional scrollLeft under display scaling.
+    const atEnd =
+      el !== null && (state.speed < 0 ? el.scrollLeft <= 0 : el.scrollLeft >= el.scrollWidth - el.clientWidth - 1);
+    if (el === null || state.speed === 0 || atEnd) {
       stop();
       return;
     }
