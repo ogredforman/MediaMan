@@ -16,6 +16,11 @@ export function edgeSpeed(x: number, width: number): number {
   return (x < width / 2 ? -1 : 1) * maxGlide * depth * depth;
 }
 
+/** Whether `el` is already at the end a glide at `speed` heads for (or doesn't overflow). */
+const atEnd = (el: HTMLElement, speed: number) =>
+  // The 1 px allows for fractional scrollLeft under display scaling.
+  speed < 0 ? el.scrollLeft <= 0 : el.scrollLeft >= el.scrollWidth - el.clientWidth - 1;
+
 // jsdom has no matchMedia function.
 const reducedMotion = () =>
   typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -40,10 +45,7 @@ export function useEdgeGlide() {
   const step = (now: number) => {
     const state = glide.current;
     const el = list.current;
-    // At the end it glides towards (or not overflowing); the 1 px allows for fractional scrollLeft under display scaling.
-    const atEnd =
-      el !== null && (state.speed < 0 ? el.scrollLeft <= 0 : el.scrollLeft >= el.scrollWidth - el.clientWidth - 1);
-    if (el === null || state.speed === 0 || atEnd) {
+    if (el === null || state.speed === 0 || atEnd(el, state.speed)) {
       stop();
       return;
     }
@@ -66,7 +68,7 @@ export function useEdgeGlide() {
     state.speed = edgeSpeed(event.clientX - rect.left, rect.width);
     if (state.speed === 0) {
       stop();
-    } else if (state.frame === 0) {
+    } else if (state.frame === 0 && !atEnd(event.currentTarget, state.speed)) {
       event.currentTarget.style.scrollSnapType = 'none';
       state.last = performance.now();
       state.frame = requestAnimationFrame(step);

@@ -91,6 +91,21 @@ describe('TitleRow hover glide', () => {
     expect(list.style.scrollSnapType).toBe('');
   });
 
+  it('does not restart the glide while the mouse rests in the edge zone at that end', async () => {
+    const user = userEvent.setup();
+    const list = await findRow();
+    list.scrollLeft = 2000;
+
+    await user.pointer({ target: list, coords: { clientX: 990, clientY: 100 } });
+    await user.pointer({ target: list, coords: { clientX: 991, clientY: 100 } });
+    expect(frames).toHaveLength(0);
+    expect(list.style.scrollSnapType).toBe('');
+
+    await user.pointer({ target: list, coords: { clientX: 5, clientY: 100 } });
+    expect(frames).toHaveLength(1);
+    expect(list.style.scrollSnapType).toBe('none');
+  });
+
   it('does not glide with reduced motion, and keeps the scrollbar', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
     const user = userEvent.setup();
