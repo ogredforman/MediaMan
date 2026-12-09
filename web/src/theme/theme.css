@@ -88,6 +88,8 @@ html[data-desktop-platform='darwin'] .title-bar {
   height: env(titlebar-area-height, 0px);
 }
 
+/* Modals sit over the title bar, whose drag region would otherwise take their clicks in the desktop app. */
+.no-drag,
 .title-bar :is(a, button, input, select, textarea, .no-drag) {
   -webkit-app-region: no-drag;
   app-region: no-drag;

@@ -146,6 +146,15 @@ describe('Get dialog', () => {
     expect(bodies).toEqual([{ releaseId: 'rel-s2-pack', prioritizeFirstEpisodes: true }]);
   });
 
+  it('closes on Cancel, over the desktop title bar too, and gives focus back to Get', async () => {
+    const { user, dialog } = await openGet(movie);
+    // In the desktop app the header drags the window and would take the click unless the overlay opts out.
+    expect(dialog.closest('.no-drag')).not.toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Get' })).toHaveFocus();
+  });
+
   it('starts a download and links to Downloads', async () => {
     const { user, dialog } = await openGet(movie);
     await user.click(

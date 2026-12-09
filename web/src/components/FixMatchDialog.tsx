@@ -66,7 +66,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-bg/80 p-8">
+    <div className="no-drag fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-bg/80 p-8">
       <div
         ref={panel}
         role="dialog"
