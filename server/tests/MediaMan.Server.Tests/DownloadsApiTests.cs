@@ -479,6 +479,41 @@ public sealed class DownloadsApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_chosen_Managed_library_wins_over_the_default_and_an_unknown_or_External_one_starts_nothing()
+    {
+        await OpenGateAsync();
+        var showDownloads = await AddManagedAsync("Shows", "shows");
+        var movieDownloads = await AddManagedAsync("Movies", "movies");
+        var externalRoot = Path.Combine(_root, "External");
+        Directory.CreateDirectory(externalRoot);
+        (await _client.PostAsJsonAsync("/libraries", new { name = "External", kind = "external", contentType = "mixed", rootPaths = new[] { externalRoot } }, Ct)).Dispose();
+        Guid showsId, moviesId, externalId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var libraries = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Libraries.AsNoTracking().ToListAsync(Ct);
+            (showsId, moviesId, externalId) = (libraries.Single(l => l.Name == "Shows").Id, libraries.Single(l => l.Name == "Movies").Id, libraries.Single(l => l.Name == "External").Id);
+        }
+
+        await AssertProblemAsync(await PostAsync(new { magnet = Magnet, libraryId = Guid.NewGuid() }), HttpStatusCode.NotFound, "library.not_found");
+        await AssertProblemAsync(await PostAsync(new { magnet = Magnet, libraryId = externalId }), HttpStatusCode.Conflict, "library.not_managed");
+        Engine.GetAll().Should().BeEmpty();
+
+        using var chosen = await PostAsync(new { magnet = Magnet, libraryId = moviesId });
+        chosen.StatusCode.Should().Be(HttpStatusCode.Created);
+        await ContractDocument.Instance.AssertConformsAsync(chosen, Ct);
+        var download = await ReadAsync(chosen);
+        download.GetProperty("libraryId").GetGuid().Should().Be(moviesId, "the choice beats the oldest library, the default with no title");
+        (await SavePathOfAsync(download.GetProperty("id").GetString()!)).Should().Be(movieDownloads);
+
+        var dune = new MagnetLink("magnet:?xt=urn:btih:" + new string('c', 40));
+        Engine.Declare(dune, "Dune", [new FakeTorrentFile("Dune.mkv", 1000)]);
+        using var byDefault = await PostAsync(new { magnet = dune.Uri });
+        var defaulted = await ReadAsync(byDefault);
+        defaulted.GetProperty("libraryId").GetGuid().Should().Be(showsId, "the default pick is recorded too");
+        (await SavePathOfAsync(defaulted.GetProperty("id").GetString()!)).Should().Be(showDownloads);
+    }
+
+    [Fact]
     public async Task A_download_folder_that_cannot_be_created_is_reported_with_what_to_do()
     {
         await OpenGateAsync();

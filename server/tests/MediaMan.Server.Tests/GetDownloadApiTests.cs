@@ -97,6 +97,7 @@ public sealed class GetDownloadApiTests : IAsyncLifetime
         await AssertProblemAsync(await PostAsync(new { releaseId = "0123456789abcdef0123456789abcdef" }), HttpStatusCode.NotFound, "releases.not_found");
         await AssertProblemAsync(await PostAsync(new { releaseId = id, magnet = Magnet }), HttpStatusCode.BadRequest, "bad_request");
         await AssertProblemAsync(await PostAsync(new { releaseId = new string('a', 65) }), HttpStatusCode.BadRequest, "bad_request");
+        await AssertProblemAsync(await PostAsync(new { releaseId = id, libraryId = Guid.NewGuid() }), HttpStatusCode.NotFound, "library.not_found");
 
         Engine.GetAll().Should().BeEmpty();
         await using var scope = _factory.Services.CreateAsyncScope();

@@ -121,7 +121,7 @@ The design must not preclude:
 | ReleaseResult | A search result (transient, cached briefly) | indexerId, title, magnet/torrentUrl, sizeBytes, seeders, leechers, publishDate, parsed (ParsedRelease), dangerousFiles?, quality (derived) |
 | QualityFilter | The chip selection on a "Get" | resolution[], dynamicRange[], bitrateTier[], codec[], source[], audio[], language[] |
 | SavedQualityProfile | A named QualityFilter | id, userId, name, filter |
-| Download | A torrent being downloaded or seeded | id, infoHash, name, state, progress, savePath, targetTitleId? (FK to Title), requestedBy, seedRatioLimit?, seedTimeLimit? |
+| Download | A torrent being downloaded or seeded | id, infoHash, name, state, progress, savePath, targetTitleId? (FK to Title), libraryId? (FK to Library: the Managed library it goes into, absent while it waits in the data folder), requestedBy, seedRatioLimit?, seedTimeLimit? |
 | DownloadFile | A file inside a Download | downloadId, path, sizeBytes, priority, skipped, dangerous, importPath, awaitingMove (placed but not hardlinked: moved once seeding ends) |
 | DownloadRequest | A user asking for a download | id, userId, titleRef, release, filter, status (Pending/Approved/Denied), decidedBy |
 | VpnConfig | The torrent network path | mode (Interface/Socks5/None-Accepted), interfaceId?, interfaceName?, socksHost/Port/creds?, leakCheckIntervalSeconds |
@@ -230,7 +230,7 @@ User 1─* SavedQualityProfile
 
 ### 7.7 Download, import, seed
 
-1. The Download starts only if the VPN gate is open (7.8). Dangerous files are skipped. For season packs the user may tick "prioritize first episodes".
+1. The Download starts only if the VPN gate is open (7.8). It goes into the Managed library the user picks; by default the oldest one that fits the title (movies to a Movies or Mixed library, shows to any other), else the oldest. Dangerous files are skipped. For season packs the user may tick "prioritize first episodes".
 2. On completion, the files are probed and parsed, then linked to the target title if known (else matched as in 7.2).
 3. Files stay in the managed download folder while seeding. MediaMan puts that folder inside the library's root
    (`.downloads`, never scanned), so no one chooses it and it shares the root's volume. If the download folder and library are on the same volume,

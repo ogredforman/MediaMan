@@ -18,11 +18,17 @@ public sealed class ReleaseDownloads(
     ReleaseCache cache, VpnGate gate, IndexerService indexers, MetadataImporter importer, DownloadService downloads,
     IndexerCallOptions options, ILogger<ReleaseDownloads> logger)
 {
-    public async Task<ReleaseDownloadOutcome> StartAsync(string releaseId, Guid requestedBy, bool prioritizeFirstEpisodes, CancellationToken ct)
+    public async Task<ReleaseDownloadOutcome> StartAsync(string releaseId, Guid? libraryId, Guid requestedBy, bool prioritizeFirstEpisodes, CancellationToken ct)
     {
         if (cache.Get(releaseId) is not { } cached)
         {
             return new(null, DownloadFailure.ReleaseNotFound);
+        }
+
+        // Before the title is added to the library, so a bad choice adds nothing.
+        if (await downloads.CheckLibraryAsync(libraryId, ct) is var libraryFailure and not DownloadFailure.None)
+        {
+            return new(null, libraryFailure);
         }
 
         // Checked before anything is fetched or written; AddAsync checks again, as the gate can close meanwhile.
@@ -48,7 +54,7 @@ public sealed class ReleaseDownloads(
             }
         }
 
-        var (download, failure) = await downloads.AddAsync(source, titleId, requestedBy, prioritizeFirstEpisodes, ct);
+        var (download, failure) = await downloads.AddAsync(source, titleId, libraryId, requestedBy, prioritizeFirstEpisodes, ct);
         return new(download, failure);
     }
 

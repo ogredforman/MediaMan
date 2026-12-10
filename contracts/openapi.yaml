@@ -883,7 +883,7 @@ paths:
         Send exactly one of `magnet`, `torrentFile` and `releaseId`. A `releaseId` from `POST /catalog/releases` starts
         the result's magnet, or its .torrent fetched through the indexer that found it, linked to the searched title, which is
         added to the library first if it isn't there yet. A `releaseId` from `POST /releases/search` starts the same way
-        with no target title; its files are matched when it finishes (SPEC §7.7 step 2). Downloads start only while the VPN gate is `healthy` or
+        with no target title; its files are matched when it finishes (SPEC §7.7 step 2). `libraryId` picks the Managed library it goes into. Downloads start only while the VPN gate is `healthy` or
         `unprotected` (SPEC §7.8); new downloads get the seeding limits in `GET /settings/torrents`.
       tags: [downloads]
       x-permission: downloads.create
@@ -910,7 +910,7 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '404':
           description: |
-            There's no title with `targetTitleId` (`title.not_found`), or the `releaseId` is unknown or has expired;
+            There's no title with `targetTitleId` (`title.not_found`), no library with `libraryId` (`library.not_found`), or the `releaseId` is unknown or has expired;
             results are kept for 30 minutes (`releases.not_found`).
           content:
             application/problem+json:
@@ -920,7 +920,8 @@ paths:
           description: |
             The torrent is already a download (`downloads.duplicate`), the VPN gate isn't open, so torrents can't
             start (`downloads.vpn_not_ready`), or the download folder can't be created or written, e.g. its drive is
-            disconnected (`downloads.folder_unavailable`).
+            disconnected (`downloads.folder_unavailable`), or `libraryId` names an External library, which MediaMan never
+            writes into (`library.not_managed`).
           content:
             application/problem+json:
               schema:
@@ -3574,6 +3575,13 @@ components:
           type: string
           maxLength: 64
           description: The `id` of a result from `POST /catalog/releases` (SPEC §7.6 step 5) or `POST /releases/search`; the client never sends the release's link.
+        libraryId:
+          type: string
+          format: uuid
+          description: >-
+            The Managed library the download goes into (SPEC §7.7 step 1); goes with any source. Absent, the oldest Managed
+            library that fits the title (movies to a Movies or Mixed library, shows to any other), else the oldest Managed
+            library, else the data folder until a library adopts it.
 
     DownloadState:
       type: string
@@ -3674,6 +3682,10 @@ components:
         targetTitleId:
           type: string
           format: uuid
+        libraryId:
+          type: string
+          format: uuid
+          description: The Managed library it goes into; absent while it waits in the data folder for one (`awaitingLibrary`).
         requestedBy:
           type: string
           format: uuid

@@ -839,6 +839,8 @@ export interface CreateDownloadRequest {
      * @maxLength 64
      */
   releaseId?: string;
+  /** The Managed library the download goes into (SPEC §7.7 step 1); goes with any source. Absent, the oldest Managed library that fits the title (movies to a Movies or Mixed library, shows to any other), else the oldest Managed library, else the data folder until a library adopts it. */
+  libraryId?: string;
 }
 
 export type DownloadState = typeof DownloadState[keyof typeof DownloadState];
@@ -930,6 +932,8 @@ export interface Download {
   /** Why the download stopped, when `state` is `error`. */
   error?: string;
   targetTitleId?: string;
+  /** The Managed library it goes into; absent while it waits in the data folder for one (`awaitingLibrary`). */
+  libraryId?: string;
   /** The user who added it. */
   requestedBy: string;
   /**

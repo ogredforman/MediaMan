@@ -57,6 +57,7 @@ public sealed record DownloadDto(
     long? EtaSeconds,
     string? Error,
     Guid? TargetTitleId,
+    Guid? LibraryId,
     Guid RequestedBy,
     bool AwaitingLibrary,
     double? SeedRatioLimit,
@@ -85,6 +86,7 @@ public sealed record DownloadDto(
         live?.Eta is { } eta ? (long)Math.Max(eta.TotalSeconds, 0) : null,
         live?.Error,
         row.TargetTitleId,
+        row.LibraryId,
         row.RequestedBy,
         row.SavePath == dataFolder && row.LibraryId is null,
         row.SeedRatioLimit,
@@ -119,11 +121,17 @@ public sealed class DownloadService(
         await db.Downloads.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, ct) is { } row ? Dto(row) : null;
 
     public async Task<(DownloadDto? Download, DownloadFailure Failure)> AddAsync(
-        TorrentSource source, Guid? targetTitleId, Guid requestedBy, bool prioritizeFirstEpisodes, CancellationToken ct)
+        TorrentSource source, Guid? targetTitleId, Guid? libraryId, Guid requestedBy, bool prioritizeFirstEpisodes, CancellationToken ct)
     {
         if (targetTitleId is { } titleId && !await db.Titles.AnyAsync(t => t.Id == titleId, ct))
         {
             return (null, DownloadFailure.TitleNotFound);
+        }
+
+        var (saveLibraryId, savePath, libraryFailure) = await SavePathAsync(targetTitleId, libraryId, ct);
+        if (libraryFailure != DownloadFailure.None)
+        {
+            return (null, libraryFailure);
         }
 
         if (!gate.IsOpen)
@@ -132,7 +140,6 @@ public sealed class DownloadService(
         }
 
         var settings = await TorrentSettings.LoadAsync(db, ct);
-        var savePath = await SavePathAsync(targetTitleId, ct);
         try
         {
             Directory.CreateDirectory(savePath);
@@ -174,6 +181,7 @@ public sealed class DownloadService(
             State = DownloadState.Queued,
             SavePath = savePath,
             TargetTitleId = targetTitleId,
+            LibraryId = saveLibraryId,
             RequestedBy = requestedBy,
             SeedRatioLimit = settings.SeedRatioLimit,
             SeedTimeLimit = seedTime,
@@ -452,22 +460,40 @@ public sealed class DownloadService(
     }
 
     /// <summary>
-    /// The download folder of the oldest Managed library that fits the target title (movies to a Movies or Mixed
-    /// library, shows to any other), else of any Managed library, else the data directory's (SPEC §7.7).
+    /// The chosen Managed library and its download folder; without a choice, the oldest Managed library that fits the target
+    /// title (movies to a Movies or Mixed library, shows to any other), else any Managed library, else the data directory's
+    /// with no library (SPEC §7.7 step 1).
     /// </summary>
-    private async Task<string> SavePathAsync(Guid? targetTitleId, CancellationToken ct)
+    private async Task<(Guid? LibraryId, string Path, DownloadFailure Failure)> SavePathAsync(
+        Guid? targetTitleId, Guid? libraryId, CancellationToken ct)
     {
+        if (libraryId is { } chosenId)
+        {
+            var chosen = await db.Libraries.AsNoTracking().Where(l => l.Id == chosenId)
+                .Select(l => new { l.Kind, l.DownloadPath }).SingleOrDefaultAsync(ct);
+            return chosen switch
+            {
+                null => (null, "", DownloadFailure.LibraryNotFound),
+                { Kind: LibraryKind.Managed, DownloadPath: { } path } => (chosenId, path, DownloadFailure.None),
+                _ => (null, "", DownloadFailure.LibraryNotManaged),
+            };
+        }
+
         var managed = await db.Libraries.AsNoTracking()
             .Where(l => l.Kind == LibraryKind.Managed && l.DownloadPath != null)
             .OrderBy(l => l.Id)
-            .Select(l => new { l.ContentType, l.DownloadPath })
+            .Select(l => new { l.Id, l.ContentType, l.DownloadPath })
             .ToListAsync(ct);
         var kind = targetTitleId is { } id
             ? await db.Titles.Where(t => t.Id == id).Select(t => (TitleKind?)t.Kind).SingleOrDefaultAsync(ct)
             : null;
-        var fits = managed.FirstOrDefault(l => Fits(l.ContentType, kind));
-        return (fits ?? managed.FirstOrDefault())?.DownloadPath ?? options.Value.DownloadDirectory;
+        var pick = managed.FirstOrDefault(l => Fits(l.ContentType, kind)) ?? managed.FirstOrDefault();
+        return pick is null ? (null, options.Value.DownloadDirectory, DownloadFailure.None) : (pick.Id, pick.DownloadPath!, DownloadFailure.None);
     }
+
+    /// <summary>Why a download can't go into the chosen library, <see cref="DownloadFailure.None"/> when it can or none was chosen.</summary>
+    public async Task<DownloadFailure> CheckLibraryAsync(Guid? libraryId, CancellationToken ct) =>
+        libraryId is null ? DownloadFailure.None : (await SavePathAsync(null, libraryId, ct)).Failure;
 
     /// <summary>Movies go to a Movies or Mixed library, shows to any other; with no title nothing fits.</summary>
     internal static bool Fits(ContentType library, TitleKind? title) => title switch

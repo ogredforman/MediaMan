@@ -12,7 +12,8 @@ namespace MediaMan.Server.Downloads;
 
 /// <summary>The contract's <c>CreateDownloadRequest</c>: exactly one of a magnet link, a base64 .torrent file and a Get result id.</summary>
 public sealed record CreateDownloadRequest(
-    string? Magnet = null, string? TorrentFile = null, Guid? TargetTitleId = null, bool PrioritizeFirstEpisodes = false, string? ReleaseId = null)
+    string? Magnet = null, string? TorrentFile = null, Guid? TargetTitleId = null, bool PrioritizeFirstEpisodes = false, string? ReleaseId = null,
+    Guid? LibraryId = null)
 {
     public const int MaxTorrentFileBytes = 10 * 1024 * 1024;
 
@@ -120,7 +121,7 @@ public static class DownloadsEndpoints
                 return Invalid(releaseErrors, "The download can't be added.", "Check the download.", "Search again and pick the release.");
             }
 
-            var outcome = await releases.StartAsync(request.ReleaseId, user.UserId, request.PrioritizeFirstEpisodes, ct);
+            var outcome = await releases.StartAsync(request.ReleaseId, request.LibraryId, user.UserId, request.PrioritizeFirstEpisodes, ct);
             return outcome switch
             {
                 { Download: { } started } => TypedResults.Created($"/downloads/{started.Id}", started),
@@ -136,7 +137,7 @@ public static class DownloadsEndpoints
             return Invalid(errors, "The download can't be added.", "Check the download.", "Fix the marked field, then add the download again.");
         }
 
-        var (download, failure) = await downloads.AddAsync(source, request.TargetTitleId, user.UserId, request.PrioritizeFirstEpisodes, ct);
+        var (download, failure) = await downloads.AddAsync(source, request.TargetTitleId, request.LibraryId, user.UserId, request.PrioritizeFirstEpisodes, ct);
         return download is null ? Problem(failure) : TypedResults.Created($"/downloads/{download.Id}", download);
     }
 

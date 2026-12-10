@@ -3509,7 +3509,7 @@ export const getCreateDownloadUrl = () => {
 }
 
 /**
- * Send exactly one of `magnet`, `torrentFile` and `releaseId`. A `releaseId` from `POST /catalog/releases` starts the result's magnet, or its .torrent fetched through the indexer that found it, linked to the searched title, which is added to the library first if it isn't there yet. A `releaseId` from `POST /releases/search` starts the same way with no target title; its files are matched when it finishes (SPEC §7.7 step 2). Downloads start only while the VPN gate is `healthy` or `unprotected` (SPEC §7.8); new downloads get the seeding limits in `GET /settings/torrents`.
+ * Send exactly one of `magnet`, `torrentFile` and `releaseId`. A `releaseId` from `POST /catalog/releases` starts the result's magnet, or its .torrent fetched through the indexer that found it, linked to the searched title, which is added to the library first if it isn't there yet. A `releaseId` from `POST /releases/search` starts the same way with no target title; its files are matched when it finishes (SPEC §7.7 step 2). `libraryId` picks the Managed library it goes into. Downloads start only while the VPN gate is `healthy` or `unprotected` (SPEC §7.8); new downloads get the seeding limits in `GET /settings/torrents`.
  * @summary Starts a download from a magnet link, a .torrent file or a Get result (SPEC §7.6, §7.7).
  */
 export const createDownload = async (createDownloadRequest: CreateDownloadRequest, options?: Parameters<typeof apiFetch>[1]): Promise<Download> => {
