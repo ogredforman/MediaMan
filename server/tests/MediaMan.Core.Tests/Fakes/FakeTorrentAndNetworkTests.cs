@@ -17,6 +17,13 @@ public sealed class FakeTorrentAndNetworkTests : IDisposable
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Fact]
+    public void GetAll_throws_the_set_failure()
+    {
+        var engine = new FakeTorrentEngine { GetAllFailure = new InvalidOperationException("down") };
+        engine.Invoking(e => e.GetAll()).Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
     public async Task Torrent_advances_then_completes_writing_only_wanted_files()
     {
         var engine = await StartedEngine();

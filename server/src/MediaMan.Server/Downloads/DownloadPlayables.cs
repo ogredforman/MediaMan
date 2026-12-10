@@ -6,7 +6,7 @@ namespace MediaMan.Server.Downloads;
 
 /// <summary>
 /// Each download's file-to-playable map as last sent, so the engine's frequent updates don't rerun the join. It changes
-/// only when a scan links files, which writes it here (<see cref="DownloadService.AnnouncePlayableAsync"/>), or when
+/// only when a scan links files or a Fix match relinks one, which writes it here (<see cref="DownloadService.AnnouncePlayableAsync"/>), or when
 /// the download's state changes.
 /// </summary>
 public sealed class DownloadPlayables
@@ -27,4 +27,6 @@ public sealed class DownloadPlayables
     }
 
     public void Set(Guid downloadId, Dictionary<int, Guid> playables) => _byDownload[downloadId] = playables;
+
+    public void Forget(Guid downloadId) => _byDownload.TryRemove(downloadId, out _);
 }

@@ -6,6 +6,7 @@ using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Data;
 using MediaMan.Fakes;
+using MediaMan.Server.Downloads;
 using MediaMan.Server.Tests.Conformance;
 using MediaMan.Server.Torrents;
 using Microsoft.EntityFrameworkCore;
@@ -400,6 +401,13 @@ public sealed class DownloadsApiTests : IAsyncLifetime
         var movie = Path.Combine(_factory.DataDirectory, "downloads", "Alien (1979)", "Alien.mkv");
         File.Exists(movie).Should().BeTrue();
 
+        var importGate = _factory.Services.GetRequiredService<DownloadImporter.Gate>();
+        var playables = _factory.Services.GetRequiredService<DownloadPlayables>();
+        await importGate.Semaphore.WaitAsync(Ct);
+        importGate.Done[Guid.Parse(id)] = (DownloadState.Seeding, null); // as an import pass leaves it
+        importGate.Semaphore.Release();
+        playables.Set(Guid.Parse(id), new Dictionary<int, Guid> { [0] = Guid.NewGuid() });
+
         using (var removed = await _client.DeleteAsync(new Uri($"/downloads/{id}", UriKind.Relative), Ct))
         {
             removed.StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -407,6 +415,13 @@ public sealed class DownloadsApiTests : IAsyncLifetime
 
         File.Exists(movie).Should().BeTrue();
         await AssertProblemAsync(await _client.GetAsync(new Uri($"/downloads/{id}", UriKind.Relative), Ct), HttpStatusCode.NotFound, "downloads.not_found");
+        importGate.Done.Should().NotContainKey(Guid.Parse(id), "a removed download's import state goes with it");
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            (await playables.GetAsync(db, new Download { Id = Guid.Parse(id), Name = "Alien", SavePath = _root }, refresh: false, Ct)).Should().BeEmpty("its cached playables are gone, so the join runs again");
+        }
+
         Engine.GetAll().Should().BeEmpty();
 
         id = await AddAsync();

@@ -2,6 +2,7 @@ using MediaMan.Core;
 using MediaMan.Core.Domain;
 using MediaMan.Core.Modules;
 using MediaMan.Library.Matching;
+using MediaMan.Server.Downloads;
 using MediaMan.Server.Endpoints;
 using MediaMan.Server.Hosting;
 using MediaMan.Server.Scanning;
@@ -14,7 +15,7 @@ public sealed record MediaFileMatchRequest(string? TitleRef, int? Season, IReadO
 public sealed record MediaFileMatch(Guid MediaFileId, Guid TitleId, string Status);
 
 /// <summary>"Fix match": relinking a file (its catalog search is in <see cref="CatalogEndpoints"/>) (SPEC §7.3); the attention list is in <see cref="LibraryEndpoints"/>.</summary>
-public static class MatchEndpoints
+public static partial class MatchEndpoints
 {
     public static IEndpointRouteBuilder MapMatchEndpoints(this IEndpointRouteBuilder app)
     {
@@ -23,13 +24,18 @@ public static class MatchEndpoints
     }
 
     private static async Task<Results<Ok<MediaFileMatch>, ValidationProblem, ProblemHttpResult>> RelinkAsync(
-        Guid mediaFileId, MediaFileMatchRequest request, MatchFixer fixer, ScanCoordinator scans, CancellationToken ct)
+        Guid mediaFileId, MediaFileMatchRequest request, MatchFixer fixer, ScanCoordinator scans, DownloadService downloads, ILogger<MatchFixer> logger, CancellationToken ct)
     {
         var outcome = await fixer.RelinkAsync(
             mediaFileId,
             new MatchChoice(request.TitleRef, request.Season, request.Episodes),
             libraryId => scans.Get(libraryId).State == Wire.Name(ScanStatus.Running),
             ct);
+        if (outcome.TitleId is not null)
+        {
+            await AnnouncePlayableAsync(downloads, logger, mediaFileId, ct);
+        }
+
         return outcome switch
         {
             { TitleId: { } titleId } => TypedResults.Ok(new MediaFileMatch(mediaFileId, titleId, Wire.Name(MediaFileStatus.Matched))),
@@ -55,6 +61,24 @@ public static class MatchEndpoints
                 "This file isn't in any library. It may have been removed by a scan.", "Reload the list and pick the file again."),
         };
     }
+
+    // A file of a seeding download now names a different playable; the relink stands even if telling the Downloads page fails.
+    private static async Task AnnouncePlayableAsync(DownloadService downloads, ILogger logger, Guid mediaFileId, CancellationToken ct)
+    {
+        try
+        {
+            await downloads.AnnouncePlayableAsync(ct);
+        }
+#pragma warning disable CA1031 // the relink succeeded either way
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            LogAnnounceFailed(logger, ex, mediaFileId);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't announce downloads after fixing the match of file {MediaFileId}")]
+    private static partial void LogAnnounceFailed(ILogger logger, Exception exception, Guid mediaFileId);
 
     internal static ProblemHttpResult MetadataUnavailable(string detail = "The catalog couldn't be reached.") =>
         Problems.Result(StatusCodes.Status503ServiceUnavailable, "metadata.unavailable", "The metadata provider didn't answer.",

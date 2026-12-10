@@ -227,8 +227,16 @@ public sealed class FakeTorrentEngine : ITorrentEngine
         return Task.CompletedTask;
     }
 
+    /// <summary>When set, <see cref="GetAll"/> throws it.</summary>
+    public Exception? GetAllFailure { get; set; }
+
     public IReadOnlyList<TorrentStatus> GetAll()
     {
+        if (GetAllFailure is { } failure)
+        {
+            throw failure;
+        }
+
         lock (_gate)
         {
             return [.. _torrents.Values.Select(e => e.Status(_allPaused))];

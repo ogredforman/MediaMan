@@ -481,6 +481,74 @@ public sealed class DownloadImportTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_fix_match_on_a_seeding_download_announces_its_new_playable()
+    {
+        await StartAsync(s =>
+        {
+            s.AddSingleton<IMetadataProvider>(new FakeMetadataProvider());
+            s.AddSingleton<IMediaProbe>(new FakeMediaProbe());
+        });
+        var titleId = await AddTitleAsync(TitleKind.Movie, "Alien", 1979, "movie/348");
+        Engine.Declare(_alien, "Alien (1979)", [new FakeTorrentFile("Alien (1979)/Alien.1979.1080p.mkv", 1000)]);
+        using var events = await OpenEventsAsync();
+        var id = Guid.Parse(await AddAsync(_alien, titleId));
+        Engine.Complete(InfoHash.Parse(_alien.Uri[^40..]));
+        var before = (await events.NextAsync("download.updated", d => d.GetProperty("files")[0].TryGetProperty("playableId", out _)))
+            .GetProperty("files")[0].GetProperty("playableId").GetGuid();
+
+        Guid mediaFileId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            mediaFileId = (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().MediaFiles.SingleAsync(Ct)).Id;
+        }
+
+        using (var fixedMatch = await _client.PutAsJsonAsync(new Uri($"/media-files/{mediaFileId}/match", UriKind.Relative), new { titleRef = "tmdb:movie/11" }, Ct))
+        {
+            fixedMatch.StatusCode.Should().Be(HttpStatusCode.OK, await fixedMatch.Content.ReadAsStringAsync(Ct));
+        }
+
+        var after = (await events.NextAsync("download.updated", d => d.GetProperty("files")[0].TryGetProperty("playableId", out var p) && p.GetGuid() != before))
+            .GetProperty("files")[0].GetProperty("playableId").GetGuid();
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            var row = await db.Downloads.SingleAsync(Ct);
+            (await _factory.Services.GetRequiredService<DownloadPlayables>().GetAsync(db, row, refresh: false, Ct))[0]
+                .Should().Be(after, "the next engine update with no state change sends the new playable, not the cached old one");
+            row.Id.Should().Be(id);
+        }
+    }
+
+    [Fact]
+    public async Task A_scan_whose_download_announcement_fails_still_finishes_and_lists_the_title()
+    {
+        await StartAsync(s =>
+        {
+            s.AddSingleton<IMetadataProvider>(new FakeMetadataProvider());
+            s.AddSingleton<IMediaProbe>(new FakeMediaProbe());
+        });
+        var libraryId = await AddManagedAsync("Films", "movies");
+        var movie = Path.Combine(_root, "Films", "Alien (1979)", "Alien.1979.1080p.mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(movie)!);
+        await File.WriteAllTextAsync(movie, "video", Ct);
+        Engine.GetAllFailure = new InvalidOperationException("engine unavailable");
+        using var events = await OpenEventsAsync();
+
+        using (var scan = await _client.PostAsync(new Uri($"/libraries/{libraryId}/scan", UriKind.Relative), null, Ct))
+        {
+            scan.IsSuccessStatusCode.Should().BeTrue();
+        }
+
+        var scanned = await events.NextAsync("scan.progress", d => d.GetProperty("libraryId").GetGuid() == libraryId
+            && d.GetProperty("scan").GetProperty("state").GetString() == "idle"
+            && d.GetProperty("scan").TryGetProperty("lastScan", out var last) && last.GetProperty("counts").GetProperty("linked").GetInt32() > 0);
+        scanned.GetProperty("scan").GetProperty("lastScan").GetProperty("counts").GetProperty("linked").GetInt32().Should().Be(1);
+        using var titles = await _client.GetAsync(new Uri("/titles", UriKind.Relative), Ct);
+        (await titles.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").EnumerateArray()
+            .Select(t => t.GetProperty("name").GetString()).Should().Equal("Alien");
+    }
+
+    [Fact]
     public async Task An_update_with_the_same_state_and_finished_files_as_the_last_import_skips_it()
     {
         await StartAsync();
