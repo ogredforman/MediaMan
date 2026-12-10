@@ -109,7 +109,7 @@ public sealed record DownloadRemovedEvent(Guid Id);
 /// Torrents start only while the VPN gate is open (§7.8).
 /// </summary>
 public sealed class DownloadService(
-    MediaManDbContext db, ITorrentEngine engine, VpnGate gate, EventBroadcaster events, IOptions<MediaManOptions> options, IClock clock)
+    MediaManDbContext db, ITorrentEngine engine, VpnGate gate, EventBroadcaster events, IOptions<MediaManOptions> options, IClock clock, DownloadPlayables cache)
 {
     public const string UpdatedEventType = "download.updated";
     public const string RemovedEventType = "download.removed";
@@ -547,6 +547,11 @@ public sealed class DownloadService(
 
         var rows = (await db.Downloads.AsNoTracking().ToListAsync(ct)).Where(r => live.ContainsKey(r.InfoHash)).ToList();
         var playables = await PlayablesAsync(db, rows, ct);
+        foreach (var row in rows)
+        {
+            cache.Set(row.Id, playables.GetValueOrDefault(row.Id, _noPlayables));
+        }
+
         foreach (var row in rows.Where(r => playables.ContainsKey(r.Id)))
         {
             events.Publish(UpdatedEventType, DownloadDto.From(row, live[row.InfoHash], options.Value.DownloadDirectory, playables[row.Id]), Permissions.DownloadsCreate);

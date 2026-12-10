@@ -88,7 +88,8 @@ public sealed partial class DownloadEventRelay : BackgroundService
             status = _engine.GetAll().FirstOrDefault(s => s.InfoHash == status.InfoHash) ?? status;
         }
 
-        if (row.State != status.State)
+        var changed = row.State != status.State;
+        if (changed)
         {
             row.State = status.State;
             row.Progress = Math.Clamp(status.Progress, 0, 1);
@@ -96,7 +97,7 @@ public sealed partial class DownloadEventRelay : BackgroundService
         }
 
         var downloadDirectory = scope.ServiceProvider.GetRequiredService<IOptions<MediaManOptions>>().Value.DownloadDirectory;
-        _events.Publish(DownloadService.UpdatedEventType, DownloadDto.From(row, status, downloadDirectory, (await DownloadService.PlayablesAsync(db, [row], ct)).GetValueOrDefault(row.Id) ?? []), Permissions.DownloadsCreate);
+        _events.Publish(DownloadService.UpdatedEventType, DownloadDto.From(row, status, downloadDirectory, await scope.ServiceProvider.GetRequiredService<DownloadPlayables>().GetAsync(db, row, refresh: changed, ct)), Permissions.DownloadsCreate);
         await scope.ServiceProvider.GetRequiredService<DownloadImporter>().ProcessAsync(row, status.State, ct);
     }
 

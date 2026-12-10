@@ -59,7 +59,7 @@ public sealed partial class ScanWorker(ScanCoordinator coordinator, IServiceScop
             if (import.Linked > 0)
             {
                 // Before artwork, so a download's file shows as playable as soon as it is (SPEC §7.7).
-                await InScopeAsync((DownloadService d) => d.AnnouncePlayableAsync(ct));
+                await AnnouncePlayableAsync(libraryId, ct);
             }
 
             coordinator.Enter(libraryId, ScanPhase.Artwork);
@@ -89,6 +89,21 @@ public sealed partial class ScanWorker(ScanCoordinator coordinator, IServiceScop
             await RecordFinishAsync(libraryId, ct);
             coordinator.Finish(libraryId, succeeded: false, Counts(scan, match, import),
                 new ScanError(FailedCode, "The scan stopped with an unexpected error. The server log has the details; scan again to retry."));
+        }
+    }
+
+    // An announcement failing is logged, not thrown: the files are in the library, and the engine's next update shows them.
+    private async Task AnnouncePlayableAsync(Guid libraryId, CancellationToken ct)
+    {
+        try
+        {
+            await InScopeAsync((DownloadService d) => d.AnnouncePlayableAsync(ct));
+        }
+#pragma warning disable CA1031 // the scan succeeded either way
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            LogAnnounceFailed(logger, ex, libraryId);
         }
     }
 
@@ -164,7 +179,11 @@ public sealed partial class ScanWorker(ScanCoordinator coordinator, IServiceScop
         (match?.Reviewed ?? 0) + (import?.NeedsAttention ?? 0),
         (match?.Deferred ?? 0) + (import?.Deferred ?? 0));
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Couldn't announce the downloads that became playable after scanning library {LibraryId}")]
+    private static partial void LogAnnounceFailed(ILogger logger, Exception exception, Guid libraryId);
+
     // Not a scan failure: the images are fetched again on the next scan or when a client asks for them.
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Count} artwork images couldn't be fetched while scanning library {LibraryId}")]
     private static partial void LogArtworkFailed(ILogger logger, int count, Guid libraryId);
 

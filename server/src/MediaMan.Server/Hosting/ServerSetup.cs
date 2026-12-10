@@ -102,6 +102,7 @@ public static class ServerSetup
         services.AddScoped<DownloadService>();
         services.AddScoped<DownloadImporter>();
         services.AddSingleton<DownloadImporter.Gate>();
+        services.AddSingleton<DownloadPlayables>();
         services.AddSingleton<FileLinker>(HardLink.TryCreate);
         services.AddScoped<PlaybackService>();
         services.AddScoped<ProgressService>();

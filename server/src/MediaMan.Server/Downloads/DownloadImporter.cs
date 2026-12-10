@@ -34,6 +34,9 @@ public sealed partial class DownloadImporter(
     public sealed class Gate
     {
         internal SemaphoreSlim Semaphore { get; } = new(1, 1);
+
+        /// <summary>Each download's state and finished files at its last complete pass, so an unchanged engine tick costs nothing. Used under <see cref="Semaphore"/>.</summary>
+        internal Dictionary<Guid, (DownloadState State, HashSet<int>? Finished)> Done { get; } = [];
     }
 
     private int _placed;
@@ -60,7 +63,8 @@ public sealed partial class DownloadImporter(
     {
         ArgumentNullException.ThrowIfNull(row);
         var finished = Finished(row, state);
-        if (finished is { Count: 0 })
+        if (finished is { Count: 0 } || (gate.Done.TryGetValue(row.Id, out var done) && done.State == state
+            && (done.Finished is null ? finished is null : finished is not null && done.Finished.SetEquals(finished))))
         {
             return;
         }
@@ -76,6 +80,7 @@ public sealed partial class DownloadImporter(
         }
 
         _placed = 0;
+        var complete = false;
         try
         {
             var unplaced = files.Where(f => f.ImportPath is null && (finished is null || finished.Contains(f.Index)) && IsImportable(row, f)).ToList();
@@ -88,10 +93,19 @@ public sealed partial class DownloadImporter(
             {
                 await MoveWaitingAsync(row, files, ct);
             }
+
+            complete = true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             LogImportFailed(logger, row.Name, e); // the next update or restart tries again
+        }
+
+        // A file left unplaced without an error waits for the move once Completed, so nothing here needs retrying before then.
+        // Never for Completed: moving waiting files may still wait for the engine to start, and the sweep then tries again.
+        if (complete && state != DownloadState.Completed)
+        {
+            gate.Done[row.Id] = (state, finished);
         }
 
         // Counted as they go, so files placed before a failure part way are still scanned and announced.
@@ -105,6 +119,7 @@ public sealed partial class DownloadImporter(
     /// <summary>
     /// The files ready to import: null for all of them once the download is seeding or completed, else those the engine
     /// reports fully downloaded, so a season pack's first episode is imported while the rest download (SPEC §7.7).
+    /// Null means every file; an empty set means none yet (or the torrent isn't in the engine), and nothing is imported.
     /// </summary>
     private HashSet<int>? Finished(Download row, DownloadState state) => state is DownloadState.Seeding or DownloadState.Completed
         ? null

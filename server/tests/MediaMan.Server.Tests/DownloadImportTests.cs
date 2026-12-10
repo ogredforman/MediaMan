@@ -186,6 +186,12 @@ public sealed class DownloadImportTests : IAsyncLifetime
             files[0].GetProperty("playableId").GetString().Should().Be(playable.GetProperty("files")[0].GetProperty("playableId").GetString());
         }
 
+        // A later update with no state change reuses the playables it already sent rather than running the join again.
+        var progress = playable.GetProperty("progress").GetDouble();
+        Engine.Advance(hash, 10);
+        var later = await events.NextAsync("download.updated", d => d.GetProperty("progress").GetDouble() > progress);
+        later.GetProperty("files")[0].GetProperty("playableId").GetString().Should().Be(playable.GetProperty("files")[0].GetProperty("playableId").GetString());
+
         Engine.Complete(hash);
         (await events.NextAsync("download.imported")).GetProperty("files").GetInt32().Should().Be(1, "the first episode is already in place");
         LibraryFiles().Should().BeEquivalentTo([Path.Combine(season, "Breaking.Bad.S01E01.1080p.mkv"), Path.Combine(season, "Breaking.Bad.S01E02.1080p.mkv")]);
@@ -472,6 +478,29 @@ public sealed class DownloadImportTests : IAsyncLifetime
         var items = (await titles.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items");
         items.EnumerateArray().Select(t => (t.GetProperty("name").GetString(), t.GetProperty("year").GetInt32()))
             .Should().Equal(("The Matrix", 1999));
+    }
+
+    [Fact]
+    public async Task An_update_with_the_same_state_and_finished_files_as_the_last_import_skips_it()
+    {
+        await StartAsync();
+        Engine.Declare(_alien, "Alien", [new FakeTorrentFile("Alien.mkv", 1000)]);
+        using var events = await OpenEventsAsync();
+        await AddAsync(_alien, null);
+        Engine.Complete(InfoHash.Parse(_alien.Uri[^40..]));
+        await events.NextAsync("download.imported");
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().DownloadFiles
+                .ExecuteUpdateAsync(u => u.SetProperty(f => f.ImportPath, (string?)null), Ct);
+        }
+
+        await ProcessAllAsync();
+        LibraryFiles().Should().ContainSingle("nothing changed since the import, so it isn't looked at again");
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().DownloadFiles.SingleAsync(Ct)).ImportPath.Should().BeNull();
+        }
     }
 
     [Fact]
