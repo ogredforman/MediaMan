@@ -13,21 +13,43 @@ public sealed class ScanCoordinatorTests
     private readonly Guid _library = Guid.NewGuid();
 
     [Fact]
-    public void A_scan_requested_while_one_is_queued_or_running_is_not_queued_again()
+    public void A_scan_requested_while_one_is_queued_is_not_queued_again()
     {
         var coordinator = Create(available: true);
 
         var queued = coordinator.Request(_library);
         var again = coordinator.Request(_library);
-        coordinator.TryStart(_library).Should().BeTrue();
-        var whileRunning = coordinator.Request(_library);
 
         queued.State.Should().Be("queued");
         again.Should().Be(queued);
-        whileRunning.State.Should().Be("running");
         coordinator.Queue.TryRead(out var id).Should().BeTrue();
         id.Should().Be(_library);
         coordinator.Queue.TryRead(out _).Should().BeFalse("only one scan was queued");
+    }
+
+    [Fact]
+    public void Scans_requested_while_one_is_running_queue_one_more_after_it_finishes()
+    {
+        // PLAN 4.18: an import placed during a scan that had already listed the folder was never scanned.
+        var coordinator = Create(available: true);
+        coordinator.Request(_library);
+        coordinator.Queue.TryRead(out _).Should().BeTrue();
+        coordinator.TryStart(_library).Should().BeTrue();
+
+        coordinator.Request(_library).State.Should().Be("running");
+        coordinator.Request(_library).State.Should().Be("running");
+        coordinator.Queue.TryRead(out _).Should().BeFalse("nothing more is queued until the running scan finishes");
+
+        var counts = new ScanCounts(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        coordinator.Finish(_library, succeeded: true, counts, error: null);
+
+        coordinator.Get(_library).Should().BeEquivalentTo(new { State = "queued", LastScan = new { Outcome = "succeeded" } });
+        coordinator.Queue.TryRead(out var id).Should().BeTrue();
+        id.Should().Be(_library);
+        coordinator.Queue.TryRead(out _).Should().BeFalse("two requests while running queue one scan");
+        coordinator.TryStart(_library).Should().BeTrue();
+        coordinator.Finish(_library, succeeded: true, counts, error: null);
+        coordinator.Get(_library).State.Should().Be("idle");
     }
 
     [Fact]

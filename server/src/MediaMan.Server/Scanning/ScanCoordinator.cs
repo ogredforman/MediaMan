@@ -33,6 +33,9 @@ public sealed class ScanCoordinator(EventBroadcaster events, IClock clock, IServ
 
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, ScanState> _states = [];
+
+    // Libraries asked to scan while running: the running scan may have listed the folder already, so it runs again after.
+    private readonly HashSet<Guid> _rerun = [];
     private readonly Channel<Guid> _queue = Channel.CreateUnbounded<Guid>(new UnboundedChannelOptions { SingleReader = true });
 
     /// <summary>Scanning needs a metadata provider and a media probe; until Stage 2 only the dev configuration registers them.</summary>
@@ -48,20 +51,20 @@ public sealed class ScanCoordinator(EventBroadcaster events, IClock clock, IServ
         }
     }
 
-    /// <summary>Queues a scan unless one is already queued or running; either way returns the library's current state.</summary>
+    /// <summary>
+    /// Queues a scan unless one is already queued; while one is running, queues one more for when it finishes. Returns the library's current state.
+    /// </summary>
     public ScanState Request(Guid libraryId)
     {
         lock (_lock)
         {
             var current = _states.GetValueOrDefault(libraryId, _idle);
-            if (current.State != Wire.Name(ScanStatus.Idle))
+            if (current.State == Wire.Name(ScanStatus.Running))
             {
-                return current;
+                _rerun.Add(libraryId);
             }
 
-            var queued = Set(libraryId, current with { State = Wire.Name(ScanStatus.Queued) });
-            _queue.Writer.TryWrite(libraryId);
-            return queued;
+            return current.State == Wire.Name(ScanStatus.Idle) ? Enqueue(libraryId, current) : current;
         }
     }
 
@@ -104,11 +107,31 @@ public sealed class ScanCoordinator(EventBroadcaster events, IClock clock, IServ
 
     internal void Enter(Guid libraryId, ScanPhase phase) => Update(libraryId, s => s with { Phase = Wire.Name(phase) });
 
-    internal void Finish(Guid libraryId, bool succeeded, ScanCounts counts, ScanError? error) => Update(libraryId, s => new ScanState(
-        Wire.Name(ScanStatus.Idle),
-        null,
-        null,
-        new ScanSummary(s.StartedAt ?? clock.UtcNow, clock.UtcNow, succeeded ? "succeeded" : "failed", counts, error)));
+    /// <summary>Returns the library to idle with the scan's summary, then queues the next scan if one was requested while it ran.</summary>
+    internal void Finish(Guid libraryId, bool succeeded, ScanCounts counts, ScanError? error)
+    {
+        lock (_lock)
+        {
+            var s = _states.GetValueOrDefault(libraryId, _idle);
+            var idle = Set(libraryId, new ScanState(
+                Wire.Name(ScanStatus.Idle),
+                null,
+                null,
+                new ScanSummary(s.StartedAt ?? clock.UtcNow, clock.UtcNow, succeeded ? "succeeded" : "failed", counts, error)));
+            if (_rerun.Remove(libraryId))
+            {
+                Enqueue(libraryId, idle);
+            }
+        }
+    }
+
+    // Called under the lock.
+    private ScanState Enqueue(Guid libraryId, ScanState current)
+    {
+        var queued = Set(libraryId, current with { State = Wire.Name(ScanStatus.Queued) });
+        _queue.Writer.TryWrite(libraryId);
+        return queued;
+    }
 
     private void Update(Guid libraryId, Func<ScanState, ScanState> change)
     {
