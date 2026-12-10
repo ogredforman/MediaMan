@@ -25,6 +25,7 @@ public sealed class GetDownloadApiTests : IAsyncLifetime
     private const string OtherMagnet = "magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&dn=Matrix";
 
     private readonly FakeMetadataProvider _provider = new();
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "mediaman-tests", Guid.NewGuid().ToString("N"));
     private MediaManFactory _factory = null!;
     private HttpClient _client = null!;
 
@@ -44,6 +45,10 @@ public sealed class GetDownloadApiTests : IAsyncLifetime
     {
         _client.Dispose();
         await _factory.DisposeAsync();
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, recursive: true);
+        }
     }
 
     [Fact]
@@ -139,6 +144,37 @@ public sealed class GetDownloadApiTests : IAsyncLifetime
         download.TryGetProperty("targetTitleId", out _).Should().BeFalse();
         await using var scope = _factory.Services.CreateAsyncScope();
         (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Titles.CountAsync(Ct)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_result_starts_in_the_chosen_Managed_library_and_never_in_an_External_one()
+    {
+        await OpenGateAsync();
+        await AddLibraryAsync("Shows", "managed", "shows");
+        var moviesId = await AddLibraryAsync("Movies", "managed", "movies");
+        var externalId = await AddLibraryAsync("External", "external", "mixed");
+
+        await AssertProblemAsync(await PostAsync(new { releaseId = Cache(new ReleaseResult { IndexerId = Guid.Empty.ToString(), Title = "The Matrix", MagnetUri = Magnet, Parsed = new() }), libraryId = externalId }),
+            HttpStatusCode.Conflict, "library.not_managed");
+        Engine.GetAll().Should().BeEmpty();
+
+        using var response = await PostAsync(new { releaseId = Cache(new ReleaseResult { IndexerId = Guid.Empty.ToString(), Title = "The Matrix", MagnetUri = Magnet, Parsed = new() }), libraryId = moviesId });
+        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
+        await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+        var download = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        download.GetProperty("libraryId").GetGuid().Should().Be(moviesId);
+        await using var scope = _factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().Downloads.AsNoTracking().SingleAsync(Ct)).SavePath
+            .Should().Be(Path.Combine(_root, "Movies", ".downloads"));
+    }
+
+    private async Task<Guid> AddLibraryAsync(string name, string kind, string contentType)
+    {
+        var root = Path.Combine(_root, name);
+        Directory.CreateDirectory(root);
+        using var response = await _client.PostAsJsonAsync("/libraries", new { name, kind, contentType, rootPaths = new[] { root } }, Ct);
+        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
     }
 
     private string Cache(ReleaseResult release) =>

@@ -514,6 +514,25 @@ public sealed class DownloadsApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_chosen_Managed_library_made_before_download_folders_says_it_has_none()
+    {
+        await OpenGateAsync();
+        await AddManagedAsync("Movies", "movies");
+        Guid moviesId;
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            var library = await db.Libraries.SingleAsync(Ct);
+            library.DownloadPath = null; // as a Managed library made before the download path existed
+            await db.SaveChangesAsync(Ct);
+            moviesId = library.Id;
+        }
+
+        await AssertProblemAsync(await PostAsync(new { magnet = Magnet, libraryId = moviesId }), HttpStatusCode.Conflict, "library.no_download_folder");
+        Engine.GetAll().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_download_folder_that_cannot_be_created_is_reported_with_what_to_do()
     {
         await OpenGateAsync();

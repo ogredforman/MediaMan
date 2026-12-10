@@ -920,8 +920,9 @@ paths:
           description: |
             The torrent is already a download (`downloads.duplicate`), the VPN gate isn't open, so torrents can't
             start (`downloads.vpn_not_ready`), or the download folder can't be created or written, e.g. its drive is
-            disconnected (`downloads.folder_unavailable`), or `libraryId` names an External library, which MediaMan never
-            writes into (`library.not_managed`).
+            disconnected (`downloads.folder_unavailable`), `libraryId` names an External library, which MediaMan never
+            writes into (`library.not_managed`), or a Managed library made before download folders existed, which has none
+            (`library.no_download_folder`).
           content:
             application/problem+json:
               schema:

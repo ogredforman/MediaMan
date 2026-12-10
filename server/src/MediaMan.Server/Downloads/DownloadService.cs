@@ -30,6 +30,9 @@ public enum DownloadFailure
     /// <summary>Downloads can be adopted only by a Managed library.</summary>
     LibraryNotManaged,
 
+    /// <summary>The chosen Managed library predates download folders (its <c>DownloadPath</c> is null), so nothing can download into it.</summary>
+    LibraryHasNoDownloadFolder,
+
     /// <summary>The Get result's id is unknown or expired.</summary>
     ReleaseNotFound,
 
@@ -475,6 +478,7 @@ public sealed class DownloadService(
             {
                 null => (null, "", DownloadFailure.LibraryNotFound),
                 { Kind: LibraryKind.Managed, DownloadPath: { } path } => (chosenId, path, DownloadFailure.None),
+                { Kind: LibraryKind.Managed } => (null, "", DownloadFailure.LibraryHasNoDownloadFolder),
                 _ => (null, "", DownloadFailure.LibraryNotManaged),
             };
         }
