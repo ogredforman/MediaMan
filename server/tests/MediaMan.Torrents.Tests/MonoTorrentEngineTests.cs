@@ -50,7 +50,7 @@ public sealed class MonoTorrentEngineTests : IDisposable
 
         handle.Should().Be(new TorrentHandle(swarm.Hash, swarm.Name));
         done.Progress.Should().Be(1);
-        done.Files.Select(f => f.Path).Should().Equal("file0.bin", "file1.bin");
+        done.Files.Select(f => f.Path).Should().Equal($"{swarm.Name}/file0.bin", $"{swarm.Name}/file1.bin"); // relative to the save path, where the files are
         foreach (var (name, bytes) in swarm.Files)
         {
             (await File.ReadAllBytesAsync(Path.Combine(swarm.SavePath("leecher"), swarm.Name, name), Ct)).Should().Equal(bytes);

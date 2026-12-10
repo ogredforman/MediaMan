@@ -269,7 +269,9 @@ public sealed class DownloadService(
             return false;
         }
 
-        var firstSight = !await db.DownloadFiles.AnyAsync(f => f.DownloadId == row.Id, ct);
+        var stored = await db.DownloadFiles.Where(f => f.DownloadId == row.Id).ToListAsync(ct);
+        var firstSight = stored.Count == 0;
+        await HealPathsAsync(db, stored, live, ct);
         var first = firstSight && row.PrioritizeFirstEpisodes ? FirstEpisodes.Pick(live.Files).ToHashSet() : [];
         var changed = false;
         try
@@ -323,6 +325,25 @@ public sealed class DownloadService(
         }
 
         return changed;
+    }
+
+    /// <summary>
+    /// Corrects file paths recorded before 0.3.2, when the real engine left out a multi-file torrent's own folder, so the
+    /// importer finds the files.
+    /// </summary>
+    private static async Task HealPathsAsync(MediaManDbContext db, List<DownloadFile> stored, TorrentStatus live, CancellationToken ct)
+    {
+        var paths = live.Files.ToDictionary(f => f.Index, f => f.Path);
+        var stale = stored.Where(f => paths.TryGetValue(f.Index, out var path) && path != f.Path && f.ImportPath is null).ToList();
+        foreach (var file in stale)
+        {
+            file.Path = paths[file.Index];
+        }
+
+        if (stale.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     /// <summary>Replaces the download's own speed and seeding limits; the row keeps the seeding limits as its record.</summary>

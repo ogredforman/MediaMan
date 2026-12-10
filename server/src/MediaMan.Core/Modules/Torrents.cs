@@ -140,6 +140,7 @@ public sealed record TorrentStatus
     public IReadOnlyList<TorrentFileStatus> Files { get; init; } = [];
 }
 
+/// <summary>One file of a torrent. <see cref="Path"/> is relative to the save path and '/'-separated, so it includes a multi-file torrent's own folder.</summary>
 public sealed record TorrentFileStatus(int Index, string Path, long SizeBytes, double Progress, FilePriority Priority);
 
 public enum TorrentEventKind

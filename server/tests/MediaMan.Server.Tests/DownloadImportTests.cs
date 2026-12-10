@@ -114,6 +114,34 @@ public sealed class DownloadImportTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task File_paths_recorded_without_the_torrent_folder_are_corrected_and_imported()
+    {
+        await StartAsync();
+        Engine.Declare(_show, "Show.Name.S01", [
+            new FakeTorrentFile("Show.Name.S01/Show.Name.S01E01.mkv", 1000),
+            new FakeTorrentFile("Show.Name.S01/Show.Name.S01E02.mkv", 1000),
+        ]);
+        using var events = await OpenEventsAsync();
+        await AddAsync(_show, null);
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            // What 0.3.1's engine recorded: paths without the multi-file torrent's own folder, where nothing is on disk.
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            foreach (var file in await db.DownloadFiles.ToListAsync(Ct))
+            {
+                file.Path = file.Path.Split('/')[^1];
+            }
+
+            await db.SaveChangesAsync(Ct);
+        }
+
+        Engine.Complete(InfoHash.Parse(_show.Uri[^40..]));
+        (await events.NextAsync("download.imported")).GetProperty("files").GetInt32().Should().Be(2);
+
+        LibraryFiles().Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task Files_that_cannot_be_linked_move_into_the_layout_once_seeding_ends()
     {
         await StartAsync(services => services.AddSingleton<FileLinker>((_, _) => false));

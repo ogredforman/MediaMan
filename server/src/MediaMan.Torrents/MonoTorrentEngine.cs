@@ -615,7 +615,8 @@ public sealed class MonoTorrentEngine(MonoTorrentEngineOptions options, IClock c
             Error = state == DownloadState.Error ? manager.Error?.Exception?.Message ?? manager.Error?.Reason.ToString() : null,
             Limits = saved.Limits,
             Files = [.. files.Select((f, i) => new TorrentFileStatus(
-                i, f.Path.Replace('\\', '/'), f.Length, f.BitField.PercentComplete / 100, FromMono(f.Priority)))],
+                // f.Path omits a multi-file torrent's own folder, where the files really are; callers join this to the save path.
+                i, Path.GetRelativePath(manager.SavePath, f.DownloadCompleteFullPath).Replace('\\', '/'), f.Length, f.BitField.PercentComplete / 100, FromMono(f.Priority)))],
         };
     }
 
