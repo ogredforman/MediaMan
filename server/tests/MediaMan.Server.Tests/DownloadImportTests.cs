@@ -142,6 +142,85 @@ public sealed class DownloadImportTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_finished_episode_of_a_pack_still_downloading_is_imported_and_its_file_names_its_playable()
+    {
+        await StartAsync(s =>
+        {
+            s.AddSingleton<IMetadataProvider>(new FakeMetadataProvider());
+            s.AddSingleton<IMediaProbe>(new FakeMediaProbe());
+        });
+        var titleId = await AddTitleAsync(TitleKind.Show, "Breaking Bad", 2008, "tv/1396");
+        Engine.Declare(_show, "Breaking.Bad.S01.1080p", [
+            new FakeTorrentFile("Breaking.Bad.S01.1080p/Breaking.Bad.S01E01.1080p.mkv", 1000),
+            new FakeTorrentFile("Breaking.Bad.S01.1080p/Breaking.Bad.S01E02.1080p.mkv", 1000),
+        ]);
+        using var events = await OpenEventsAsync();
+        var id = await AddAsync(_show, titleId);
+        var hash = InfoHash.Parse(_show.Uri[^40..]);
+        var season = Path.Combine(Library, "Shows", "Breaking Bad (2008)", "Season 01");
+
+        Engine.CompleteFile(hash, 0);
+        (await events.NextAsync("download.imported")).GetProperty("files").GetInt32().Should().Be(1);
+        LibraryFiles().Should().Equal(Path.Combine(season, "Breaking.Bad.S01E01.1080p.mkv"));
+        var playable = await events.NextAsync("download.updated", d => d.GetProperty("files")[0].TryGetProperty("playableId", out _));
+        ContractDocument.Instance.Validate(ContractDocument.ComponentSchema("Download"), playable).Should().BeEmpty();
+        playable.GetProperty("state").GetString().Should().Be("downloading");
+        playable.GetProperty("files")[1].TryGetProperty("playableId", out _).Should().BeFalse("it is still downloading");
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MediaManDbContext>();
+            var episodeOne = await (
+                from p in db.Playables
+                join e in db.Episodes on p.EpisodeId equals e.Id
+                join s in db.Seasons on e.SeasonId equals s.Id
+                where s.TitleId == titleId && s.Number == 1 && e.Number == 1
+                select p.Id).SingleAsync(Ct);
+            playable.GetProperty("files")[0].GetProperty("playableId").GetGuid().Should().Be(episodeOne);
+        }
+
+        using (var response = await _client.GetAsync(new Uri($"/downloads/{id}", UriKind.Relative), Ct))
+        {
+            await ContractDocument.Instance.AssertConformsAsync(response, Ct);
+            var files = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("files");
+            files[0].GetProperty("playableId").GetString().Should().Be(playable.GetProperty("files")[0].GetProperty("playableId").GetString());
+        }
+
+        Engine.Complete(hash);
+        (await events.NextAsync("download.imported")).GetProperty("files").GetInt32().Should().Be(1, "the first episode is already in place");
+        LibraryFiles().Should().BeEquivalentTo([Path.Combine(season, "Breaking.Bad.S01E01.1080p.mkv"), Path.Combine(season, "Breaking.Bad.S01E02.1080p.mkv")]);
+    }
+
+    [Fact]
+    public async Task A_finished_file_that_cannot_be_linked_waits_and_moves_with_the_rest_once_seeding_ends()
+    {
+        await StartAsync(services => services.AddSingleton<FileLinker>((_, _) => false));
+        Engine.Declare(_show, "Show.Name.S01.1080p", [
+            new FakeTorrentFile("Show.Name.S01.1080p/Show.Name.S01E01.1080p.mkv", 1000),
+            new FakeTorrentFile("Show.Name.S01.1080p/Show.Name.S01E02.1080p.mkv", 1000),
+        ]);
+        using var events = await OpenEventsAsync();
+        await AddAsync(_show, null);
+        var hash = InfoHash.Parse(_show.Uri[^40..]);
+
+        Engine.CompleteFile(hash, 0);
+        await ProcessAllAsync();
+        LibraryFiles().Should().BeEmpty("on another volume it stays put while the torrent runs");
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var files = await scope.ServiceProvider.GetRequiredService<MediaManDbContext>().DownloadFiles.OrderBy(f => f.Index).ToListAsync(Ct);
+            files[0].ImportPath.Should().NotBeNull();
+            files[0].AwaitingMove.Should().BeTrue();
+            files[1].ImportPath.Should().BeNull("it hasn't finished");
+        }
+
+        Engine.Complete(hash);
+        Engine.FinishSeeding(hash);
+        (await events.NextAsync("download.imported", d => d.GetProperty("files").GetInt32() == 2)).Should().NotBeNull();
+        LibraryFiles().Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task Files_that_cannot_be_linked_move_into_the_layout_once_seeding_ends()
     {
         await StartAsync(services => services.AddSingleton<FileLinker>((_, _) => false));

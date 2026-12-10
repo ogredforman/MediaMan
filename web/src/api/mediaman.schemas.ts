@@ -890,6 +890,12 @@ export interface DownloadFile {
      * changed.
      */
   dangerous: boolean;
+  /**
+     * The Playable this file was imported as, once it is placed in the library and linked (SPEC §7.7): a file is
+     * imported as soon as it finishes, so a season pack's first episode plays while the rest download. Absent until
+     * then and for files that aren't imported. A `download.updated` is sent when it appears.
+     */
+  playableId?: string;
 }
 
 /**

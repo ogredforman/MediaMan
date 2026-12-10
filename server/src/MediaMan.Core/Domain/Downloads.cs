@@ -69,7 +69,7 @@ public class DownloadFile
     public bool Dangerous { get; set; }
 
     /// <summary>
-    /// Where the import places this file in the Managed library layout, chosen once when the download completes (SPEC §7.7).
+    /// Where the import places this file in the Managed library layout, chosen once when the file finishes downloading (SPEC §7.7).
     /// Null until then and for files that aren't imported; set with no file there yet, it waits to be moved after seeding.
     /// </summary>
     public string? ImportPath { get; set; }

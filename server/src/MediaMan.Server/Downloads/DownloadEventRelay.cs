@@ -96,7 +96,7 @@ public sealed partial class DownloadEventRelay : BackgroundService
         }
 
         var downloadDirectory = scope.ServiceProvider.GetRequiredService<IOptions<MediaManOptions>>().Value.DownloadDirectory;
-        _events.Publish(DownloadService.UpdatedEventType, DownloadDto.From(row, status, downloadDirectory), Permissions.DownloadsCreate);
+        _events.Publish(DownloadService.UpdatedEventType, DownloadDto.From(row, status, downloadDirectory, (await DownloadService.PlayablesAsync(db, [row], ct)).GetValueOrDefault(row.Id) ?? []), Permissions.DownloadsCreate);
         await scope.ServiceProvider.GetRequiredService<DownloadImporter>().ProcessAsync(row, status.State, ct);
     }
 

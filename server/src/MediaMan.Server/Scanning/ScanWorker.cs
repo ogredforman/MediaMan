@@ -6,6 +6,7 @@ using MediaMan.Library.Importing;
 using MediaMan.Library.Matching;
 using MediaMan.Library.Scanning;
 using MediaMan.Metadata.Tmdb;
+using MediaMan.Server.Downloads;
 using MediaMan.Server.LibraryApi;
 using Microsoft.EntityFrameworkCore;
 
@@ -55,6 +56,12 @@ public sealed partial class ScanWorker(ScanCoordinator coordinator, IServiceScop
             match = await InScopeAsync((LibraryMatcher m) => m.MatchPendingAsync(libraryId, ct));
             coordinator.Enter(libraryId, ScanPhase.Importing);
             import = await InScopeAsync((MetadataImporter i) => i.ImportAsync(match.Decisions, ct));
+            if (import.Linked > 0)
+            {
+                // Before artwork, so a download's file shows as playable as soon as it is (SPEC §7.7).
+                await InScopeAsync((DownloadService d) => d.AnnouncePlayableAsync(ct));
+            }
+
             coordinator.Enter(libraryId, ScanPhase.Artwork);
             // Artwork cached at TMDB's original size before PLAN 3.5.18 is refetched at the smaller sizes.
             await InScopeAsync((ArtworkCache a) => a.RepointAsync(TmdbOptions.OriginalImageBaseUrl, TmdbOptions.ResizedImageBaseUrls, ct));
@@ -129,6 +136,13 @@ public sealed partial class ScanWorker(ScanCoordinator coordinator, IServiceScop
         {
             LogRecordFailed(logger, ex, libraryId);
         }
+    }
+
+    private async Task InScopeAsync<TService>(Func<TService, Task> run)
+        where TService : notnull
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        await run(scope.ServiceProvider.GetRequiredService<TService>());
     }
 
     private async Task<TResult> InScopeAsync<TService, TResult>(Func<TService, Task<TResult>> run)

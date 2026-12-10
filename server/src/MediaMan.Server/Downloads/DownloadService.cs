@@ -72,8 +72,9 @@ public sealed record DownloadDto(
     /// <summary>
     /// The row with the engine's live status; without one (the engine isn't running) the live fields are zero.
     /// <paramref name="dataFolder"/> is where downloads go while no Managed library exists.
+    /// <paramref name="playables"/> maps a file index to the Playable its import was linked to.
     /// </summary>
-    public static DownloadDto From(Download row, TorrentStatus? live, string dataFolder) => new(
+    public static DownloadDto From(Download row, TorrentStatus? live, string dataFolder, IReadOnlyDictionary<int, Guid> playables) => new(
         row.Id,
         row.InfoHash.Hex,
         row.Name,
@@ -96,10 +97,10 @@ public sealed record DownloadDto(
         row.SeedTimeLimit is { } time ? (int)time.TotalHours : null,
         live?.Limits.DownloadBytesPerSecond,
         live?.Limits.UploadBytesPerSecond,
-        live is null ? [] : [.. live.Files.Select(f => new DownloadFileDto(f.Index, f.Path, f.SizeBytes, Math.Clamp(f.Progress, 0, 1), Wire.Name(f.Priority), DangerousFiles.Is(f.Path)))]);
+        live is null ? [] : [.. live.Files.Select(f => new DownloadFileDto(f.Index, f.Path, f.SizeBytes, Math.Clamp(f.Progress, 0, 1), Wire.Name(f.Priority), DangerousFiles.Is(f.Path), playables.TryGetValue(f.Index, out var p) ? p : null))]);
 }
 
-public sealed record DownloadFileDto(int Index, string Path, long SizeBytes, double Progress, string Priority, bool Dangerous);
+public sealed record DownloadFileDto(int Index, string Path, long SizeBytes, double Progress, string Priority, bool Dangerous, Guid? PlayableId);
 
 public sealed record DownloadRemovedEvent(Guid Id);
 
@@ -117,11 +118,12 @@ public sealed class DownloadService(
     {
         var rows = await db.Downloads.AsNoTracking().ToListAsync(ct);
         var live = engine.GetAll().ToDictionary(s => s.InfoHash);
-        return [.. rows.OrderByDescending(r => r.Id).Select(r => DownloadDto.From(r, live.GetValueOrDefault(r.InfoHash), options.Value.DownloadDirectory))];
+        var playables = await PlayablesAsync(db, rows, ct);
+        return [.. rows.OrderByDescending(r => r.Id).Select(r => DownloadDto.From(r, live.GetValueOrDefault(r.InfoHash), options.Value.DownloadDirectory, playables.GetValueOrDefault(r.Id, _noPlayables)))];
     }
 
     public async Task<DownloadDto?> GetAsync(Guid id, CancellationToken ct) =>
-        await db.Downloads.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, ct) is { } row ? Dto(row) : null;
+        await db.Downloads.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, ct) is { } row ? await DtoAsync(row, ct) : null;
 
     public async Task<(DownloadDto? Download, DownloadFailure Failure)> AddAsync(
         TorrentSource source, Guid? targetTitleId, Guid? libraryId, Guid requestedBy, bool prioritizeFirstEpisodes, CancellationToken ct)
@@ -229,7 +231,7 @@ public sealed class DownloadService(
             }
         }
 
-        var dto = Dto(row);
+        var dto = await DtoAsync(row, ct);
         events.Publish(UpdatedEventType, dto, Permissions.DownloadsCreate);
         return (dto, DownloadFailure.None);
     }
@@ -457,7 +459,7 @@ public sealed class DownloadService(
         }
 
         row = await db.Downloads.AsNoTracking().SingleAsync(d => d.Id == id, ct); // a change may have updated the row
-        var dto = Dto(row);
+        var dto = await DtoAsync(row, ct);
         events.Publish(UpdatedEventType, dto, Permissions.DownloadsCreate);
         return (dto, DownloadFailure.None);
     }
@@ -507,7 +509,49 @@ public sealed class DownloadService(
         _ => false,
     };
 
-    private DownloadDto Dto(Download row) => DownloadDto.From(row, Live(row), options.Value.DownloadDirectory);
+    private async Task<DownloadDto> DtoAsync(Download row, CancellationToken ct) =>
+        DownloadDto.From(row, Live(row), options.Value.DownloadDirectory, (await PlayablesAsync(db, [row], ct)).GetValueOrDefault(row.Id, _noPlayables));
+
+    private static readonly Dictionary<int, Guid> _noPlayables = [];
+
+    /// <summary>
+    /// Per download, the Playable each placed file is linked to (its first part), found through the file now in the library,
+    /// so a match fixed later shows. Files not placed, not scanned yet, or gone from the library have none.
+    /// </summary>
+    internal static async Task<Dictionary<Guid, Dictionary<int, Guid>>> PlayablesAsync(MediaManDbContext db, IReadOnlyCollection<Download> rows, CancellationToken ct)
+    {
+        var ids = rows.Select(r => r.Id).ToList();
+        var links = await (
+            from f in db.DownloadFiles
+            where ids.Contains(f.DownloadId) && f.ImportPath != null
+            join m in db.MediaFiles on f.ImportPath equals m.Path
+            where m.MissingSince == null
+            join l in db.FileLinks on m.Id equals l.MediaFileId
+            select new { f.DownloadId, f.Index, l.PlayableId, l.Part }).ToListAsync(ct);
+        return links.GroupBy(l => l.DownloadId).ToDictionary(
+            g => g.Key,
+            g => g.GroupBy(l => l.Index).ToDictionary(i => i.Key, i => i.MinBy(l => l.Part)!.PlayableId));
+    }
+
+    /// <summary>
+    /// After a scan linked files: a <c>download.updated</c> for each download still in the engine with a file in the library,
+    /// so a file that just became playable shows without waiting for the engine's next update.
+    /// </summary>
+    public async Task AnnouncePlayableAsync(CancellationToken ct)
+    {
+        var live = engine.GetAll().ToDictionary(s => s.InfoHash);
+        if (live.Count == 0)
+        {
+            return;
+        }
+
+        var rows = (await db.Downloads.AsNoTracking().ToListAsync(ct)).Where(r => live.ContainsKey(r.InfoHash)).ToList();
+        var playables = await PlayablesAsync(db, rows, ct);
+        foreach (var row in rows.Where(r => playables.ContainsKey(r.Id)))
+        {
+            events.Publish(UpdatedEventType, DownloadDto.From(row, live[row.InfoHash], options.Value.DownloadDirectory, playables[row.Id]), Permissions.DownloadsCreate);
+        }
+    }
 
     private TorrentStatus? Live(Download row) => engine.GetAll().FirstOrDefault(s => s.InfoHash == row.InfoHash);
 }

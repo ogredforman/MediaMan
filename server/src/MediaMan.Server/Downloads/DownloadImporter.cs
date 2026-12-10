@@ -19,7 +19,7 @@ public delegate bool FileLinker(string source, string destination);
 public sealed record DownloadImportedEvent(Guid Id, Guid LibraryId, int Files);
 
 /// <summary>
-/// Imports a finished download into its Managed library (SPEC §7.7 steps 2–4). Each video file gets a place in the
+/// Imports a download into its Managed library file by file as each finishes (SPEC §7.7 steps 2–4). Each video file gets a place in the
 /// managed layout, named after the target title, else after its parsed name. It is hardlinked there right away, or,
 /// on another volume, moved there once the engine reports the seeding limits met. Then the library is scanned: the
 /// scan probes and parses the files, and links them to the target title through a <see cref="MatchOverride"/>, else
@@ -39,7 +39,7 @@ public sealed partial class DownloadImporter(
     private int _placed;
 
     /// <summary>
-    /// Runs on every update of a download and on startup, so it's idempotent: a finished download is imported once,
+    /// Runs on every update of a download and on startup, so it's idempotent: each finished file is imported once,
     /// and its waiting files are moved once <paramref name="state"/> is <see cref="DownloadState.Completed"/>.
     /// </summary>
     public async Task ProcessAsync(Download row, DownloadState state, CancellationToken ct)
@@ -59,7 +59,8 @@ public sealed partial class DownloadImporter(
     private async Task ProcessOneAsync(Download row, DownloadState state, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (state is not (DownloadState.Seeding or DownloadState.Completed))
+        var finished = Finished(row, state);
+        if (finished is { Count: 0 })
         {
             return;
         }
@@ -77,7 +78,7 @@ public sealed partial class DownloadImporter(
         _placed = 0;
         try
         {
-            var unplaced = files.Where(f => f.ImportPath is null && IsImportable(row, f)).ToList();
+            var unplaced = files.Where(f => f.ImportPath is null && (finished is null || finished.Contains(f.Index)) && IsImportable(row, f)).ToList();
             if (unplaced.Count > 0)
             {
                 await PlaceAsync(row, library, unplaced, ct);
@@ -100,6 +101,14 @@ public sealed partial class DownloadImporter(
             events.Publish(ImportedEventType, new DownloadImportedEvent(row.Id, library.Id, _placed), Permissions.DownloadsCreate);
         }
     }
+
+    /// <summary>
+    /// The files ready to import: null for all of them once the download is seeding or completed, else those the engine
+    /// reports fully downloaded, so a season pack's first episode is imported while the rest download (SPEC §7.7).
+    /// </summary>
+    private HashSet<int>? Finished(Download row, DownloadState state) => state is DownloadState.Seeding or DownloadState.Completed
+        ? null
+        : engine.GetAll().FirstOrDefault(s => s.InfoHash == row.InfoHash)?.Files.Where(f => f.Progress >= 1).Select(f => f.Index).ToHashSet() ?? [];
 
     /// <summary>
     /// The Managed library that adopted the download, else the one it was saved for: of those using its download folder, the one fitting the target

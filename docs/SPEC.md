@@ -231,7 +231,7 @@ User 1─* SavedQualityProfile
 ### 7.7 Download, import, seed
 
 1. The Download starts only if the VPN gate is open (7.8). It goes into the Managed library the user picks; by default the oldest one that fits the title (movies to a Movies or Mixed library, shows to any other), else the oldest. Dangerous files are skipped. For season packs the user may tick "prioritize first episodes".
-2. On completion, the files are probed and parsed, then linked to the target title if known (else matched as in 7.2).
+2. As each file finishes, it is probed and parsed, then linked to the target title if known (else matched as in 7.2), so a season pack's first episode plays while the rest download.
 3. Files stay in the managed download folder while seeding. MediaMan puts that folder inside the library's root
    (`.downloads`, never scanned), so no one chooses it and it shares the root's volume. If the download folder and library are on the same volume,
    files are hardlinked into the managed library layout (`Movies/Title (Year)/`, `Shows/Title (Year)/Season NN/`) right away. Otherwise

@@ -270,12 +270,9 @@ public sealed class FakeTorrentEngine : ITorrentEngine
             var entry = Downloading(h);
             for (var i = 0; i < entry.Declared.Files.Length; i++)
             {
-                if (entry.Priorities[i] != FilePriority.Skip)
+                if (entry.Priorities[i] != FilePriority.Skip && !entry.FileDone[i])
                 {
-                    var path = entry.FullPath(entry.Declared.Files[i]);
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    using var stream = File.Create(path);
-                    stream.SetLength(entry.Declared.Files[i].SizeBytes);
+                    entry.WriteFile(i);
                 }
             }
 
@@ -284,6 +281,20 @@ public sealed class FakeTorrentEngine : ITorrentEngine
         }
 
         Changed?.Invoke(this, new TorrentEvent(TorrentEventKind.Completed, status));
+    }
+
+    /// <summary>Finishes one file while the rest still download, as a real engine reports a file with all its pieces.</summary>
+    public void CompleteFile(InfoHash h, int index)
+    {
+        TorrentStatus status;
+        lock (_gate)
+        {
+            var entry = Downloading(h);
+            entry.WriteFile(index);
+            status = entry.Status(_allPaused);
+        }
+
+        Changed?.Invoke(this, new TorrentEvent(TorrentEventKind.Progress, status));
     }
 
     /// <summary>Ends seeding, as the real engine does once the seeding limits are met: the torrent is then completed.</summary>
@@ -412,7 +423,21 @@ public sealed class FakeTorrentEngine : ITorrentEngine
 
         public TimeSpan? SeedTimeLimit { get; set; }
 
+        public bool[] FileDone { get; } = new bool[declared.Files.Length];
+
         public string FullPath(FakeTorrentFile file) => Path.Combine([savePath, .. file.Path.Split('/')]);
+
+        public void WriteFile(int index)
+        {
+            var path = FullPath(Declared.Files[index]);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using (var stream = File.Create(path))
+            {
+                stream.SetLength(Declared.Files[index].SizeBytes);
+            }
+
+            FileDone[index] = true;
+        }
 
         public TorrentStatus Status(bool allPaused)
         {
@@ -433,7 +458,7 @@ public sealed class FakeTorrentEngine : ITorrentEngine
                 Error = Error,
                 Limits = Limits,
                 Files = !HasMetadata ? [] : [.. Declared.Files.Select((f, i) => new TorrentFileStatus(
-                    i, f.Path, f.SizeBytes, Priorities[i] == FilePriority.Skip ? 0 : Progress, Priorities[i]))],
+                    i, f.Path, f.SizeBytes, Priorities[i] == FilePriority.Skip ? 0 : FileDone[i] ? 1 : Progress, Priorities[i]))],
             };
         }
     }
