@@ -22,3 +22,6 @@ export const windowButtonClass =
 
 /** How long a notice (e.g. a lost server) stays up unless dismissed. */
 export const noticeMs = 8000;
+
+/** How long the volume and seek-to-percent notice from a key stays up. */
+export const keyNoticeMs = 1000;

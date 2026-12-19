@@ -100,7 +100,7 @@ export function TrackMenu({ kind, tracks, open, onOpenChange, onSelect }: TrackM
         type="button"
         className={`${iconButtonClass} aria-expanded:bg-fg/15`}
         aria-label={label}
-        title={kind === 'audio' ? 'Audio (A)' : 'Subtitles (C)'}
+        title={kind === 'audio' ? 'Audio (A)' : 'Subtitles (Shift+C; C turns them on or off)'}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}

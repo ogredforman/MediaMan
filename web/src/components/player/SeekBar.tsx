@@ -79,13 +79,6 @@ export function SeekBar({ positionSeconds, durationSeconds, bufferedSeconds, cha
       onMouseLeave={() => {
         setHover(null);
       }}
-      onKeyDown={(e) => {
-        if (!known) return;
-        if (e.key === 'Home') onSeek(0);
-        else if (e.key === 'End') onSeek(durationSeconds);
-        else return;
-        e.preventDefault();
-      }}
     >
       <div
         ref={track}

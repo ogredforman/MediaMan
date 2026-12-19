@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MediamanDesktop } from '../../lib/desktop';
@@ -220,14 +220,86 @@ describe('PlayerOverlay', () => {
       expect(controller.actions).toEqual([{ type: 'toggleFullscreen' }, { type: 'back' }]);
     });
 
-    it('lets a focused button take Space and the volume slider take its arrows', async () => {
+    it.each([
+      ['nothing', () => undefined],
+      ['the Forward button', () => screen.getByRole('button', { name: 'Forward 10 seconds' })],
+      ['the volume slider', () => screen.getByRole('slider', { name: 'Volume' })],
+      ['the seek bar', () => screen.getByRole('slider', { name: 'Seek' })],
+    ])('acts on every key the same with %s focused', async (_name, focused) => {
+      const user = userEvent.setup();
+      const { controller } = renderOverlay(createFakePlayerController(playerView({ volume: 50 })));
+      focused()?.focus();
+      await user.keyboard(' k{ArrowLeft}{ArrowRight}jl{ArrowUp}{ArrowDown}{Home}{End}37');
+      expect(controller.actions).toEqual([
+        { type: 'togglePause' },
+        { type: 'togglePause' },
+        { type: 'seekBy', seconds: -10 },
+        { type: 'seekBy', seconds: 10 },
+        { type: 'seekBy', seconds: -10 },
+        { type: 'seekBy', seconds: 10 },
+        { type: 'setVolume', volume: 55 },
+        { type: 'setVolume', volume: 45 },
+        { type: 'seekTo', seconds: 0 },
+        { type: 'seekTo', seconds: 5400 },
+        { type: 'seekTo', seconds: 1620 },
+        { type: 'seekTo', seconds: 3780 },
+      ]);
+    });
+
+    it('does not press a focused button with Space, but Enter still does', async () => {
       const user = userEvent.setup();
       const { controller } = renderOverlay();
       screen.getByRole('button', { name: 'Forward 10 seconds' }).focus();
       await user.keyboard(' ');
-      screen.getByRole('slider', { name: 'Volume' }).focus();
-      await user.keyboard('{ArrowLeft}');
-      expect(controller.actions.filter((a) => a.type === 'togglePause' || a.type === 'seekBy')).toEqual([{ type: 'seekBy', seconds: 10 }]);
+      expect(controller.actions).toEqual([{ type: 'togglePause' }]);
+      await user.keyboard('{Enter}');
+      expect(controller.actions).toEqual([{ type: 'togglePause' }, { type: 'seekBy', seconds: 10 }]);
+    });
+
+    it('changes episode on Shift+N and Shift+P', async () => {
+      const user = userEvent.setup();
+      const { controller } = renderOverlay(createFakePlayerController(playerView({ episodes })));
+      await user.keyboard('{Shift>}NP{/Shift}');
+      expect(controller.actions).toEqual([
+        { type: 'episode', choice: 'next' },
+        { type: 'episode', choice: 'previous' },
+      ]);
+    });
+
+    it('does nothing on a digit, Home or End until the duration is known', async () => {
+      const user = userEvent.setup();
+      const { controller } = renderOverlay(createFakePlayerController(playerView({ durationSeconds: 0 })));
+      await user.keyboard('5{Home}{End}');
+      expect(controller.actions).toEqual([]);
+    });
+
+    it('says the new volume and the seek percentage briefly', async () => {
+      const user = userEvent.setup();
+      renderOverlay(createFakePlayerController(playerView({ volume: 50 })));
+      await user.keyboard('{ArrowUp}');
+      expect(screen.getByRole('status')).toHaveTextContent('Volume 55%');
+      await user.keyboard('4');
+      expect(screen.getByRole('status')).toHaveTextContent('40%');
+      await waitFor(() => { expect(screen.queryByRole('status')).not.toBeInTheDocument(); }, { timeout: 2000 });
+    });
+
+    it('turns subtitles off on C and back on to the same track', async () => {
+      const user = userEvent.setup();
+      const subs = [
+        { id: 7, forced: true, external: false, selected: false },
+        { id: 8, language: 'eng', forced: false, external: false, selected: true },
+      ];
+      const { controller } = renderOverlay(createFakePlayerController(playerView({ subtitleTracks: subs })));
+      await user.keyboard('c');
+      expect(screen.getByRole('status')).toHaveTextContent('Subtitles off');
+      act(() => {
+        controller.update({ subtitleTracks: subs.map((s) => ({ ...s, selected: false })) });
+      });
+      await user.keyboard('c');
+      expect(controller.actions).toEqual([
+        { type: 'selectSubtitle', trackId: null },
+        { type: 'selectSubtitle', trackId: 8 },
+      ]);
     });
 
     it('toggles fullscreen on a double-click on the video, not on a control', async () => {
@@ -375,7 +447,7 @@ describe('PlayerOverlay track menus', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('opens on A and C, moves with the arrows without touching the volume, picks on Enter and closes on Esc without going Back', async () => {
+  it('opens on A and Shift+C, moves with the arrows without touching the volume, picks on Enter and closes on Esc without going Back', async () => {
     const user = userEvent.setup();
     const { controller } = renderOverlay(createFakePlayerController(playerView(tracks)));
     await user.keyboard('a');
@@ -386,7 +458,7 @@ describe('PlayerOverlay track menus', () => {
     expect(controller.actions).toEqual([{ type: 'selectAudio', trackId: 3 }]);
     expect(screen.getByRole('button', { name: 'Audio' })).toHaveFocus();
 
-    await user.keyboard('c');
+    await user.keyboard('{Shift>}C{/Shift}');
     expect(screen.getByRole('menu', { name: 'Subtitles' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
