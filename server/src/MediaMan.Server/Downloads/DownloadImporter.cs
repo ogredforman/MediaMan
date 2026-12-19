@@ -35,22 +35,11 @@ public sealed partial class DownloadImporter(
     {
         internal SemaphoreSlim Semaphore { get; } = new(1, 1);
 
-        /// <summary>Each download's state and finished files at its last complete pass, so an unchanged engine tick costs nothing. Used under <see cref="Semaphore"/>.</summary>
-        internal Dictionary<Guid, (DownloadState State, HashSet<int>? Finished)> Done { get; } = [];
+        /// <summary>Each download's state and finished files at its last complete pass, so an unchanged engine tick costs nothing. Written under <see cref="Semaphore"/>.</summary>
+        internal System.Collections.Concurrent.ConcurrentDictionary<Guid, (DownloadState State, HashSet<int>? Finished)> Done { get; } = [];
 
-        /// <summary>Drops a removed download, so its last pass isn't kept for the life of the server.</summary>
-        internal async Task ForgetAsync(Guid downloadId, CancellationToken ct)
-        {
-            await Semaphore.WaitAsync(ct);
-            try
-            {
-                Done.Remove(downloadId);
-            }
-            finally
-            {
-                Semaphore.Release();
-            }
-        }
+        /// <summary>Drops a removed download, so its last pass isn't kept for the life of the server. Doesn't wait for a running pass, which may put one stale entry back; a removed row is never processed again.</summary>
+        internal void Forget(Guid downloadId) => Done.TryRemove(downloadId, out _);
     }
 
     private int _placed;

@@ -396,7 +396,7 @@ public sealed class DownloadService(
         db.Downloads.Remove(row);
         await db.SaveChangesAsync(ct);
         cache.Forget(id);
-        await importGate.ForgetAsync(id, CancellationToken.None); // the row is gone either way
+        importGate.Forget(id);
         events.Publish(RemovedEventType, new DownloadRemovedEvent(id), Permissions.DownloadsCreate);
         return DownloadFailure.None;
     }
@@ -557,6 +557,15 @@ public sealed class DownloadService(
         foreach (var row in rows.Where(r => playables.ContainsKey(r.Id)))
         {
             events.Publish(UpdatedEventType, DownloadDto.From(row, live[row.InfoHash], options.Value.DownloadDirectory, playables[row.Id]), Permissions.DownloadsCreate);
+        }
+    }
+
+    /// <summary>After a Fix match: announces only when the relinked file is one a download placed in the library.</summary>
+    public async Task AnnounceRelinkedAsync(Guid mediaFileId, CancellationToken ct)
+    {
+        if (await db.MediaFiles.AnyAsync(m => m.Id == mediaFileId && db.DownloadFiles.Any(f => f.ImportPath == m.Path), ct))
+        {
+            await AnnouncePlayableAsync(ct);
         }
     }
 

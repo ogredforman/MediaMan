@@ -67,7 +67,7 @@ public static partial class MatchEndpoints
     {
         try
         {
-            await downloads.AnnouncePlayableAsync(ct);
+            await downloads.AnnounceRelinkedAsync(mediaFileId, ct);
         }
 #pragma warning disable CA1031 // the relink succeeded either way
         catch (Exception ex) when (ex is not OperationCanceledException)
