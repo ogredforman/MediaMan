@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { IPlayer, PlayerEndReason, PlayerProgress, PlayerState, PlayOptions } from '../main/player.js';
 
 /** The parts of the state a harness can make the player report. */
-export type PlayerStateChange = Partial<Pick<PlayerState, 'positionSeconds' | 'durationSeconds' | 'bufferedSeconds' | 'paused' | 'buffering' | 'volume' | 'muted'>>;
+export type PlayerStateChange = Partial<Pick<PlayerState, 'positionSeconds' | 'durationSeconds' | 'bufferedSeconds' | 'paused' | 'buffering' | 'volume' | 'muted' | 'speed'>>;
 
 /** Drives one player implementation from the outside, the way MPV (or a test) would. */
 export interface PlayerHarness {
@@ -141,7 +141,7 @@ export function describePlayerContract(name: string, makeHarness: () => PlayerHa
     it('reports its state with the title and episode neighbours, and every change', async () => {
       const episodes = { previous: 'Show S01E01 · One', next: 'Show S01E03 · Three' };
       await harness.player.play({ ...contractPlay, title: 'Show S01E02 · Two', episodes });
-      await harness.state({ positionSeconds: 30, durationSeconds: 1380, bufferedSeconds: 90, paused: true, volume: 80, muted: true, buffering: true });
+      await harness.state({ positionSeconds: 30, durationSeconds: 1380, bufferedSeconds: 90, paused: true, volume: 80, muted: true, speed: 1.5, buffering: true });
 
       expect(states.at(-1)).toMatchObject({
         positionSeconds: 30,
@@ -151,6 +151,7 @@ export function describePlayerContract(name: string, makeHarness: () => PlayerHa
         buffering: true,
         volume: 80,
         muted: true,
+        speed: 1.5,
         title: 'Show S01E02 · Two',
         episodes,
       });

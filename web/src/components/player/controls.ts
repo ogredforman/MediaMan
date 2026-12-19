@@ -9,6 +9,11 @@ export const skipForwardSeconds = 10;
 /** How much one wheel notch or ↑/↓ changes the volume. */
 export const volumeStep = 5;
 
+/** What `<` and `>` change the playback speed by, between `minSpeed` and `maxSpeed`. */
+export const speedStep = 0.25;
+export const minSpeed = 0.25;
+export const maxSpeed = 4;
+
 export function clampVolume(volume: number): number {
   return Math.min(100, Math.max(0, Math.round(volume)));
 }

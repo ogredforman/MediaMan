@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { formatPosition } from '../../lib/mediaFormat';
 import { usePlayerView, type PlayerAction, type PlayerController, type PlayerView } from '../../lib/playerController';
-import { clampVolume, iconButtonClass, idleMs, keyNoticeMs, skipBackSeconds, skipForwardSeconds, volumeStep, windowButtonClass } from './controls';
+import { clampVolume, iconButtonClass, idleMs, keyNoticeMs, maxSpeed, minSpeed, skipBackSeconds, skipForwardSeconds, speedStep, volumeStep, windowButtonClass } from './controls';
 import { NoticeToast } from './NoticeToast';
 import { BackIcon, CloseIcon, FullscreenIcon, MaximizeIcon, MinimizeIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon, SkipIcon } from './playerIcons';
 import { SeekBar } from './SeekBar';
@@ -19,7 +19,7 @@ import { VolumeControl } from './VolumeControl';
  * back and forward 10 s, ↑/↓ volume, 0–9 seek to 0–90 %, Home/End start and end, M mute, F fullscreen, C subtitles on
  * and off, A and Shift+C the audio and subtitle menus, N/P or Shift+N/Shift+P next and previous episode, Enter Play now
  * (a focused button still takes Enter); Esc closes a menu, then cancels Up next, then leaves fullscreen, then goes Back.
- * Volume and seek-to-percent show a short notice. A double-click toggles fullscreen.
+ * Volume, speed and seek-to-percent show a short notice. A double-click toggles fullscreen.
  */
 export function PlayerOverlay({ controller }: { controller: PlayerController }) {
   const view = usePlayerView(controller);
@@ -329,7 +329,7 @@ function inMenu(target: EventTarget | null): boolean {
 function keyAction(event: KeyboardEvent, view: PlayerView | null): { action: PlayerAction; notice?: string } | undefined {
   if (event.ctrlKey || event.metaKey || event.altKey) return undefined;
   // Holding a key repeats only seeking and volume, never a toggle.
-  const repeatable = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'j', 'J', 'l', 'L'].includes(event.key);
+  const repeatable = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'j', 'J', 'l', 'L', ',', '.'].includes(event.key);
   if (event.repeat && !repeatable) return undefined;
   switch (event.key) {
     case 'Escape':
@@ -343,7 +343,19 @@ function keyAction(event: KeyboardEvent, view: PlayerView | null): { action: Pla
     const next = clampVolume(to);
     return { action: { type: 'setVolume', volume: next } as const, notice: `Volume ${String(next)}%` };
   };
+  const speed = (to: number) => {
+    const next = Math.min(maxSpeed, Math.max(minSpeed, to));
+    return { action: { type: 'setSpeed', speed: next } as const, notice: `Speed ${String(next)}×` };
+  };
   switch (event.key) {
+    case ',':
+      return view.paused ? { action: { type: 'frameStep', direction: 'back' } } : undefined;
+    case '.':
+      return view.paused ? { action: { type: 'frameStep', direction: 'forward' } } : undefined;
+    case '<':
+      return speed(view.speed - speedStep);
+    case '>':
+      return speed(view.speed + speedStep);
     case ' ':
       return inMenu(event.target) ? undefined : { action: { type: 'togglePause' } };
     case 'k':

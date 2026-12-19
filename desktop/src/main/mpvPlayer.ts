@@ -121,6 +121,7 @@ const observed = {
   8: 'track-list',
   9: 'paused-for-cache',
   10: 'demuxer-cache-time',
+  11: 'speed',
 } as const;
 
 /** One MPV launch, from spawn to exit; it plays one file after another (`item`) in the same window. */
@@ -136,6 +137,7 @@ interface Session {
   // Volume and mute carry over from one file to the next, like pause.
   volume: number;
   muted: boolean;
+  speed: number;
   /** Running while position changes wait to be sent (`emitState`); `stateDirty` when one did. */
   stateTimer?: NodeJS.Timeout;
   stateDirty: boolean;
@@ -286,6 +288,12 @@ export class MpvPlayer implements IPlayer {
       case 'toggleMute':
         send(connection, ['cycle', 'mute']);
         break;
+      case 'setSpeed':
+        send(connection, ['set_property', 'speed', cmd.speed]);
+        break;
+      case 'frameStep':
+        send(connection, [cmd.direction === 'back' ? 'frame-back-step' : 'frame-step']);
+        break;
       case 'selectAudio':
         send(connection, ['set_property', 'aid', cmd.trackId]);
         break;
@@ -322,6 +330,7 @@ export class MpvPlayer implements IPlayer {
       paused: false,
       volume: 100,
       muted: false,
+      speed: 1,
       stateDirty: false,
       stopping: false,
       nextRequestId: 100,
@@ -456,7 +465,7 @@ export class MpvPlayer implements IPlayer {
     }
     // A replaced file's last events (its end-file, its final position) arrive before the new file starts; pause, volume
     // and mute belong to the whole session.
-    const sessionWide = message.event === 'property-change' && (message.name === 'pause' || message.name === 'volume' || message.name === 'mute');
+    const sessionWide = message.event === 'property-change' && (message.name === 'pause' || message.name === 'volume' || message.name === 'mute' || message.name === 'speed');
     if (!item.started && !sessionWide) return;
 
     switch (message.event) {
@@ -490,6 +499,9 @@ export class MpvPlayer implements IPlayer {
           this.emitState(session);
         } else if (message.name === 'mute' && typeof message.data === 'boolean') {
           session.muted = message.data;
+          this.emitState(session);
+        } else if (message.name === 'speed' && typeof message.data === 'number') {
+          session.speed = message.data;
           this.emitState(session);
         } else if (message.name === 'eof-reached') {
           const reached = message.data === true;
@@ -595,6 +607,7 @@ export class MpvPlayer implements IPlayer {
       buffering: item.buffering,
       volume: session.volume,
       muted: session.muted,
+      speed: session.speed,
       audioTracks: item.audioTracks,
       subtitleTracks: item.subtitleTracks,
       chapters: item.chapters,

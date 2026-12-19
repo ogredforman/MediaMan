@@ -100,6 +100,8 @@ export interface PlayerState {
   /** 0–100. */
   volume: number;
   muted: boolean;
+  /** Playback speed, 1 normally; kept from one file to the next. */
+  speed: number;
   audioTracks: PlayerTrack[];
   /** None selected means subtitles are off. */
   subtitleTracks: PlayerTrack[];
@@ -115,6 +117,10 @@ export type PlayerCommand =
   | { type: 'seekBy'; seconds: number }
   | { type: 'setVolume'; volume: number }
   | { type: 'toggleMute' }
+  // 0.25–4.
+  | { type: 'setSpeed'; speed: number }
+  // One frame; MPV pauses on the step.
+  | { type: 'frameStep'; direction: 'back' | 'forward' }
   | { type: 'selectAudio'; trackId: number }
   // A null trackId turns subtitles off.
   | { type: 'selectSubtitle'; trackId: number | null }

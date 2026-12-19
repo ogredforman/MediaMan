@@ -21,6 +21,7 @@ export function initialPlayerState(opts: PlayOptions): PlayerState {
     buffering: false,
     volume: 100,
     muted: false,
+    speed: 1,
     audioTracks: [],
     subtitleTracks: [],
     chapters: [],

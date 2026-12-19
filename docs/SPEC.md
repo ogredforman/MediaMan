@@ -615,10 +615,10 @@ interface IPlayer {
   onEndReached(cb: () => void): void;                   // the file ended; MPV holds the last frame
   onEpisodeChoice(cb: (choice: 'previous' | 'next') => void): void;   // from the episode command, for a neighbour it has
   // Up next and notices are drawn by the overlay, not the player: the main process keeps them and adds them to the state.
-  // What the overlay draws: position (about 4 Hz), duration, buffered end, paused, buffering, volume, mute,
+  // What the overlay draws: position (about 4 Hz), duration, buffered end, paused, buffering, volume, mute, speed,
   // audio and subtitle tracks, chapters, title, episode neighbours; only while a file plays.
   onState(cb: (state: PlayerState) => void): void;
-  // Pause, seek to/by, volume, mute, audio and subtitle track (or off), previous/next episode.
+  // Pause, seek to/by, volume, mute, speed (0.25–4; state.speed), frame step back/forward, audio and subtitle track (or off), previous/next episode.
   command(cmd: PlayerCommand): void;
   stop(): Promise<void>;
 }
@@ -672,7 +672,7 @@ soft shadows, subtle motion (150–250 ms). Every interactive element is reachab
 - **Get dialog:** quality chips across the top, a live-ranked result list (quality badges, size, seeders, indexer), dangerous-release flags, failed-source notice.
 - **Downloads:** active, seeding and completed lists; VPN status badge always visible; requests tab for approvers ([L], with multiple users).
 - **Needs attention:** cards with the file name, parsed guess and candidate posters; one-click confirm or search.
-- **Player (desktop):** MPV inside the app window under a React OSD on a dark gradient, in a transparent overlay window (title, progress bar with chapters, skip back 10 s and forward 10 s, previous and next episode, volume, audio and subtitle menus, fullscreen, Up next; ADR 0011). Keys are YouTube's and work whatever has focus (a focused button or slider never swallows them; an open track menu keeps its own arrows and Space): Space/K play or pause, ←/→ and J/L skip 10 s, ↑/↓ volume, 0–9 seek to 0–90 %, Home/End start and end, M mute, F fullscreen, C subtitles on and off (Shift+C opens the subtitle menu, A the audio menu), N/P or Shift+N/Shift+P next and previous episode, Esc; volume and seek-to-percent show a short notice. The browser player reuses the OSD.
+- **Player (desktop):** MPV inside the app window under a React OSD on a dark gradient, in a transparent overlay window (title, progress bar with chapters, skip back 10 s and forward 10 s, previous and next episode, volume, audio and subtitle menus, fullscreen, Up next; ADR 0011). Keys are YouTube's and work whatever has focus (a focused button or slider never swallows them; an open track menu keeps its own arrows and Space): Space/K play or pause, ←/→ and J/L skip 10 s, ↑/↓ volume, 0–9 seek to 0–90 %, Home/End start and end, M mute, , and . step a frame back and forward while paused, < and > slow down and speed up playback by 0.25 (0.25–4), F fullscreen, C subtitles on and off (Shift+C opens the subtitle menu, A the audio menu), N/P or Shift+N/Shift+P next and previous episode, Esc; volume, speed and seek-to-percent show a short notice. The browser player reuses the OSD.
 - **Desktop window:** no OS title bar; a 32 px title band in the header's colour runs across the top of the window and drags it, holding the OS-drawn minimize, maximize/restore and close buttons at the top right on Windows and Linux (`titleBarOverlay`, so snap layouts keep working; 32 px tall so they are rectangles), with the shell header as its own row below it (screens without the header get the band alone), and inset traffic lights on macOS. During in-window playback the overlay draws its own controls at the band's size. The same web UI in a browser is unchanged.
 - **Player (browser):** an HTML5 video element under the same OSD.
 - **Settings:** Libraries, Playback, Torrents and VPN, Indexers, Quality (tier table, saved profiles), Users and roles, Remote access (the switch and guided setup, trusted proxies, the ban list), About and licences.

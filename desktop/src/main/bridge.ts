@@ -319,6 +319,10 @@ export function parsePlayerCommand(value: unknown): PlayerCommand | undefined {
       return isFiniteNumber(v.seconds) ? { type: 'seekBy', seconds: v.seconds } : undefined;
     case 'setVolume':
       return isFiniteNumber(v.volume) && v.volume >= 0 && v.volume <= 100 ? { type: 'setVolume', volume: v.volume } : undefined;
+    case 'setSpeed':
+      return isFiniteNumber(v.speed) && v.speed >= 0.25 && v.speed <= 4 ? { type: 'setSpeed', speed: v.speed } : undefined;
+    case 'frameStep':
+      return v.direction === 'back' || v.direction === 'forward' ? { type: 'frameStep', direction: v.direction } : undefined;
     case 'selectAudio':
       return isTrackId(v.trackId) ? { type: 'selectAudio', trackId: v.trackId } : undefined;
     case 'selectSubtitle':

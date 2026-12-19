@@ -132,7 +132,7 @@ class FakeMpv {
 
 /** The IPC commands `IPlayer.command` sends. */
 function isPlayerCommand([name, property]: unknown[]): boolean {
-  return name === 'cycle' || name === 'seek' || (name === 'set_property' && (property === 'volume' || property === 'aid' || property === 'sid'));
+  return name === 'cycle' || name === 'seek' || name === 'frame-step' || name === 'frame-back-step' || (name === 'set_property' && (property === 'volume' || property === 'speed' || property === 'aid' || property === 'sid'));
 }
 
 function setUp(options: Partial<MpvPlayerOptions> = {}) {
@@ -168,6 +168,7 @@ describePlayerContract('MpvPlayer', () => {
         [9, 'paused-for-cache', change.buffering],
         [6, 'volume', change.volume],
         [7, 'mute', change.muted],
+        [11, 'speed', change.speed],
       ];
       for (const [id, name, data] of properties) if (data !== undefined) mpv.send({ event: 'property-change', id, name, data });
       await settle();
@@ -233,6 +234,7 @@ describe('MpvPlayer', () => {
       ['observe_property', 8, 'track-list'],
       ['observe_property', 9, 'paused-for-cache'],
       ['observe_property', 10, 'demuxer-cache-time'],
+      ['observe_property', 11, 'speed'],
     ]);
   });
 
@@ -245,6 +247,9 @@ describe('MpvPlayer', () => {
     player.command({ type: 'seekBy', seconds: -10 });
     player.command({ type: 'setVolume', volume: 35 });
     player.command({ type: 'toggleMute' });
+    player.command({ type: 'setSpeed', speed: 1.25 });
+    player.command({ type: 'frameStep', direction: 'forward' });
+    player.command({ type: 'frameStep', direction: 'back' });
     player.command({ type: 'selectAudio', trackId: 2 });
     player.command({ type: 'selectSubtitle', trackId: 3 });
     player.command({ type: 'selectSubtitle', trackId: null });
@@ -255,6 +260,9 @@ describe('MpvPlayer', () => {
       ['seek', -10, 'relative'],
       ['set_property', 'volume', 35],
       ['cycle', 'mute'],
+      ['set_property', 'speed', 1.25],
+      ['frame-step'],
+      ['frame-back-step'],
       ['set_property', 'aid', 2],
       ['set_property', 'sid', 3],
       ['set_property', 'sid', 'no'],
@@ -400,12 +408,13 @@ describe('MpvPlayer', () => {
     mpv.send({ event: 'property-change', id: 5, name: 'chapter-list', data: [{ title: 'Intro', time: 0 }, { time: 90 }] });
     mpv.send({ event: 'property-change', id: 6, name: 'volume', data: 40 });
     mpv.send({ event: 'property-change', id: 7, name: 'mute', data: true });
+    mpv.send({ event: 'property-change', id: 11, name: 'speed', data: 1.5 });
     expect(states.at(-1)?.chapters).toEqual([{ title: 'Intro', time: 0 }, { time: 90 }]);
 
     await player.play({ ...contractPlay, title: 'Aliens (1986)', startSeconds: 120 });
     await settle();
 
-    expect(states.at(-1)).toMatchObject({ title: 'Aliens (1986)', positionSeconds: 120, chapters: [], volume: 40, muted: true });
+    expect(states.at(-1)).toMatchObject({ title: 'Aliens (1986)', positionSeconds: 120, chapters: [], volume: 40, muted: true, speed: 1.5 });
   });
 
   it('adds the subtitles once the file has loaded, selecting the default one', async () => {

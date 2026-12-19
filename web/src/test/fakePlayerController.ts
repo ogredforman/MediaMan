@@ -18,6 +18,7 @@ export function playerView(overrides: Partial<PlayerView> = {}): PlayerView {
     buffering: false,
     volume: 50,
     muted: false,
+    speed: 1,
     audioTracks: [],
     subtitleTracks: [],
     chapters: [

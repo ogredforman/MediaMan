@@ -194,6 +194,21 @@ describe('PlayerOverlay', () => {
       ]);
     });
 
+    it('steps frames only while paused, and changes the speed in steps within 0.25–4', async () => {
+      const user = userEvent.setup();
+      const { controller } = renderOverlay(createFakePlayerController(playerView({ speed: 1 })));
+      await user.keyboard(',.<>');
+      expect(controller.actions).toEqual([{ type: 'setSpeed', speed: 0.75 }, { type: 'setSpeed', speed: 1.25 }]);
+
+      controller.actions.length = 0;
+      act(() => {
+        controller.update({ paused: true, speed: 4 });
+      });
+      await user.keyboard(',.>');
+      expect(controller.actions).toEqual([{ type: 'frameStep', direction: 'back' }, { type: 'frameStep', direction: 'forward' }, { type: 'setSpeed', speed: 4 }]);
+      expect(screen.getByText('Speed 4×')).toBeInTheDocument();
+    });
+
     it('ignores N and P without those episodes, and keys with Ctrl', async () => {
       const user = userEvent.setup();
       const { controller } = renderOverlay();

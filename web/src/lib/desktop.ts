@@ -79,6 +79,8 @@ export interface DesktopPlayerState {
   /** 0–100. */
   volume: number;
   muted: boolean;
+  /** Playback speed, 1 normally. */
+  speed: number;
   audioTracks: DesktopPlayerTrack[];
   /** None selected means subtitles are off. */
   subtitleTracks: DesktopPlayerTrack[];
@@ -121,6 +123,8 @@ export type DesktopPlayerCommand =
   | { type: 'seekBy'; seconds: number }
   | { type: 'setVolume'; volume: number }
   | { type: 'toggleMute' }
+  | { type: 'setSpeed'; speed: number }
+  | { type: 'frameStep'; direction: 'back' | 'forward' }
   | { type: 'selectAudio'; trackId: number }
   // A null trackId turns subtitles off.
   | { type: 'selectSubtitle'; trackId: number | null }
