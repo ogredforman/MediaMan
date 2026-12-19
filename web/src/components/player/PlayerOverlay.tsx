@@ -29,7 +29,7 @@ export function PlayerOverlay({ controller }: { controller: PlayerController }) 
   const upNext = useUpNextAnswer(controller, view);
   const [keyNotice, setKeyNotice] = useState<string | undefined>(undefined);
   const keyNoticeTimer = useRef<number | undefined>(undefined);
-  const lastSubtitle = useRef<number | undefined>(undefined);
+  const lastSubtitle = useRef<{ title: string; id: number } | undefined>(undefined);
   const showKeyNotice = (text: string) => {
     setKeyNotice(text);
     window.clearTimeout(keyNoticeTimer.current);
@@ -108,11 +108,11 @@ export function PlayerOverlay({ controller }: { controller: PlayerController }) 
         if (tracks.length === 0) return true;
         const on = tracks.find((track) => track.selected);
         if (on) {
-          lastSubtitle.current = on.id;
+          lastSubtitle.current = { title: controller.getView()?.title ?? '', id: on.id };
           controller.act({ type: 'selectSubtitle', trackId: null });
           showKeyNotice('Subtitles off');
         } else {
-          const back = tracks.find((track) => track.id === lastSubtitle.current) ?? tracks.find((track) => !track.forced) ?? tracks[0];
+          const back = tracks.find((track) => lastSubtitle.current?.title === controller.getView()?.title && track.id === lastSubtitle.current.id) ?? tracks.find((track) => !track.forced) ?? tracks[0];
           if (back) controller.act({ type: 'selectSubtitle', trackId: back.id });
           showKeyNotice('Subtitles on');
         }

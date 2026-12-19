@@ -317,6 +317,28 @@ describe('PlayerOverlay', () => {
       ]);
     });
 
+    it('does not bring back a subtitle track remembered from another file', async () => {
+      const user = userEvent.setup();
+      const subs = [
+        { id: 7, forced: true, external: false, selected: false },
+        { id: 8, language: 'eng', forced: false, external: false, selected: false },
+        { id: 9, language: 'fra', forced: false, external: false, selected: true },
+      ];
+      const { controller } = renderOverlay(createFakePlayerController(playerView({ title: 'Episode 1', subtitleTracks: subs })));
+      await user.keyboard('c');
+      act(() => {
+        controller.update({
+          title: 'Episode 2',
+          subtitleTracks: [
+            { id: 8, language: 'deu', forced: false, external: false, selected: false },
+            { id: 9, language: 'fra', forced: false, external: false, selected: false },
+          ],
+        });
+      });
+      await user.keyboard('c');
+      expect(controller.actions.at(-1)).toEqual({ type: 'selectSubtitle', trackId: 8 });
+    });
+
     it('toggles fullscreen on a double-click on the video, not on a control', async () => {
       const user = userEvent.setup();
       const { controller, root } = renderOverlay();
