@@ -15,13 +15,23 @@ function fakeMain() {
   const boundsListeners: (() => void)[] = [];
   const fullscreenListeners: (() => void)[] = [];
   const log: string[] = [];
+  const move = (next: typeof bounds) => {
+    bounds = next;
+    for (const listener of boundsListeners) listener();
+  };
   const main: MainWindowLike = {
     getContentBounds: () => bounds,
+    getBounds: () => bounds,
+    setBounds: (next) => {
+      log.push('setBounds');
+      move(next);
+    },
     getDisplayBounds: () => display,
     isFullScreen: () => fullscreen,
     setFullScreen: (on) => {
       log.push(on ? 'enterFullscreen' : 'leaveFullscreen');
       fullscreen = on;
+      if (on) bounds = display; // a real window fills the display on entering fullscreen
       for (const listener of [...boundsListeners, ...fullscreenListeners]) listener();
     },
     isMaximized: () => maximized,
@@ -41,10 +51,6 @@ function fakeMain() {
     isDestroyed: () => false,
     onBoundsChange: (listener) => boundsListeners.push(listener),
     onFullscreenChange: (listener) => fullscreenListeners.push(listener),
-  };
-  const move = (next: typeof bounds) => {
-    bounds = next;
-    for (const listener of boundsListeners) listener();
   };
   return { main, move, log };
 }
@@ -110,6 +116,24 @@ describe('OverlayWindow', () => {
     overlay.toggleFullscreen();
     move({ x: 100, y: 50, width: 1280, height: 760 });
     expect(overlays[0]?.window.bounds).toEqual({ x: 100, y: 50, width: 1280, height: 760 });
+  });
+
+  it('puts the main window itself back on the display when it comes back a pixel short in fullscreen', () => {
+    const { overlay, move, main, mainLog } = setUp();
+    overlay.show();
+    overlay.toggleFullscreen();
+    mainLog.length = 0;
+    move({ x: 0, y: 0, width: 2560, height: 1439 });
+    expect(main.getBounds()).toEqual({ x: 0, y: 0, width: 2560, height: 1440 });
+    expect(mainLog).toEqual(['setBounds']);
+    // Already on the display: nothing more is set.
+    move({ x: 0, y: 0, width: 2560, height: 1440 });
+    expect(mainLog).toEqual(['setBounds']);
+    // Windowed bounds are never forced.
+    overlay.toggleFullscreen();
+    mainLog.length = 0;
+    move({ x: 100, y: 50, width: 1280, height: 760 });
+    expect(mainLog).toEqual([]);
   });
 
   it('sends the state with the main window fullscreen, again when that changes and when asked', () => {

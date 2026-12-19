@@ -11,6 +11,7 @@ import { secondLaunchAction, startLocalServer, stopOnQuit, type QuitStop } from 
 import { checkMpvExecutable } from './mpvCheck.js';
 import { mpvAssetsIn, MpvPlayer } from './mpvPlayer.js';
 import { followedWindow, OverlayWindow } from './overlayWindow.js';
+import { traceWindows } from './windowTrace.js';
 import { PlayerHost } from './playerHost.js';
 import {
   BUNDLED_SERVER_HINT,
@@ -58,6 +59,9 @@ let serverUrl: string | undefined;
 let player: PlayerHost | undefined;
 let mainWindow: BrowserWindow | undefined;
 let overlay: OverlayWindow | undefined;
+let overlayBrowserWindow: BrowserWindow | undefined;
+// Dev-only geometry trace for PLAN 4.28; never in a packaged app.
+const traceFile = !app.isPackaged && process.env.MEDIAMAN_TRACE_WINDOWS === '1' ? path.join(app.getPath('userData'), 'window-trace.log') : undefined;
 /** The window opens once the server has started; a second launch before then waits for it. */
 let started = false;
 let quitting = false;
@@ -103,6 +107,8 @@ function guardContents(contents: Electron.WebContents): void {
 function createOverlayWindow(main: BrowserWindow): BrowserWindow {
   const win = new BrowserWindow({ ...overlayWindowOptions(preloadPath, process.platform), parent: main });
   guardContents(win.webContents);
+  overlayBrowserWindow = win;
+  if (traceFile) traceWindows('overlay', win, main, screen, traceFile, () => win);
   const page = overlayUrl(uiUrl);
   win.loadURL(page.toString()).catch((err: unknown) => {
     console.error(`Could not load the player overlay at ${page.toString()}: ${err instanceof Error ? err.message : String(err)}.`);
@@ -114,6 +120,12 @@ function createMainWindow(): void {
   const win = new BrowserWindow(mainWindowOptions(preloadPath, process.platform, windowIconPath(app.getAppPath(), process.platform)));
   mainWindow = win;
   guardContents(win.webContents);
+  if (traceFile) {
+    traceWindows('main', win, win, screen, traceFile, () => overlayBrowserWindow);
+    // MEDIAMAN_TRACE_DISPLAY=<n> opens the window on the n-th display (1-based), so the trace can run beside other work.
+    const target = screen.getAllDisplays()[Number(process.env.MEDIAMAN_TRACE_DISPLAY ?? 0) - 1];
+    if (target) win.setBounds({ x: target.workArea.x + 80, y: target.workArea.y + 80, width: 1280, height: 720 });
+  }
   if (embedsPlayer(process.platform)) overlay = new OverlayWindow(followedWindow(win, screen), () => createOverlayWindow(win));
   win.on('closed', () => {
     mainWindow = undefined;

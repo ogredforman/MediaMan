@@ -8,6 +8,8 @@ import type { HostState } from './playerHost.js';
 /** The parts of the main window the overlay follows. */
 export interface MainWindowLike {
   getContentBounds(): Rectangle;
+  getBounds(): Rectangle;
+  setBounds(bounds: Rectangle): void;
   /** The bounds of the display the window is on. */
   getDisplayBounds(): Rectangle;
   isFullScreen(): boolean;
@@ -127,14 +129,21 @@ export class OverlayWindow implements OverlayLink {
   }
 
   /**
-   * In fullscreen the overlay covers the whole display, not the content bounds: on Windows those can come back a pixel
-   * short after the app is refocused, and the overlay, the foreground window, then no longer counts as fullscreen, so
-   * the taskbar stays over the video on the next refocus.
+   * In fullscreen the main window and the overlay both cover the whole display, not the content bounds: on Windows those
+   * can come back a pixel short after the app is refocused (seen on the main window too, after another fullscreen app
+   * was over it), and a foreground window short of the display isn't counted as fullscreen, so the taskbar shows at the
+   * edge. Setting the bounds the display already has changes nothing, so this can't loop.
    */
   private fit(): void {
     const overlay = this.live();
     if (!overlay || this.main.isDestroyed()) return;
-    overlay.setBounds(this.main.isFullScreen() ? this.main.getDisplayBounds() : this.main.getContentBounds());
+    if (!this.main.isFullScreen()) {
+      overlay.setBounds(this.main.getContentBounds());
+      return;
+    }
+    const display = this.main.getDisplayBounds();
+    if (!sameBounds(this.main.getBounds(), display)) this.main.setBounds(display);
+    overlay.setBounds(display);
   }
 
   private live(): OverlayWindowLike | undefined {
@@ -142,10 +151,18 @@ export class OverlayWindow implements OverlayLink {
   }
 }
 
+function sameBounds(a: Rectangle, b: Rectangle): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
 /** The main window as the overlay follows it. */
 export function followedWindow(win: BrowserWindow, screen: Screen): MainWindowLike {
   return {
     getContentBounds: () => win.getContentBounds(),
+    getBounds: () => win.getBounds(),
+    setBounds: (bounds) => {
+      win.setBounds(bounds);
+    },
     getDisplayBounds: () => screen.getDisplayMatching(win.getBounds()).bounds,
     isFullScreen: () => win.isFullScreen(),
     setFullScreen: (on) => {
